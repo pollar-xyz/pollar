@@ -129,6 +129,7 @@ import {
   DistributionClaimBody,
   DistributionClaimContent,
   DistributionRule,
+  SolanaApi,
   SolanaProgramCallParams,
   SolanaProgramInstruction,
   SolanaProgramSimulation,
@@ -612,6 +613,8 @@ export class PollarClient {
    * in the constructor so it exists on both client and server runtimes.
    */
   readonly stellar: StellarSepApi;
+  /** Solana-only calls: `client.solana.callProgram(...)`. */
+  readonly solana: SolanaApi;
   /** The user's half of a Turnkey co-signed wallet: pending requests, votes, devices. */
   readonly cosign: CosignManager;
   private _cosignState: CosignState = { pending: [] };
@@ -783,6 +786,11 @@ export class PollarClient {
           },
           options,
         ),
+    };
+
+    this.solana = {
+      callProgram: (params, opts) => this._callSolanaProgram(params, opts),
+      simulateProgramCall: (params) => this._simulateSolanaProgramCall(params),
     };
 
     this._networkState = { step: 'connected', network: config.stellarNetwork ?? 'testnet' };
@@ -5523,23 +5531,11 @@ export class PollarClient {
 
   // --- Solana program calls ---------------------------------------------------
 
-  /**
-   * Call programs the app allowlisted in the dashboard (Solana program
-   * policies) from the user's Solana wallet, whoever holds its key: Pollar
-   * signs and sends it for a custodial wallet, the user approves it on the
-   * device for a co-signed or self-custody one, and an external wallet signs
-   * it in the connected wallet. Same call and same outcome in every case.
-   *
-   * Pass the program's instructions as Anchor builds them
-   * (`await program.methods.joinPact().accounts({...}).instruction()`) or as
-   * plain objects. Pollar compiles the transaction: it sets the fee payer, the
-   * compute budget and the blockhash, and refuses a call to a program or an
-   * instruction the app does not allow, or one whose simulation takes more from
-   * the wallet than the policy's limits. When every program called is
-   * sponsored, the app pays the fee. Drives the same transaction state machine
-   * as {@link sendPayment}.
-   */
-  async callSolanaProgram(params: SolanaProgramCallParams, opts?: { idempotencyKey?: string }): Promise<SubmitOutcome> {
+  /** {@link SolanaApi.callProgram}. */
+  private async _callSolanaProgram(
+    params: SolanaProgramCallParams,
+    opts?: { idempotencyKey?: string },
+  ): Promise<SubmitOutcome> {
     this._beginTx();
     const wallet = this.getWallets().find((w) => w.chain === 'SOLANA');
     if (!wallet) {
@@ -5634,13 +5630,8 @@ export class PollarClient {
     return this._signAndSubmitSolana(adapter.signSolanaTransaction.bind(adapter), unsignedTransaction, idempotencyKey);
   }
 
-  /**
-   * What {@link callSolanaProgram} would do, without signing, recording or
-   * counting it: the fee, who pays it, and what the wallet would give
-   * (negative) and get per mint. Throws `PollarApiError` with the refusal a
-   * call would get (`SOLANA_PROGRAM_NOT_ALLOWED`, `SOLANA_PROGRAM_SPEND_EXCEEDED`...).
-   */
-  async simulateSolanaProgramCall(params: SolanaProgramCallParams): Promise<SolanaProgramSimulation> {
+  /** {@link SolanaApi.simulateProgramCall}. */
+  private async _simulateSolanaProgramCall(params: SolanaProgramCallParams): Promise<SolanaProgramSimulation> {
     return simulateSolanaProgramCall(this._api, {
       instructions: params.instructions.map(wireInstruction),
       lookupTables: params.lookupTables ?? [],

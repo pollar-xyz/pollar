@@ -851,6 +851,33 @@ export interface StellarSepApi {
 
 export type { AuthEntrySignerOptions, Sep43AuthEntrySigner };
 
+/** Solana-only calls (`client.solana`). */
+export interface SolanaApi {
+  /**
+   * Call programs the app allowed in the dashboard (Wallets > Solana programs)
+   * from the user's Solana wallet, whoever holds its key: Pollar signs and sends
+   * it for a custodial wallet, the user approves it on the device for a
+   * co-signed or self-custody one, and an external wallet signs it in the
+   * connected wallet. Same call and same outcome in every case.
+   *
+   * Pass the instructions as Anchor builds them
+   * (`await program.methods.joinPact().accounts({...}).instruction()`) or as
+   * plain objects. Pollar compiles the transaction (fee payer, compute budget,
+   * blockhash) and refuses a call to a program or instruction the app does not
+   * allow, or one whose simulation takes more from the wallet than the policy's
+   * limits. When every program called is sponsored, the app pays the fee.
+   * Drives the same transaction state machine as `sendPayment`.
+   */
+  callProgram(params: SolanaProgramCallParams, opts?: { idempotencyKey?: string }): Promise<SubmitOutcome>;
+  /**
+   * What {@link SolanaApi.callProgram} would do, without signing, recording or
+   * counting it: the fee, who pays it, and what the wallet would give
+   * (negative) and get per mint. Throws `PollarApiError` with the refusal a
+   * call would get (`SOLANA_PROGRAM_NOT_ALLOWED`, `SOLANA_PROGRAM_SPEND_EXCEEDED`...).
+   */
+  simulateProgramCall(params: SolanaProgramCallParams): Promise<SolanaProgramSimulation>;
+}
+
 /**
  * A payment, addressed per chain.
  *
