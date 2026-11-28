@@ -23,6 +23,7 @@ import {
   quoteSolanaSwap,
   quoteSwap,
 } from '../api/endpoints/swap';
+import { callSolanaProgram, simulateSolanaProgramCall } from '../api/endpoints/solana';
 import {
   buildChainEarn,
   buildEarnTx,
@@ -128,6 +129,9 @@ import {
   DistributionClaimBody,
   DistributionClaimContent,
   DistributionRule,
+  SolanaProgramCallParams,
+  SolanaProgramInstruction,
+  SolanaProgramSimulation,
   SolanaSwapQuote,
   SolanaSwapQuoteParams,
   SolanaSwapVenue,
@@ -5517,6 +5521,133 @@ export class PollarClient {
     return this._signAndSubmitSolana(adapter.signSolanaTransaction.bind(adapter), unsignedTransaction, idempotencyKey);
   }
 
+  // --- Solana program calls ---------------------------------------------------
+
+  /**
+   * Call programs the app allowlisted in the dashboard (Solana program
+   * policies) from the user's Solana wallet, whoever holds its key: Pollar
+   * signs and sends it for a custodial wallet, the user approves it on the
+   * device for a co-signed or self-custody one, and an external wallet signs
+   * it in the connected wallet. Same call and same outcome in every case.
+   *
+   * Pass the program's instructions as Anchor builds them
+   * (`await program.methods.joinPact().accounts({...}).instruction()`) or as
+   * plain objects. Pollar compiles the transaction: it sets the fee payer, the
+   * compute budget and the blockhash, and refuses a call to a program or an
+   * instruction the app does not allow, or one whose simulation takes more from
+   * the wallet than the policy's limits. When every program called is
+   * sponsored, the app pays the fee. Drives the same transaction state machine
+   * as {@link sendPayment}.
+   */
+  async callSolanaProgram(params: SolanaProgramCallParams, opts?: { idempotencyKey?: string }): Promise<SubmitOutcome> {
+    this._beginTx();
+    const wallet = this.getWallets().find((w) => w.chain === 'SOLANA');
+    if (!wallet) {
+      this._setTransactionState({ step: 'error', phase: 'building', details: 'No Solana wallet' });
+      return { status: 'error', details: 'No Solana wallet' };
+    }
+    let body: { instructions: ReturnType<typeof wireInstruction>[]; lookupTables: string[]; computeUnits?: number };
+    try {
+      body = {
+        instructions: params.instructions.map(wireInstruction),
+        lookupTables: params.lookupTables ?? [],
+        ...(params.computeUnits !== undefined && { computeUnits: params.computeUnits }),
+      };
+    } catch (err) {
+      const details = err instanceof Error ? err.message : 'The instructions cannot be read';
+      this._setTransactionState({ step: 'error', phase: 'building', details });
+      return { status: 'error', details };
+    }
+
+    const answer = await this._confirm({
+      kind: 'build_sign_submit',
+      network: 'SOLANA',
+      operation: 'program_call',
+      details: {
+        programs: [...new Set(body.instructions.map((ix) => ix.programId))],
+        instructions: body.instructions.length,
+      },
+    });
+    if (!answer.ok) return this._declined('building', undefined, answer);
+
+    const adapter = this._walletAdapter;
+    if (wallet.custody === 'external') {
+      const noSigner = this._externalSignerMissing('SOLANA');
+      if (noSigner) {
+        this._setTransactionState({ step: 'error', phase: 'building', details: noSigner.details });
+        return noSigner;
+      }
+      if (!adapter?.signSolanaTransaction) {
+        const details = `Wallet "${adapter?.type}" cannot sign a Solana transaction.`;
+        this._setTransactionState({ step: 'error', phase: 'building', details });
+        return { status: 'error', details };
+      }
+    }
+
+    // One key ties the call to its submit (external) or to the co-sign request, and makes a retry safe.
+    const idempotencyKey = opts?.idempotencyKey ?? randomUUID();
+    this._setTransactionState({ step: 'building' });
+    let unsignedTransaction: string;
+    try {
+      const { data, error } = await callSolanaProgram(this._api, { ...body, idempotencyKey, waitForConfirmation: false });
+      const pendingRequest = this._cosignPendingOf(data);
+      if (pendingRequest) {
+        return this._settleCosign(pendingRequest, { intent: 'sign_and_send', phase: 'building-signing-submitting' });
+      }
+      const content = !error && data?.success && data.content && 'kind' in data.content ? data.content : null;
+      if (!content) {
+        const { details, code, message } = this._resolveTxApiError(error, data);
+        this._setTransactionState({
+          step: 'error',
+          phase: 'building',
+          ...(details && { details }),
+          ...(code && { code }),
+          ...(message && { message }),
+        });
+        return { status: 'error', ...(details && { details }), ...(code && { code }), ...(message && { message }) };
+      }
+      if (content.kind === 'submitted') {
+        const { hash, status, sponsored } = content;
+        if (status === 'SUCCESS') {
+          this._setTransactionState({ step: 'success', hash, sponsored });
+          return { status: 'success', hash };
+        }
+        if (status === 'PENDING') {
+          this._setTransactionState({ step: 'submitted', hash, sponsored });
+          return this._awaitTxConfirmation(hash, 'submitting', undefined, {});
+        }
+        this._setTransactionState({ step: 'error', phase: 'submitting' });
+        return { status: 'error', hash };
+      }
+      unsignedTransaction = content.unsignedTransaction;
+    } catch (err) {
+      const details = err instanceof Error ? err.message : undefined;
+      this._setTransactionState({ step: 'error', phase: 'building', ...(details && { details }) });
+      return { status: 'error', ...(details && { details }) };
+    }
+
+    if (!adapter?.signSolanaTransaction) {
+      const details = 'This Solana wallet signs on the device; the call did not open a co-sign request.';
+      this._setTransactionState({ step: 'error', phase: 'building', details });
+      return { status: 'error', details };
+    }
+    return this._signAndSubmitSolana(adapter.signSolanaTransaction.bind(adapter), unsignedTransaction, idempotencyKey);
+  }
+
+  /**
+   * What {@link callSolanaProgram} would do, without signing, recording or
+   * counting it: the fee, who pays it, and what the wallet would give
+   * (negative) and get per mint. Throws `PollarApiError` with the refusal a
+   * call would get (`SOLANA_PROGRAM_NOT_ALLOWED`, `SOLANA_PROGRAM_SPEND_EXCEEDED`...).
+   */
+  async simulateSolanaProgramCall(params: SolanaProgramCallParams): Promise<SolanaProgramSimulation> {
+    return simulateSolanaProgramCall(this._api, {
+      instructions: params.instructions.map(wireInstruction),
+      lookupTables: params.lookupTables ?? [],
+      ...(params.computeUnits !== undefined && { computeUnits: params.computeUnits }),
+    });
+  }
+
   // --- Earn (yield vaults / lending) ------------------------------------------
 
   /**
@@ -6868,4 +6999,30 @@ function authEntryOutcomeOf(resolved: CosignRequest): SignAuthEntryOutcome {
   }
   if (resolved.signedAuthEntry) return { status: 'signed', signedAuthEntry: resolved.signedAuthEntry };
   return { status: 'error', code: 'SDK_COSIGN_NO_SIGNATURE', details: 'the approved request carries no signed entry' };
+}
+
+/** An address as base58, from a string or anything with `toBase58()` (web3.js `PublicKey`). */
+function base58Of(key: string | { toBase58(): string }): string {
+  return typeof key === 'string' ? key : key.toBase58();
+}
+
+/** Standard base64 with padding, the encoding the server reads instruction data in. */
+function base64Of(bytes: Uint8Array): string {
+  const url = base64urlEncode(bytes).replace(/-/g, '+').replace(/_/g, '/');
+  return url + '='.repeat((4 - (url.length % 4)) % 4);
+}
+
+/** An instruction as POST /solana/program-calls takes it. */
+function wireInstruction(ix: SolanaProgramInstruction): {
+  programId: string;
+  accounts: { pubkey: string; isSigner: boolean; isWritable: boolean }[];
+  data: string;
+} {
+  const accounts = ix.accounts ?? ix.keys;
+  if (!accounts) throw new Error('An instruction has no accounts');
+  return {
+    programId: base58Of(ix.programId),
+    accounts: accounts.map((a) => ({ pubkey: base58Of(a.pubkey), isSigner: a.isSigner, isWritable: a.isWritable })),
+    data: typeof ix.data === 'string' ? ix.data : base64Of(ix.data),
+  };
 }

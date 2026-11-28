@@ -2372,6 +2372,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/solana/program-calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Call the app's allowlisted Solana programs from the user's wallet
+         * @description Pollar compiles `instructions` into a v0 transaction for the user's Solana wallet: it sets the fee payer, the compute budget and the blockhash, and checks every instruction against the app's program policies before anything is signed. Only listed programs and instruction discriminators may be called; System and the token programs never at the top level. Custody simulates the call and refuses one that takes more from the wallet than the policy's spend limits allow, or that rewrites the wallet's accounts. When every program called is sponsored, the app's GAS wallet (or Pollar's pool for an app on credits) pays the fee, within the app's daily caps.
+         *
+         *     The answer depends on who signs: a wallet Pollar custodies is signed and sent at once (`kind: "submitted"`); a co-signed or self-custody wallet answers 202 with the co-sign request the user approves on their device; an external wallet gets `kind: "unsigned"`, signs `unsignedTransaction` as is and sends it to POST /v3/tx/submit with the same `idempotencyKey` before `lastValidBlockHeight`.
+         */
+        post: operations["postSolanaProgramCalls"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/solana/program-calls/simulate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What a program call would do, without signing it
+         * @description The same checks as POST /v3/solana/program-calls, run in simulation. Nothing is signed, recorded or counted against the daily caps. `walletChanges` lists what the wallet would give (negative) and get, per mint; `SOL` is net of a fee the wallet pays.
+         */
+        post: operations["postSolanaProgramCallsSimulate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -19665,6 +19707,378 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+        };
+    };
+    postSolanaProgramCalls: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    instructions: {
+                        programId: string;
+                        accounts: {
+                            pubkey: string;
+                            isSigner: boolean;
+                            isWritable: boolean;
+                        }[];
+                        data: string;
+                    }[];
+                    /** @default [] */
+                    lookupTables?: string[];
+                    computeUnits?: number | null;
+                    idempotencyKey: string;
+                    waitForConfirmation?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Sent (custodial) or the unsigned transaction (external wallet) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "SDK_SOLANA_PROGRAM_CALL";
+                        /** @constant */
+                        success: true;
+                        content: {
+                            /** @constant */
+                            kind: "submitted";
+                            /** @constant */
+                            chain: "SOLANA";
+                            hash: string;
+                            /** @enum {string} */
+                            status: "PENDING" | "SUCCESS" | "FAILED";
+                            idempotencyKey: string;
+                            feeLamports: string;
+                            sponsored: boolean;
+                            walletChanges: {
+                                mint: string;
+                                change: string;
+                            }[];
+                        } | {
+                            /** @constant */
+                            kind: "unsigned";
+                            /** @constant */
+                            chain: "SOLANA";
+                            unsignedTransaction: string;
+                            idempotencyKey: string;
+                            recentBlockhash: string;
+                            lastValidBlockHeight: number;
+                            feeLamports: string;
+                            feePayer: string;
+                            sponsored: boolean;
+                            walletChanges: {
+                                mint: string;
+                                change: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+            /** @description A co-signed or self-custody wallet: the pending request the user approves on their device */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "SDK_COSIGN_PENDING";
+                        /** @constant */
+                        success: true;
+                        content: {
+                            pendingSignature: {
+                                /** @constant */
+                                kind: "cosign";
+                                request: {
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
+                                    /** @enum {string} */
+                                    network: "STELLAR" | "POLYGON" | "SOLANA";
+                                    /** @enum {string} */
+                                    status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
+                                    subOrgId: string;
+                                    activityId: string | null;
+                                    fingerprint: string | null;
+                                    signWith: string;
+                                    account?: string;
+                                    unsignedPayload: string;
+                                    payloadHash: string;
+                                    refreshable: boolean;
+                                    /** @enum {string} */
+                                    intent: "sign" | "sign_and_send" | "account_create" | "add_accounts";
+                                    operation?: string;
+                                    summary?: string;
+                                    details?: {
+                                        [key: string]: unknown;
+                                    };
+                                    stepKey?: string;
+                                    signedXdr?: string;
+                                    signedAuthEntry?: string;
+                                    appPaysFee: boolean;
+                                    submit?: {
+                                        hash: string;
+                                        /** @enum {string} */
+                                        status: "PENDING" | "SUCCESS" | "FAILED";
+                                        resultCode?: string;
+                                        message?: string;
+                                        sponsored?: boolean;
+                                    };
+                                    txRecordId?: string;
+                                    failureReason?: string;
+                                    expiresAt: string;
+                                    createdAt: string;
+                                    resolvedAt: string | null;
+                                };
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description No policy is enabled (`SOLANA_PROGRAM_NO_POLICY`), an instruction calls a program or instruction the app does not allow, or the idempotencyKey belongs to another user */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description No Solana wallet, the idempotencyKey was already used, or the program changed since it was confirmed (`SOLANA_PROGRAM_CHANGED`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The call fails in simulation, takes more from the wallet or the sponsor than allowed (`SOLANA_PROGRAM_SPEND_EXCEEDED`), or exceeds the fee cap */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Custody unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+        };
+    };
+    postSolanaProgramCallsSimulate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    instructions: {
+                        programId: string;
+                        accounts: {
+                            pubkey: string;
+                            isSigner: boolean;
+                            isWritable: boolean;
+                        }[];
+                        data: string;
+                    }[];
+                    /** @default [] */
+                    lookupTables?: string[];
+                    computeUnits?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The simulated call */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "SDK_SOLANA_PROGRAM_CALL_SIMULATED";
+                        /** @constant */
+                        success: true;
+                        content: {
+                            /** @constant */
+                            chain: "SOLANA";
+                            feeLamports: string;
+                            rentLamports: string;
+                            feePayer: string;
+                            sponsored: boolean;
+                            programs: string[];
+                            walletChanges: {
+                                mint: string;
+                                change: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+            /** @description Validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description No policy is enabled (`SOLANA_PROGRAM_NO_POLICY`), an instruction calls a program or instruction the app does not allow, or the idempotencyKey belongs to another user */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description No Solana wallet, the idempotencyKey was already used, or the program changed since it was confirmed (`SOLANA_PROGRAM_CHANGED`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The call fails in simulation, takes more from the wallet or the sponsor than allowed (`SOLANA_PROGRAM_SPEND_EXCEEDED`), or exceeds the fee cap */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Custody unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1442,6 +1442,48 @@ export type SolanaSwapConfigContent = Extract<AnySwapConfigContent, { venues: So
 
 export type SolanaSwapBuildBody = NonNullable<pollarPaths['/swap/build']['post']['requestBody']>['content']['application/json'];
 
+// --- Solana program calls ------------------------------------------------------
+
+/** POST /solana/program-calls, as the server takes it: `data` in base64. */
+export type SolanaProgramCallBody = NonNullable<
+  pollarPaths['/solana/program-calls']['post']['requestBody']
+>['content']['application/json'];
+
+/** One account of an instruction, as `@solana/web3.js` writes it: a base58 string or a `PublicKey`. */
+export interface SolanaProgramAccountMeta {
+  pubkey: string | { toBase58(): string };
+  isSigner: boolean;
+  isWritable: boolean;
+}
+
+/**
+ * One instruction for a program the app allowlisted. Takes Anchor's
+ * `program.methods.x().accounts({...}).instruction()` or a web3.js
+ * `TransactionInstruction` as they are (`keys`, `data` as bytes), or plain
+ * objects (`accounts`, `data` in base64).
+ */
+export interface SolanaProgramInstruction {
+  programId: string | { toBase58(): string };
+  /** web3.js names them `keys`. */
+  keys?: SolanaProgramAccountMeta[];
+  accounts?: SolanaProgramAccountMeta[];
+  /** Bytes, or base64. */
+  data: Uint8Array | string;
+}
+
+export interface SolanaProgramCallParams {
+  instructions: SolanaProgramInstruction[];
+  /** Address lookup tables the message may use. */
+  lookupTables?: string[];
+  /** Compute units to request; Pollar sets the budget and caps it. */
+  computeUnits?: number;
+}
+
+/** What a program call would do to the wallet, per mint, in base units; negative is what it gives. `SOL` is net of a fee it pays. */
+export type SolanaProgramSimulation = NonNullable<
+  pollarPaths['/solana/program-calls/simulate']['post']['responses'][200]['content']['application/json']['content']
+>;
+
 /** Where a Solana swap delivers: the same chain, or the user's own wallet on another one. */
 export type SwapDestinationChain = NonNullable<SolanaSwapQuoteBody['destinationChain']>;
 
