@@ -5555,6 +5555,10 @@ export class PollarClient {
       return { status: 'error', details };
     }
 
+    // Under a confirmation window, a call that takes nothing from the wallet passes as $0: the simulation says what it takes.
+    const policy = this._rampSigning > 0 ? 'prompt' : effectivePolicy(this._confirmation, await this._appSignConfirmation());
+    const simulated =
+      policy !== 'prompt' && policy !== 'auto' ? await simulateSolanaProgramCall(this._api, body).catch(() => null) : null;
     const answer = await this._confirm({
       kind: 'build_sign_submit',
       network: 'SOLANA',
@@ -5562,6 +5566,7 @@ export class PollarClient {
       details: {
         programs: [...new Set(body.instructions.map((ix) => ix.programId))],
         instructions: body.instructions.length,
+        ...(simulated && { walletChanges: simulated.walletChanges, sponsored: simulated.sponsored }),
       },
     });
     if (!answer.ok) return this._declined('building', undefined, answer);

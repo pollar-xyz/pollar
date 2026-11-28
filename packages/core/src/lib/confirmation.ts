@@ -56,13 +56,22 @@ function priceOf(prices: readonly UsdPrice[], chain: UsdPrice['chain'], asset: s
  * What a signature moves, in USD, or null when it cannot be read: only a
  * payment the SDK builds itself names its asset and amount, and so does an
  * auth entry for a token transfer whose contract is a priced Stellar asset
- * (`details.assetKey`). Anything else (a raw transaction, a swap, a contract
- * call) is null and always asks.
+ * (`details.assetKey`). A Solana program call whose simulation shows the
+ * wallet giving nothing (`details.walletChanges` with no loss) moves 0. Anything
+ * else (a raw transaction, a swap, a contract call) is null and always asks.
  */
 export function usdValueOf(
   request: Pick<ConfirmationRequest, 'kind' | 'network' | 'operation' | 'details'>,
   prices: readonly UsdPrice[],
 ): number | null {
+  if (request.operation === 'program_call') {
+    const changes = request.details?.walletChanges;
+    if (!Array.isArray(changes)) return null;
+    const gives = changes.some(
+      (c) => typeof (c as { change?: unknown }).change !== 'string' || (c as { change: string }).change.startsWith('-'),
+    );
+    return gives ? null : 0;
+  }
   if (request.kind === 'sign_auth_entry' && request.operation === 'transfer' && request.details) {
     const { amount, assetKey } = request.details as { amount?: unknown; assetKey?: unknown };
     if (typeof amount !== 'string' || !/^\d+(\.\d+)?$/.test(amount) || typeof assetKey !== 'string') return null;

@@ -131,3 +131,23 @@ test("the wallet's own token account may be created next to the call, never some
   const theirs: Ix = { ...own, accounts: [USER, key(9), STRANGER, key(10), SYSTEM, TOKEN] };
   assert.equal(check(serialize({ payer: GAS, signerKeys: [USER], instructions: [budget, theirs, join] }), stated).ok, false);
 });
+
+test('under a confirmation window, a program call that takes nothing from the wallet moves $0; one that takes anything asks', async () => {
+  const { usdValueOf } = await import('../src/lib/confirmation');
+  const request = (walletChanges?: unknown) => ({
+    kind: 'build_sign_submit' as const,
+    network: 'SOLANA' as const,
+    operation: 'program_call',
+    details: walletChanges === undefined ? {} : { walletChanges },
+  });
+  assert.equal(usdValueOf(request([]), []), 0);
+  assert.equal(usdValueOf(request([{ mint: 'SOL', change: '1500' }]), []), 0);
+  assert.equal(usdValueOf(request([{ mint: 'SOL', change: '-1500' }]), []), null);
+  assert.equal(usdValueOf(request(), []), null);
+});
+
+test('the placeholder payer is the address the platform replaces: sha256("pollar:solana:fee-payer")', async () => {
+  const { SOLANA_FEE_PAYER } = await import('../src/lib/solana-program');
+  const { sha256 } = await import('@noble/hashes/sha2');
+  assert.equal(SOLANA_FEE_PAYER, base58Of(sha256(new TextEncoder().encode('pollar:solana:fee-payer'))));
+});

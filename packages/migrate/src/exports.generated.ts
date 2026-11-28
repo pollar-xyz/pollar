@@ -214,6 +214,7 @@ export const TARGET_EXPORTS: Record<string, readonly string[]> = {
     'RequirementFormField',
     'RequirementFormSubmitted',
     'RulePeriod',
+    'SOLANA_FEE_PAYER',
     'SendPaymentParams',
     'Sep10Proof',
     'Sep10SignParams',

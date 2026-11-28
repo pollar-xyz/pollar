@@ -7,6 +7,7 @@ export { PollarClient, isPollarClient } from './client/client';
 export * from './ramps/index';
 export * from './bridge/index';
 export { POLLAR_CORE_VERSION } from './version';
+export { SOLANA_FEE_PAYER } from './lib/solana-program';
 export { createLogger } from './lib/logger';
 export { toBaseUnits, fromBaseUnits } from './lib/units';
 export { appUnavailableMessage, cosignRefusalMessage, transactionErrorMessage } from './lib/tx-error-messages';
