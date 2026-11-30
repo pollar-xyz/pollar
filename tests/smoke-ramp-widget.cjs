@@ -171,7 +171,7 @@ function fixtureClient(overrides = {}) {
   return { client, calls };
 }
 
-async function mount(client, application = {}) {
+async function mount(client, application = {}, widget = {}) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -183,7 +183,7 @@ async function mount(client, application = {}) {
           client,
           appConfig: { application: { name: 'Fixture', network: 'mainnet', chains: ['STELLAR'], ...application }, styles: {} },
         },
-        h(RampWidget, { onClose() {} }),
+        h(RampWidget, { onClose() {}, ...widget }),
       ),
     );
     await new Promise((r) => setTimeout(r, 20));
@@ -447,6 +447,82 @@ async function findRoutes(ui, calls) {
     assert.equal(calls.filter(([name]) => name === 'quoteRamp').length, 1, 'closing does not quote again');
     await ui.unmount();
     client.destroy();
+  }
+
+  // --- One route held back only by a step: Continue opens the step, and inline it leads back, never closes ---
+  {
+    const form = {
+      position: 1,
+      completed: 0,
+      total: 1,
+      type: 'FORM',
+      optionId: 'form-coral',
+      status: 'none',
+      corridorId: 'corridor-ars-usdt',
+    };
+    const locked = {
+      legs: [{ index: 0, kind: 'PROVIDER_ONRAMP', from: bob, to: usdc }],
+      failure: {
+        code: 'PROVIDER_VERIFICATION_REQUIRED',
+        legIndex: 0,
+        retryable: false,
+        resolutionOwner: 'END_USER',
+        resolutionAction: 'complete_verification',
+      },
+      requirement: form,
+    };
+    const fixture = () =>
+      fixtureClient({
+        quoteRamp: async () => {
+          throw new PollarApiError('SDK_RAMPS_NO_ROUTE', { code: 'SDK_RAMPS_NO_ROUTE', rejected: [locked] });
+        },
+        getRequirementForm: async (formId) => ({
+          id: formId,
+          name: 'Perfil',
+          description: null,
+          fields: [{ key: 'first_name', type: 'text', label: { es: 'Nombre', en: 'First name' }, required: true }],
+          answers: {},
+          corrections: null,
+        }),
+      });
+
+    // As a modal: the step opens straight from the amount screen, with its close button.
+    {
+      const { client } = fixture();
+      const ui = await mount(client);
+      await ui.type(ui.container.querySelector('#pollar-ramp-amount'), '2000');
+      await act(async () => new Promise((r) => setTimeout(r, 700)));
+      await ui.click(ui.button('Continue'));
+      await act(async () => new Promise((r) => setTimeout(r, 20)));
+      assert.equal(document.body.querySelector('.pollar-ramp-route-card'), null, 'no list of one route in between');
+      assert.ok(document.body.querySelector('.pollar-form-modal'), 'the form opens');
+      assert.ok(document.body.querySelector('.pollar-form-modal .pollar-modal-close'), 'a modal step closes');
+      assert.equal(document.body.querySelector('.pollar-step-back'), null);
+      await ui.unmount();
+      client.destroy();
+    }
+
+    // Inline: the step takes the widget's place, with a way back and nothing to close.
+    {
+      const { client } = fixture();
+      const ui = await mount(client, {}, { inline: true });
+      await ui.type(ui.container.querySelector('#pollar-ramp-amount'), '2000');
+      await act(async () => new Promise((r) => setTimeout(r, 700)));
+      await ui.click(ui.button('Continue'));
+      await act(async () => new Promise((r) => setTimeout(r, 20)));
+      const card = ui.container.querySelector('.pollar-form-modal');
+      assert.ok(card, 'the form renders inside the widget');
+      assert.ok(card.classList.contains('pollar-modal-card--inline'));
+      assert.equal(document.body.querySelector('.pollar-overlay'), null, 'no backdrop');
+      assert.equal(card.querySelector('.pollar-modal-close'), null, 'nothing to close inline');
+      assert.ok(ui.button('Back'), 'a secondary way back');
+      await ui.click(card.querySelector('.pollar-step-back'));
+      assert.equal(ui.container.querySelector('.pollar-form-modal'), null, 'back leaves the step');
+      assert.ok(ui.container.querySelector('#pollar-ramp-amount'), 'and returns to the amount, as it was');
+      assert.equal(ui.container.querySelector('#pollar-ramp-amount').value, '2000');
+      await ui.unmount();
+      client.destroy();
+    }
   }
 
   // --- A route dropped for a missing trustline adds it from its row and quotes again ---

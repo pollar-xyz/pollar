@@ -21,6 +21,7 @@ export interface KycCopy {
   refresh: string;
   refreshProviders: string;
   close: string;
+  back: string;
   opening: (provider: string) => string;
   verification: string;
   loadingProviders: string;
@@ -88,6 +89,7 @@ export const KYC_COPY: Record<PollarLanguage, KycCopy> = {
     refresh: 'Refresh',
     refreshProviders: 'Refresh providers',
     close: 'Close',
+    back: 'Back',
     opening: (provider) => `Opening ${provider}…`,
     verification: 'verification',
     loadingProviders: 'Loading providers…',
@@ -159,6 +161,7 @@ export const KYC_COPY: Record<PollarLanguage, KycCopy> = {
     refresh: 'Actualizar',
     refreshProviders: 'Actualizar proveedores',
     close: 'Cerrar',
+    back: 'Volver',
     opening: (provider) => `Abriendo ${provider}…`,
     verification: 'la verificación',
     loadingProviders: 'Cargando proveedores…',
@@ -229,6 +232,7 @@ export const KYC_COPY: Record<PollarLanguage, KycCopy> = {
     refresh: 'Atualizar',
     refreshProviders: 'Atualizar provedores',
     close: 'Fechar',
+    back: 'Voltar',
     opening: (provider) => `Abrindo ${provider}…`,
     verification: 'a verificação',
     loadingProviders: 'Carregando provedores…',

@@ -614,8 +614,16 @@ SDK_WALLET_RECOVERY_REQUIRED` when a co-signed wallet without a recovery
   backdrop and no close button, for a page whose job is swapping or buying and
   selling. `onClose` is still called when the flow finishes (Done after a swap),
   so the host can remount it for the next one. A ramp route's verification
-  step (KYC, form, registry check, provider registration) still opens over the
-  page, where the user can close it and return to the widget.
+  step (KYC, form, registry check, provider registration) takes the widget's
+  place in the page, with a back arrow and a Back button to the amount instead
+  of a close button; `KycModal`, `RequirementFormModal`, `RegistryCheckModal`
+  and `ProviderRegistrationModal` take `inline` and `onBack` for it.
+- **One route held back by a step opens the step.** When the amount has no
+  quote and its only route waits on a verification step the user can take (a
+  form, KYC, a registry check, a registration), Continue opens that step
+  instead of a list of one route. Web and React Native.
+- The ramp widget's back arrow sits beside the step's title; it overlapped the
+  title on the routes screen.
 - **The ramp's options take `rail`.** `openRampModal({ fiat: 'USD', rail:
 'BANK_TRANSFER' })` and `<RampWidget initial>` open on that way to pay or be
   paid when the country offers it, and on the fiat's first rail otherwise. Web

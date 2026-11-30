@@ -16,7 +16,8 @@ import {
 import { RequirementFormModal } from '../requirement-form-modal/RequirementFormModal';
 import '../shared.css';
 import '../requirement-form-modal/RequirementFormModal.css';
-import { PollarOverlay } from '../PollarOverlay';
+import { ModalFrame } from '../ModalFrame';
+import { StepBackButton } from '../StepBackButton';
 
 interface ProviderRegistrationModalProps {
   /** The route whose ramp the user registers with. */
@@ -30,6 +31,10 @@ interface ProviderRegistrationModalProps {
   onRegistered: () => void;
   /** Language of the modal, as a BCP 47 tag. A language pinned in the dashboard wins over it. */
   language?: string | undefined;
+  /** Render the card in the page instead of over a backdrop, without its close button. */
+  inline?: boolean;
+  /** Inline, the way back to the flow that opened the step: its header arrow and secondary button. */
+  onBack?: () => void;
 }
 
 /**
@@ -43,12 +48,15 @@ export function ProviderRegistrationModal({
   onClose,
   onRegistered,
   language: languageProp,
+  inline = false,
+  onBack,
 }: ProviderRegistrationModalProps) {
   const { getClient, styles } = usePollar();
   const client = getClient();
   const { theme, accentColor, styleOverrides, overlayStyle } = modalChrome(styles);
   const cssVars = buildModalCssVars(theme, accentColor, styleOverrides, 'hero');
   const language = useModalLanguage(languageProp);
+  const leave = inline && onBack ? onBack : onClose;
   const copy = REGISTRATION_COPY[language];
   const labels = SHARED_FIELD_LABELS[language];
 
@@ -129,6 +137,7 @@ export function ProviderRegistrationModal({
       <RequirementFormModal
         formId={fixing}
         language={languageProp}
+        {...(inline ? { inline: true, onBack: () => setFixing(null) } : {})}
         onClose={() => setFixing(null)}
         onSubmitted={() => {
           setFixing(null);
@@ -139,16 +148,17 @@ export function ProviderRegistrationModal({
   }
 
   return (
-    <PollarOverlay style={overlayStyle} onClick={onClose}>
+    <ModalFrame inline={inline} overlayStyle={overlayStyle} onClose={onClose}>
       <div
-        className="pollar-modal-card pollar-form-modal"
-        role="dialog"
-        aria-modal="true"
+        className={`pollar-modal-card pollar-form-modal ${inline ? 'pollar-modal-card--inline' : ''}`}
+        role={inline ? 'region' : 'dialog'}
+        aria-modal={inline ? undefined : true}
         aria-label={copy.title}
         style={cssVars}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="pollar-modal-header">
+          {inline && onBack && <StepBackButton label={copy.back} onBack={onBack} />}
           <div className="pollar-form-header-text">
             <h2 className="pollar-modal-title">{copy.title}</h2>
             {progress && (
@@ -157,11 +167,13 @@ export function ProviderRegistrationModal({
               </p>
             )}
           </div>
-          <button type="button" className="pollar-modal-close" onClick={onClose} aria-label={copy.close}>
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
-              <path d="M2 2l12 12M14 2L2 14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            </svg>
-          </button>
+          {!inline && (
+            <button type="button" className="pollar-modal-close" onClick={onClose} aria-label={copy.close}>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
+                <path d="M2 2l12 12M14 2L2 14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+            </button>
+          )}
         </div>
 
         {error && (
@@ -227,8 +239,8 @@ export function ProviderRegistrationModal({
               </p>
             )}
             <div className="pollar-modal-actions">
-              <button type="button" className="pollar-btn-secondary" onClick={onClose} disabled={submitting}>
-                {copy.close}
+              <button type="button" className="pollar-btn-secondary" onClick={leave} disabled={submitting}>
+                {inline && onBack ? copy.back : copy.close}
               </button>
               {registration.ready && (
                 <button type="submit" className="pollar-btn-primary" disabled={submitting || !consent}>
@@ -240,6 +252,6 @@ export function ProviderRegistrationModal({
         )}
         <PollarModalFooter />
       </div>
-    </PollarOverlay>
+    </ModalFrame>
   );
 }

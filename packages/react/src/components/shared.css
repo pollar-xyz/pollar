@@ -232,6 +232,18 @@
   left: 1rem;
 }
 
+/* In a header row, beside the title, instead of over the card's corner. */
+.pollar-step-back {
+  position: static;
+  flex-shrink: 0;
+  align-self: flex-start;
+  margin-right: 0.75rem;
+}
+
+.pollar-modal-header > .pollar-step-back + * {
+  flex: 1;
+}
+
 /* --- Refresh icon (icon-only refresh button reuses .pollar-modal-close base) ---- */
 .pollar-modal-refresh-icon.pollar-spinning {
   animation: pollar-spin 0.8s linear infinite;

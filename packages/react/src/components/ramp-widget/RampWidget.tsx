@@ -310,6 +310,8 @@ export function RampWidget({ onClose, language: languageProp, initial, inline = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quoteKey]);
   // A route picked from an earlier quote that the new one lacks falls back to the best.
+  // One route, held back only by a step the user can take: that step opens, with no list of one route in between.
+  const soleRequirement = quotes.length === 0 && rejected.length === 1 ? (rejected[0]!.requirement ?? null) : null;
   const chosenQuote =
     (routeChoice !== BEST_ROUTE ? quotes.find((q) => routeKey(q) === routeChoice) : undefined) ?? quotes[0] ?? null;
 
@@ -800,17 +802,19 @@ export function RampWidget({ onClose, language: languageProp, initial, inline = 
   };
   const label = stepLabel[step];
 
-  // The step replaces the widget while it is open; the widget keeps what was entered. It opens over the page even
-  // when the widget is inline: inline, a step has no close button, and the user could not back out of it.
+  // The step replaces the widget while it is open; the widget keeps what was entered. Inline it takes the widget's
+  // place in the page with a way back to it, since an inline card has nothing to close.
   if (verifying) {
     const progress = { progress: { position: verifying.completed + 1, total: verifying.total } };
     const done = () => verificationDone(verifying);
+    const placement = inline ? { inline: true, onBack: closeVerification } : {};
     if (verifying.type === 'FORM')
       return (
         <RequirementFormModal
           formId={verifying.optionId}
           {...progress}
           language={languageProp}
+          {...placement}
           onClose={closeVerification}
           onSubmitted={done}
         />
@@ -821,6 +825,7 @@ export function RampWidget({ onClose, language: languageProp, initial, inline = 
           optionId={verifying.optionId}
           {...progress}
           language={languageProp}
+          {...placement}
           onClose={closeVerification}
           onApproved={done}
         />
@@ -831,6 +836,7 @@ export function RampWidget({ onClose, language: languageProp, initial, inline = 
           corridorId={verifying.corridorId}
           {...progress}
           language={languageProp}
+          {...placement}
           onClose={closeVerification}
           onRegistered={done}
         />
@@ -841,6 +847,7 @@ export function RampWidget({ onClose, language: languageProp, initial, inline = 
         corridorId={verifying.corridorId}
         providerId={verifying.optionId}
         language={languageProp}
+        {...placement}
         onClose={closeVerification}
         onApproved={done}
       />
@@ -900,7 +907,11 @@ export function RampWidget({ onClose, language: languageProp, initial, inline = 
         routeChoice={routeChoice}
         chosenQuote={chosenQuote}
         onRouteChoice={setRouteChoice}
-        onContinue={() => (chosenQuote ? handleSelectQuote(chosenQuote) : setStep('select_route'))}
+        onContinue={() => {
+          if (chosenQuote) handleSelectQuote(chosenQuote);
+          else if (soleRequirement) handleVerifyRoute(soleRequirement);
+          else setStep('select_route');
+        }}
         onSelectQuote={(quote) => handleSelectQuote(quote)}
         onVerifyRoute={handleVerifyRoute}
         trustingAsset={trustingAsset}

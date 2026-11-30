@@ -13,6 +13,7 @@
 }
 
 .pollar-ramp-back {
+  position: static;
   flex-shrink: 0;
   align-self: flex-start;
   margin-right: 0.75rem;

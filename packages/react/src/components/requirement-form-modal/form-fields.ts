@@ -191,7 +191,10 @@ export function fieldErrorsOf(error: unknown): Record<string, string> | null {
 
 export const COPY: Record<
   FormLanguage,
-  Record<'title' | 'loading' | 'submit' | 'submitting' | 'close' | 'loadError' | 'submitError' | 'step' | 'corrections', string>
+  Record<
+    'title' | 'loading' | 'submit' | 'submitting' | 'close' | 'back' | 'loadError' | 'submitError' | 'step' | 'corrections',
+    string
+  >
 > = {
   en: {
     title: 'A few more details',
@@ -199,6 +202,7 @@ export const COPY: Record<
     submit: 'Continue',
     submitting: 'Saving…',
     close: 'Close',
+    back: 'Back',
     loadError: 'Could not load the form. Please try again.',
     submitError: 'Could not save your answers. Please try again.',
     step: 'Step {n} of {total}',
@@ -210,6 +214,7 @@ export const COPY: Record<
     submit: 'Continuar',
     submitting: 'Guardando…',
     close: 'Cerrar',
+    back: 'Volver',
     loadError: 'No se pudo cargar el formulario. Intenta de nuevo.',
     submitError: 'No se pudieron guardar tus respuestas. Intenta de nuevo.',
     step: 'Paso {n} de {total}',
@@ -221,6 +226,7 @@ export const COPY: Record<
     submit: 'Continuar',
     submitting: 'Salvando…',
     close: 'Fechar',
+    back: 'Voltar',
     loadError: 'Não foi possível carregar o formulário. Tente novamente.',
     submitError: 'Não foi possível salvar suas respostas. Tente novamente.',
     step: 'Passo {n} de {total}',

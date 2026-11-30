@@ -6,6 +6,7 @@ import { deviceLanguage } from '../commons-copy';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
 import { KycStatus as KycStatusBadge } from './KycStatus';
 import { KYC_COPY } from './kyc-copy';
+import { StepBackButton } from '../StepBackButton';
 import { kycProcessingMessage, kycReviewMessage } from './kyc-messages';
 
 export type KycStep = 'select_provider' | 'verifying' | 'polling' | 'done';
@@ -41,6 +42,8 @@ interface KycModalTemplateProps {
   language?: PollarLanguage | undefined;
   /** In the host's page rather than over a backdrop: a region, with no close buttons. */
   inline?: boolean;
+  /** Inline, the way back to the flow that opened the step: its header arrow and secondary button. */
+  onBack?: () => void;
 }
 
 export function KycModalTemplate({
@@ -65,6 +68,7 @@ export function KycModalTemplate({
   onClose,
   language = deviceLanguage(),
   inline = false,
+  onBack,
 }: KycModalTemplateProps) {
   const copy = KYC_COPY[language];
   const cssVars = buildModalCssVars(theme, accentColor, styleOverrides, 'hero');
@@ -80,6 +84,7 @@ export function KycModalTemplate({
       onClick={(e) => e.stopPropagation()}
     >
       <div className="pollar-modal-header">
+        {inline && onBack && <StepBackButton label={copy.back} onBack={onBack} />}
         <div className="pollar-kyc-header-text">
           <h2 className="pollar-modal-title">{copy.title}</h2>
           <p className="pollar-kyc-subtitle">
@@ -206,9 +211,9 @@ export function KycModalTemplate({
           <div className="pollar-kyc-footer">
             <p>{copy.finished}</p>
             <div className="pollar-modal-actions">
-              {!inline && (
-                <button type="button" className="pollar-btn-secondary" onClick={onClose}>
-                  {copy.close}
+              {(!inline || onBack) && (
+                <button type="button" className="pollar-btn-secondary" onClick={inline ? onBack : onClose}>
+                  {inline ? copy.back : copy.close}
                 </button>
               )}
               <button type="button" className="pollar-btn-primary" onClick={onDoneVerifying}>
@@ -274,9 +279,9 @@ export function KycModalTemplate({
                 {copy.checkAgain}
               </button>
             )}
-            {!inline && (
-              <button type="button" className="pollar-btn-primary" onClick={onClose}>
-                {copy.close}
+            {(!inline || onBack) && (
+              <button type="button" className="pollar-btn-primary" onClick={inline ? onBack : onClose}>
+                {inline ? copy.back : copy.close}
               </button>
             )}
           </div>

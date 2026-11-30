@@ -12,6 +12,7 @@ type RegistryCopy = Record<
   | 'submit'
   | 'submitting'
   | 'close'
+  | 'back'
   | 'approved'
   | 'review'
   | 'notApplicable'
@@ -39,6 +40,7 @@ export const REGISTRY_COPY: Record<FormLanguage, RegistryCopy> = {
     submit: 'Confirm',
     submitting: 'Checking…',
     close: 'Close',
+    back: 'Back',
     approved: 'Your details were confirmed.',
     review: 'Your details are being reviewed. You can continue once they are confirmed.',
     notApplicable:
@@ -64,6 +66,7 @@ export const REGISTRY_COPY: Record<FormLanguage, RegistryCopy> = {
     submit: 'Confirmar',
     submitting: 'Validando…',
     close: 'Cerrar',
+    back: 'Volver',
     approved: 'Tus datos fueron confirmados.',
     review: 'Tus datos están en revisión. Podrás continuar cuando se confirmen.',
     notApplicable:
@@ -89,6 +92,7 @@ export const REGISTRY_COPY: Record<FormLanguage, RegistryCopy> = {
     submit: 'Confirmar',
     submitting: 'Validando…',
     close: 'Fechar',
+    back: 'Voltar',
     approved: 'Seus dados foram confirmados.',
     review: 'Seus dados estão em análise. Você poderá continuar quando forem confirmados.',
     notApplicable:
@@ -110,6 +114,7 @@ type RegistrationCopy = Record<
   | 'submit'
   | 'submitting'
   | 'close'
+  | 'back'
   | 'notReady'
   | 'missing'
   | 'invalid'
@@ -133,6 +138,7 @@ export const REGISTRATION_COPY: Record<FormLanguage, RegistrationCopy> = {
     submit: 'Register',
     submitting: 'Registering…',
     close: 'Close',
+    back: 'Back',
     notReady: 'Complete the previous steps first.',
     missing: 'Some details are missing: {fields}.',
     invalid: 'Some details need to be corrected: {fields}.',
@@ -154,6 +160,7 @@ export const REGISTRATION_COPY: Record<FormLanguage, RegistrationCopy> = {
     submit: 'Registrarme',
     submitting: 'Registrando…',
     close: 'Cerrar',
+    back: 'Volver',
     notReady: 'Primero completa los pasos anteriores.',
     missing: 'Faltan algunos datos: {fields}.',
     invalid: 'Hay datos que corregir: {fields}.',
@@ -174,6 +181,7 @@ export const REGISTRATION_COPY: Record<FormLanguage, RegistrationCopy> = {
     submit: 'Cadastrar-me',
     submitting: 'Cadastrando…',
     close: 'Fechar',
+    back: 'Voltar',
     notReady: 'Primeiro conclua os passos anteriores.',
     missing: 'Faltam alguns dados: {fields}.',
     invalid: 'Há dados para corrigir: {fields}.',

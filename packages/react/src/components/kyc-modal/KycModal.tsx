@@ -37,6 +37,8 @@ interface KycModalProps {
   language?: string | undefined;
   /** Render the card in the page instead of over a backdrop, without its close buttons. */
   inline?: boolean;
+  /** Inline, the way back to the flow that opened the step: its header arrow and secondary button. */
+  onBack?: () => void;
 }
 
 /**
@@ -65,6 +67,7 @@ export function KycModal({
   providerId,
   language: languageProp,
   inline = false,
+  onBack,
 }: KycModalProps) {
   const { getClient, styles } = usePollar();
   const language = useModalLanguage(languageProp);
@@ -281,6 +284,7 @@ export function KycModal({
         onClose={onClose}
         language={language}
         inline={inline}
+        {...(onBack ? { onBack } : {})}
       />
     </ModalFrame>
   );

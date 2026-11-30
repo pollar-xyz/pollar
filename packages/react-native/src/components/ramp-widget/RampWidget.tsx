@@ -1207,6 +1207,8 @@ export function RampWidget({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quoteKey]);
   // A route picked from an earlier quote that the new one lacks falls back to the best.
+  // One route, held back only by a step the user can take: that step opens, with no list of one route in between.
+  const soleRequirement = quotes.length === 0 && rejected.length === 1 ? (rejected[0]!.requirement ?? null) : null;
   const chosenQuote =
     (routeChoice !== BEST_ROUTE ? quotes.find((q) => routeKey(q) === routeChoice) : undefined) ?? quotes[0] ?? null;
 
@@ -1675,7 +1677,11 @@ export function RampWidget({
           routeChoice={routeChoice}
           chosenQuote={chosenQuote}
           onRouteChoice={setRouteChoice}
-          onContinue={() => (chosenQuote ? handleSelectQuote(chosenQuote) : setStep('select_route'))}
+          onContinue={() => {
+            if (chosenQuote) handleSelectQuote(chosenQuote);
+            else if (soleRequirement) handleVerifyRoute(soleRequirement);
+            else setStep('select_route');
+          }}
           onSelectQuote={(quote) => handleSelectQuote(quote)}
           onVerifyRoute={handleVerifyRoute}
           trustingAsset={trustingAsset}

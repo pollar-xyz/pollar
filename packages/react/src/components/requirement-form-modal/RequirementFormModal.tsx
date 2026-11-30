@@ -22,6 +22,7 @@ import {
 import { useModalLanguage } from '../../language';
 import '../shared.css';
 import './RequirementFormModal.css';
+import { StepBackButton } from '../StepBackButton';
 import { ModalFrame } from '../ModalFrame';
 import { PollarSelect } from '../PollarSelect';
 
@@ -36,6 +37,8 @@ interface RequirementFormModalProps {
   language?: string | undefined;
   /** Render the card in the page instead of over a backdrop, without its close buttons. */
   inline?: boolean;
+  /** Inline, the way back to the flow that opened the step: its header arrow and secondary button. */
+  onBack?: () => void;
 }
 
 function FieldInput({
@@ -128,6 +131,7 @@ export function RequirementFormModal({
   onSubmitted,
   language: languageProp,
   inline = false,
+  onBack,
 }: RequirementFormModalProps) {
   const { getClient, styles } = usePollar();
   const client = getClient();
@@ -220,6 +224,7 @@ export function RequirementFormModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="pollar-modal-header">
+          {inline && onBack && <StepBackButton label={copy.back} onBack={onBack} />}
           <div className="pollar-form-header-text">
             <h2 className="pollar-modal-title">{form?.name ?? copy.title}</h2>
             {progress && (
@@ -307,9 +312,14 @@ export function RequirementFormModal({
               );
             })}
             <div className="pollar-modal-actions">
-              {!inline && (
-                <button type="button" className="pollar-btn-secondary" onClick={onClose} disabled={submitting}>
-                  {copy.close}
+              {(!inline || onBack) && (
+                <button
+                  type="button"
+                  className="pollar-btn-secondary"
+                  onClick={inline ? onBack : onClose}
+                  disabled={submitting}
+                >
+                  {inline ? copy.back : copy.close}
                 </button>
               )}
               <button type="submit" className="pollar-btn-primary" disabled={submitting}>
