@@ -1134,6 +1134,7 @@ export function RampWidget({
   const appChains = appConfig.application?.chains;
   // The step opened last: a modal that reports after it was closed or replaced is ignored.
   const verifyAttempt = useRef<RampQuoteRequirement | null>(null);
+  const verifyFromContinue = useRef(false);
 
   // The provider keeps the order so closing and reopening the widget lands back on it.
   const setOrder = (next: RampOrder | null) => {
@@ -1209,8 +1210,9 @@ export function RampWidget({
   // A route picked from an earlier quote that the new one lacks falls back to the best.
   // One route, held back only by a step the user can take: that step opens, with no list of one route in between.
   const soleRequirement = quotes.length === 0 && rejected.length === 1 ? (rejected[0]!.requirement ?? null) : null;
-  const chosenQuote =
-    (routeChoice !== BEST_ROUTE ? quotes.find((q) => routeKey(q) === routeChoice) : undefined) ?? quotes[0] ?? null;
+  const pickQuote = (list: RampQuote[]) =>
+    (routeChoice !== BEST_ROUTE ? list.find((q) => routeKey(q) === routeChoice) : undefined) ?? list[0] ?? null;
+  const chosenQuote = pickQuote(quotes);
 
   useEffect(() => {
     if (direction === 'OFFRAMP') void refreshWalletBalance();
@@ -1362,12 +1364,12 @@ export function RampWidget({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [awaitingAccount, resolvedRequest]);
 
-  /** Quotes the entered amount and shows the routes; the quotes found, none when it failed. */
-  async function handleFindRoute(): Promise<RampQuote[]> {
-    if (!fiat || !asset) return [];
+  /** Quotes the entered amount and shows the routes; the routes found and the ones held back, none when it failed. */
+  async function handleFindRoute(): Promise<{ quotes: RampQuote[]; rejected: RampQuoteRejection[] }> {
+    if (!fiat || !asset) return { quotes: [], rejected: [] };
     if (!DECIMAL.test(amount.trim()) || Number(amount) <= 0) {
       setErrorMsg(copy.amountInvalid);
-      return [];
+      return { quotes: [], rejected: [] };
     }
     setStep('loading_quote');
     setErrorMsg(null);
@@ -1382,23 +1384,26 @@ export function RampWidget({
       setQuotes(result.quotes);
       setRejected(result.rejected);
       setStep('select_route');
-      return result.quotes;
+      return { quotes: result.quotes, rejected: result.rejected };
     } catch (error) {
       if (isPollarApiError(error) && error.code === 'SDK_RAMPS_NO_ROUTE') {
+        const held = Array.isArray(error.body.rejected) ? (error.body.rejected as RampQuoteRejection[]) : [];
         setQuotes([]);
-        setRejected(Array.isArray(error.body.rejected) ? (error.body.rejected as RampQuoteRejection[]) : []);
+        setRejected(held);
         setStep('select_route');
-        return [];
+        return { quotes: [], rejected: held };
       }
       setErrorMsg(rampErrorMessage(error, copy.findRouteFailed, copy, language));
       setStep('error');
-      return [];
+      return { quotes: [], rejected: [] };
     }
   }
 
-  function handleVerifyRoute(requirement: RampQuoteRequirement) {
+  /** `fromContinue`: the step was opened by Continue on the amount, not picked from the routes screen. */
+  function handleVerifyRoute(requirement: RampQuoteRequirement, fromContinue = false) {
     setErrorMsg(null);
     verifyAttempt.current = requirement;
+    verifyFromContinue.current = fromContinue;
     setVerifying(requirement);
   }
 
@@ -1407,11 +1412,22 @@ export function RampWidget({
     setVerifying(null);
   }
 
-  /** A completed step can unlock its route: quote again with the same amount. */
+  /**
+   * A completed step can unlock its route: quote again with the same amount. A step Continue opened goes on the way
+   * Continue would have: into the route the user had, or into the next step its only route waits on. One opened from
+   * the routes screen, or a quote that finds nothing to go on with, lands on the routes screen.
+   */
   function verificationDone(requirement: RampQuoteRequirement) {
     if (verifyAttempt.current !== requirement) return;
+    const fromContinue = verifyFromContinue.current;
     closeVerification();
-    void handleFindRoute();
+    void handleFindRoute().then(({ quotes: fresh, rejected: held }) => {
+      if (!fromContinue) return;
+      const quote = pickQuote(fresh);
+      if (quote) return handleSelectQuote(quote, true);
+      const next = fresh.length === 0 && held.length === 1 ? (held[0]!.requirement ?? null) : null;
+      if (next) handleVerifyRoute(next, true);
+    });
   }
 
   /** Adds the trustline a dropped route needs, sponsored when the app covers it, then quotes again. */
@@ -1475,7 +1491,7 @@ export function RampWidget({
 
   /** Quotes again and continues with the same route on its fresh quote, which is never resumed again. */
   async function resumeRoute(key: string) {
-    const same = (await handleFindRoute()).find((q) => routeKey(q) === key);
+    const same = (await handleFindRoute()).quotes.find((q) => routeKey(q) === key);
     if (same) handleSelectQuote(same, true);
     else setErrorMsg(copy.routeGone);
   }
@@ -1679,7 +1695,7 @@ export function RampWidget({
           onRouteChoice={setRouteChoice}
           onContinue={() => {
             if (chosenQuote) handleSelectQuote(chosenQuote);
-            else if (soleRequirement) handleVerifyRoute(soleRequirement);
+            else if (soleRequirement) handleVerifyRoute(soleRequirement, true);
             else setStep('select_route');
           }}
           onSelectQuote={(quote) => handleSelectQuote(quote)}

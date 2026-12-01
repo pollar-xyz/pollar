@@ -621,7 +621,10 @@ SDK_WALLET_RECOVERY_REQUIRED` when a co-signed wallet without a recovery
 - **One route held back by a step opens the step.** When the amount has no
   quote and its only route waits on a verification step the user can take (a
   form, KYC, a registry check, a registration), Continue opens that step
-  instead of a list of one route. Web and React Native.
+  instead of a list of one route. Once the step is done the widget quotes again
+  and goes on as Continue would: into the route, or into the next step its only
+  route waits on, never through the routes screen. A step picked from the routes
+  screen still lands back on it. Web and React Native.
 - The ramp widget's back arrow sits beside the step's title; it overlapped the
   title on the routes screen.
 - **The ramp's options take `rail`.** `openRampModal({ fiat: 'USD', rail:
