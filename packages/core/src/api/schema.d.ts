@@ -16366,6 +16366,8 @@ export interface operations {
                                         rail: "SPEI" | "PIX" | "PSE" | "ACH" | "BREB" | "QR" | "BANK_TRANSFER" | "CASH" | "CARD" | "HOSTED";
                                         country: string;
                                     };
+                                    /** @description A provider leg's corridor: an opaque id that tells apart two routes with the same steps through different providers. */
+                                    corridorId?: string;
                                     amountIn: string;
                                     amountOut: string;
                                     providerFees: {
@@ -16444,6 +16446,8 @@ export interface operations {
                                         rail: "SPEI" | "PIX" | "PSE" | "ACH" | "BREB" | "QR" | "BANK_TRANSFER" | "CASH" | "CARD" | "HOSTED";
                                         country: string;
                                     };
+                                    /** @description A provider leg's corridor: an opaque id that tells apart two routes with the same steps through different providers. */
+                                    corridorId?: string;
                                 }[];
                                 failure: {
                                     /** @enum {string} */
@@ -16491,6 +16495,11 @@ export interface operations {
                                     reviewReason?: string;
                                     /** @constant */
                                     purpose?: "TIER_UPGRADE";
+                                };
+                                /** @description With `requirement`: what the route would take and give, priced while the step is pending. No quote: the route quotes for real once the step is complete. */
+                                indicative?: {
+                                    amountIn: string;
+                                    amountOut: string;
                                 };
                             }[];
                         };
@@ -16573,6 +16582,8 @@ export interface operations {
                                     rail: "SPEI" | "PIX" | "PSE" | "ACH" | "BREB" | "QR" | "BANK_TRANSFER" | "CASH" | "CARD" | "HOSTED";
                                     country: string;
                                 };
+                                /** @description A provider leg's corridor: an opaque id that tells apart two routes with the same steps through different providers. */
+                                corridorId?: string;
                             }[];
                             failure: {
                                 /** @enum {string} */
@@ -16620,6 +16631,11 @@ export interface operations {
                                 reviewReason?: string;
                                 /** @constant */
                                 purpose?: "TIER_UPGRADE";
+                            };
+                            /** @description With `requirement`: what the route would take and give, priced while the step is pending. No quote: the route quotes for real once the step is complete. */
+                            indicative?: {
+                                amountIn: string;
+                                amountOut: string;
                             };
                         }[];
                     };

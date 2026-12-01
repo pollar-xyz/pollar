@@ -47,7 +47,7 @@ import { PollarSelect } from '../PollarSelect';
 import { TitleMark } from '../signing-marks';
 import '../swap-modal/SwapModal.css';
 import { TX_REVIEW_COPY } from '../tx-review/tx-review-copy';
-import { BEST_ROUTE, routeKey } from './ramp-route';
+import { BEST_ROUTE, routeKey, type HeldRoute } from './ramp-route';
 import { TxReview } from '../tx-review/TxReview';
 import type { TxDetailRow } from '../tx-review/tx-review-model';
 import { InlineConfirm } from '../confirm-modal/InlineConfirm';
@@ -187,6 +187,10 @@ interface RampWidgetTemplateProps {
   quoting?: boolean;
   /** `BEST_ROUTE`, or the key of the route the user picked in the details. */
   routeChoice?: string;
+  /** Dropped routes that wait on a verification step and came with a price, best first. */
+  held?: HeldRoute[];
+  /** The held route Continue goes into (its step first), when the user picked one or nothing else quotes. */
+  chosenHeld?: HeldRoute | null;
   /** The route Continue takes: the picked one, else the best. */
   chosenQuote?: RampQuote | null;
   onRouteChoice?: (choice: string) => void;
@@ -308,6 +312,8 @@ export function RampWidgetTemplate({
   onFindRoute,
   quoting = false,
   routeChoice = BEST_ROUTE,
+  held = [],
+  chosenHeld = null,
   chosenQuote = null,
   onRouteChoice,
   onContinue,
@@ -364,7 +370,8 @@ export function RampWidgetTemplate({
     setViewing(null);
     setLeaving(false);
   }, [order?.id]);
-  const routeName = (quote: RampQuote) => quote.legs.map((leg) => rampLegTitle(leg, language)).join(' · ');
+  const routeName = (route: { legs: Array<Pick<RampQuote['legs'][number], 'kind' | 'from' | 'to'>> }) =>
+    route.legs.map((leg) => rampLegTitle(leg, language)).join(' · ');
   // What a unit of the asset costs in the fiat, from the route Continue takes.
   const rate = (() => {
     if (!chosenQuote) return null;
@@ -849,6 +856,8 @@ export function RampWidgetTemplate({
                         <span className="pollar-spinner pollar-spinner-sm" />
                       ) : chosenQuote ? (
                         `~${chosenQuote.amountOut}`
+                      ) : chosenHeld ? (
+                        `~${chosenHeld.indicative.amountOut}`
                       ) : (
                         '—'
                       )}
@@ -862,7 +871,7 @@ export function RampWidgetTemplate({
                 <div className="pollar-swap-rate" aria-live="polite">
                   {rate ?? (quoting ? copy.subtitle.comparing : '')}
                 </div>
-                {chosenQuote && (
+                {(chosenQuote || chosenHeld) && (
                   <button
                     type="button"
                     className="pollar-txr-toggle"
@@ -890,7 +899,7 @@ export function RampWidgetTemplate({
                 )}
               </div>
 
-              {detailsOpen && chosenQuote && (
+              {detailsOpen && (chosenQuote || chosenHeld) && (
                 <div className="pollar-swap-quote">
                   <div className="pollar-swap-quote-row">
                     <span>{copy.quick.route}</span>
@@ -899,14 +908,18 @@ export function RampWidgetTemplate({
                       <PollarSelect
                         className="pollar-swap-route-pill"
                         aria-label={copy.quick.route}
-                        value={routeChoice}
+                        value={chosenHeld && routeChoice === BEST_ROUTE ? routeKey(chosenHeld) : routeChoice}
                         onChange={(choice) => onRouteChoice?.(choice)}
                         options={[
-                          {
-                            value: BEST_ROUTE,
-                            label: quotes[0] ? `${copy.quick.bestPrice} · ${routeName(quotes[0])}` : copy.quick.bestPrice,
-                          },
+                          ...(quotes[0]
+                            ? [{ value: BEST_ROUTE, label: `${copy.quick.bestPrice} · ${routeName(quotes[0])}` }]
+                            : []),
                           ...quotes.map((q) => ({ value: routeKey(q), label: `${routeName(q)} · ~${q.amountOut}` })),
+                          // Priced while a verification step is pending: picking one makes Continue open the step.
+                          ...held.map((route) => ({
+                            value: routeKey(route),
+                            label: `${routeName(route)} · ~${route.indicative.amountOut} · ${copy.quick.needsVerification}`,
+                          })),
                         ]}
                       />
                     </label>
@@ -914,13 +927,15 @@ export function RampWidgetTemplate({
                   <div className="pollar-swap-quote-row">
                     <span>{copy.youReceive}</span>
                     <strong>
-                      ~{chosenQuote.amountOut} {onramp ? asset?.code : fiat?.currency}
+                      ~{chosenQuote ? chosenQuote.amountOut : chosenHeld!.indicative.amountOut}{' '}
+                      {onramp ? asset?.code : fiat?.currency}
                     </strong>
                   </div>
                   <div className="pollar-swap-quote-row">
-                    <span>{copy.routeSteps(chosenQuote.legs.length)}</span>
+                    <span>{copy.routeSteps((chosenQuote ?? chosenHeld)!.legs.length)}</span>
                     <strong>{copy.feesIncluded}</strong>
                   </div>
+                  {chosenHeld && <p className="pollar-ramp-payment-note">{copy.quick.verifyFirst}</p>}
                   {/* Every route, with the ones that ask for a verification first, on the routes screen. */}
                   <button type="button" className="pollar-swap-max pollar-ramp-all-routes" onClick={onFindRoute}>
                     {copy.quick.seeAllRoutes}
@@ -929,7 +944,7 @@ export function RampWidgetTemplate({
               )}
 
               {errorMsg && <span className="pollar-ramp-field-error">{errorMsg}</span>}
-              {!quoting && !chosenQuote && rejected.length > 0 && (
+              {!quoting && !chosenQuote && !chosenHeld && rejected.length > 0 && (
                 <p className="pollar-ramp-payment-note">
                   {rampNoRouteText(rejected, language)}{' '}
                   <button type="button" className="pollar-swap-max" onClick={onFindRoute}>
@@ -944,7 +959,7 @@ export function RampWidgetTemplate({
             <button
               type="button"
               className="pollar-btn-primary"
-              disabled={quoting || isLoading || routesLoading || (!chosenQuote && rejected.length === 0)}
+              disabled={quoting || isLoading || routesLoading || (!chosenQuote && !chosenHeld && rejected.length === 0)}
               onClick={onContinue ?? onFindRoute}
             >
               {isLoading ? (

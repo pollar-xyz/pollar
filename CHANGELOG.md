@@ -632,6 +632,20 @@ SDK_WALLET_RECOVERY_REQUIRED` when a co-signed wallet without a recovery
   it is confirmed on-chain (`submit.status: 'SUCCESS'`); one sent and not yet
   confirmed, one that failed, or a signed XDR the app still has to send stays up
   until closed. Web and React Native.
+- **A route waiting on a verification step shows its price and can be picked
+  on the amount screen.** A dropped route with a `requirement` now comes with
+  `indicative: { amountIn, amountOut }` when its provider could price it while
+  the step is pending (Stereum prices it as its own account, never confirmed:
+  no quote id, and the order quotes again as the registered user). The Route
+  selector lists those routes as "~amount · needs verification"; Continue on one
+  opens its step, and once the steps are done the widget quotes again and goes
+  into that same route. Quote and rejection legs carry `corridorId`, an opaque
+  id the route key now includes, so two routes with the same steps through
+  different providers are no longer mistaken for each other. Web and React
+  Native.
+- **The ramp's back arrow returns to where the route was picked.** From the
+  details step, back goes to the amount screen when Continue chose the route,
+  and to the routes screen only when it was picked there.
 - **The ramp widget says when the payment provider is not responding.** While a
   leg retries on its own after `PROVIDER_UNAVAILABLE`, the step reads "The
   payment provider is not responding. Retrying on its own…" under its spinner.

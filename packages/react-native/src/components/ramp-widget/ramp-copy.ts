@@ -80,7 +80,16 @@ export interface RampCopy {
   starting: string;
   continue: string;
   /** The amount screen, drawn like the swap: the route picker, the balance line and the direction switch. */
-  quick: { bestPrice: string; route: string; balance: string; max: string; seeAllRoutes: string; switchDirection: string };
+  quick: {
+    bestPrice: string;
+    route: string;
+    balance: string;
+    max: string;
+    seeAllRoutes: string;
+    switchDirection: string;
+    needsVerification: string;
+    verifyFirst: string;
+  };
   progress: string;
   inProgress: string;
   timeLeft: (seconds: number) => string;
@@ -213,6 +222,8 @@ export const RAMP_COPY: Record<PollarLanguage, RampCopy> = {
       balance: 'Balance',
       max: 'Max',
       seeAllRoutes: 'See every route',
+      needsVerification: 'needs verification',
+      verifyFirst: 'This route asks you to verify first. Continue opens the step; the price is confirmed after it.',
       switchDirection: 'Switch between buying and selling',
     },
     progress: 'Progress',
@@ -350,6 +361,8 @@ export const RAMP_COPY: Record<PollarLanguage, RampCopy> = {
       balance: 'Saldo',
       max: 'Máx',
       seeAllRoutes: 'Ver todas las rutas',
+      needsVerification: 'requiere verificación',
+      verifyFirst: 'Esta ruta pide verificarte primero. Continuar abre el paso; el precio se confirma después.',
       switchDirection: 'Cambiar entre comprar y vender',
     },
     progress: 'Progreso',
@@ -489,6 +502,8 @@ export const RAMP_COPY: Record<PollarLanguage, RampCopy> = {
       balance: 'Saldo',
       max: 'Máx',
       seeAllRoutes: 'Ver todas as rotas',
+      needsVerification: 'requer verificação',
+      verifyFirst: 'Esta rota pede que você se verifique primeiro. Continuar abre a etapa; o preço é confirmado depois.',
       switchDirection: 'Alternar entre comprar e vender',
     },
     progress: 'Progresso',

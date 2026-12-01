@@ -42,7 +42,7 @@ import { RAMP_COPY, type RampCopy } from './ramp-copy';
 import { ModalFrame } from '../ModalFrame';
 import { useInlineConfirmation } from '../../useInlineConfirmation';
 import { CosignPrompt } from '../cosign-modal/CosignModal';
-import { BEST_ROUTE, routeKey } from './ramp-route';
+import { BEST_ROUTE, heldRoutes, routeKey, type HeldRoute } from './ramp-route';
 
 /** Where the ramp widget opens: a starting point the user can change, never a lock. */
 export interface RampModalOptions {
@@ -244,6 +244,8 @@ export function RampWidget({ onClose, language: languageProp, initial, inline = 
   // The step opened last: a modal that reports after it was closed or replaced is ignored.
   const verifyAttempt = useRef<RampQuoteRequirement | null>(null);
   const verifyFromContinue = useRef(false);
+  // Whether the route on the way to the order was picked on the routes screen rather than by Continue.
+  const pickedFromList = useRef(false);
 
   const countries = useMemo(() => rampCountries(routes), [routes]);
   const fiats = countries.find((c) => c.country === country)?.fiats ?? [];
@@ -315,7 +317,17 @@ export function RampWidget({ onClose, language: languageProp, initial, inline = 
   const soleRequirement = quotes.length === 0 && rejected.length === 1 ? (rejected[0]!.requirement ?? null) : null;
   const pickQuote = (list: RampQuote[]) =>
     (routeChoice !== BEST_ROUTE ? list.find((q) => routeKey(q) === routeChoice) : undefined) ?? list[0] ?? null;
-  const chosenQuote = pickQuote(quotes);
+  // Routes waiting on a verification step, priced while they wait. One picked in the details, or the best of them
+  // when nothing else quotes, is what Continue goes into: its step first, then the route quoted for real.
+  const held = heldRoutes(rejected);
+  const pickHeld = (list: HeldRoute[], anyQuote: boolean) =>
+    routeChoice !== BEST_ROUTE
+      ? (list.find((route) => routeKey(route) === routeChoice) ?? null)
+      : anyQuote
+        ? null
+        : (list[0] ?? null);
+  const chosenHeld = pickHeld(held, quotes.length > 0);
+  const chosenQuote = chosenHeld ? null : pickQuote(quotes);
 
   useEffect(() => {
     if (direction === 'OFFRAMP') void refreshWalletBalance();
@@ -530,11 +542,14 @@ export function RampWidget({ onClose, language: languageProp, initial, inline = 
     if (verifyAttempt.current !== requirement) return;
     const fromContinue = verifyFromContinue.current;
     closeVerification();
-    void handleFindRoute().then(({ quotes: fresh, rejected: held }) => {
+    void handleFindRoute().then(({ quotes: fresh, rejected: dropped }) => {
       if (!fromContinue) return;
-      const quote = pickQuote(fresh);
+      // The route the user went for, found again by its key: never another one that happens to quote now.
+      const quote = routeChoice !== BEST_ROUTE ? (fresh.find((q) => routeKey(q) === routeChoice) ?? null) : pickQuote(fresh);
       if (quote) return handleSelectQuote(quote, true);
-      const next = fresh.length === 0 && held.length === 1 ? (held[0]!.requirement ?? null) : null;
+      const stillHeld = pickHeld(heldRoutes(dropped), fresh.length > 0);
+      const next =
+        stillHeld?.requirement ?? (fresh.length === 0 && dropped.length === 1 ? (dropped[0]!.requirement ?? null) : null);
       if (next) handleVerifyRoute(next, true);
     });
   }
@@ -715,14 +730,15 @@ export function RampWidget({ onClose, language: languageProp, initial, inline = 
   function handleBack() {
     setErrorMsg(null);
     setAwaitingAccount(null);
-    setStep(step === 'contact' ? 'select_route' : 'input');
+    setStep(step === 'contact' && pickedFromList.current ? 'select_route' : 'input');
   }
 
   /** Only Amount and Route sit before a step the user can leave; Complete is never left this way. */
   function handleStepSelect(target: string) {
     setErrorMsg(null);
     setAwaitingAccount(null);
-    setStep(target === copy.steps.route ? 'select_route' : 'input');
+    // A route Continue went into was picked on the amount screen, so that is where its step goes back to.
+    setStep(target === copy.steps.route && pickedFromList.current ? 'select_route' : 'input');
   }
 
   /** The user says they paid: the payment is checked now, then often for a while. */
@@ -923,13 +939,20 @@ export function RampWidget({ onClose, language: languageProp, initial, inline = 
         quoting={quoting}
         routeChoice={routeChoice}
         chosenQuote={chosenQuote}
+        held={held}
+        chosenHeld={chosenHeld}
         onRouteChoice={setRouteChoice}
         onContinue={() => {
+          pickedFromList.current = false;
           if (chosenQuote) handleSelectQuote(chosenQuote);
+          else if (chosenHeld) handleVerifyRoute(chosenHeld.requirement, true);
           else if (soleRequirement) handleVerifyRoute(soleRequirement, true);
           else setStep('select_route');
         }}
-        onSelectQuote={(quote) => handleSelectQuote(quote)}
+        onSelectQuote={(quote) => {
+          pickedFromList.current = true;
+          handleSelectQuote(quote);
+        }}
         onVerifyRoute={handleVerifyRoute}
         trustingAsset={trustingAsset}
         onTrustAsset={(asset) => void handleTrustAsset(asset)}

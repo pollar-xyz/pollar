@@ -525,6 +525,60 @@ async function findRoutes(ui, calls) {
     }
   }
 
+  // --- A route waiting on a step, priced while it waits: picked on the amount screen, Continue opens the step ---
+  {
+    const held = {
+      legs: [{ index: 0, kind: 'PROVIDER_ONRAMP', from: bob, to: usdc, corridorId: 'corridor-held' }],
+      failure: {
+        code: 'PROVIDER_VERIFICATION_REQUIRED',
+        legIndex: 0,
+        retryable: false,
+        resolutionOwner: 'END_USER',
+        resolutionAction: 'complete_verification',
+      },
+      requirement: {
+        position: 1,
+        completed: 0,
+        total: 1,
+        type: 'FORM',
+        optionId: 'form-held',
+        status: 'none',
+        corridorId: 'corridor-held',
+      },
+      indicative: { amountIn: '100', amountOut: '15.1' },
+    };
+    const { client, calls } = fixtureClient({
+      quoteRamp: async (body) => {
+        calls.push(['quoteRamp', body]);
+        return { quotes: [quote], rejected: [held] };
+      },
+      getRequirementForm: async (formId) => {
+        calls.push(['getRequirementForm', formId]);
+        return { id: formId, name: 'Perfil', description: null, fields: [], answers: {}, corrections: null };
+      },
+    });
+    const ui = await mount(client);
+    await ui.type(ui.container.querySelector('#pollar-ramp-amount'), '100');
+    await act(async () => new Promise((r) => setTimeout(r, 700)));
+    await ui.click(ui.button('Show details'));
+    const trigger = ui.container.querySelector('.pollar-select-trigger[aria-label="Route"]');
+    await act(async () => trigger.click());
+    const list = trigger.parentElement.querySelector('[role="listbox"]');
+    const option = [...list.querySelectorAll('[role="option"]')].find((o) => /needs verification/.test(o.textContent));
+    assert.ok(option, 'the held route is offered beside the quote');
+    assert.match(option.textContent, /~15\.1/, 'with the price it was given while it waits');
+    await act(async () => option.click());
+    assert.match(ui.container.textContent, /~15\.1/, 'You receive shows that price');
+    assert.match(ui.container.textContent, /verify first/);
+    await ui.click(ui.button('Continue'));
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    assert.ok(!calls.some(([name]) => name === 'createRampOrder'), 'no order is placed for a held route');
+    assert.ok(document.body.querySelector('.pollar-form-modal'), 'Continue opens its step');
+    assert.deepEqual(calls.at(-1), ['getRequirementForm', 'form-held']);
+    await ui.unmount();
+    client.destroy();
+  }
+
   // --- A route dropped for a missing trustline adds it from its row and quotes again ---
   {
     const untrusted = {
@@ -1275,7 +1329,7 @@ async function findRoutes(ui, calls) {
   }
 
   console.log(
-    'Ramp widget v3: route, quote, details, order, QR, Stellar and Solana wallet signing, verification step, trustline, wallet creation, no chains, resume, open orders, QR window, receive amount, approvals, retry, account approval resume, lapsed quotes, missing payment code, JPEG QR, provider KYC note, closed QR, hosted payment, 402, openRampModal seeds, country names and a runtime language passed.',
+    'Ramp widget v3: route, quote, details, order, QR, Stellar and Solana wallet signing, verification step, a held route picked on the amount screen, trustline, wallet creation, no chains, resume, open orders, QR window, receive amount, approvals, retry, account approval resume, lapsed quotes, missing payment code, JPEG QR, provider KYC note, closed QR, hosted payment, 402, openRampModal seeds, country names and a runtime language passed.',
   );
 })().catch((error) => {
   console.error(error);
