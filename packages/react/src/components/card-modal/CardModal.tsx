@@ -551,7 +551,15 @@ export function CardModal({ onClose, initial }: CardModalProps) {
       return <RequirementFormModal formId={pendingStep.optionId} {...progress} onClose={close} onSubmitted={done} />;
     }
     if (pendingStep.type === 'REGISTRY_CHECK') {
-      return <RegistryCheckModal optionId={pendingStep.optionId} {...progress} onClose={close} onApproved={done} />;
+      return (
+        <RegistryCheckModal
+          optionId={pendingStep.optionId}
+          {...progress}
+          onClose={close}
+          onApproved={done}
+          onVerifyAgain={(optionId) => openStep({ ...pendingStep, type: 'KYC', optionId })}
+        />
+      );
     }
     if (pendingStep.type === 'PROVIDER_REGISTRATION') {
       return (

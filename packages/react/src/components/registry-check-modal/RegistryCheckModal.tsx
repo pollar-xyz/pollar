@@ -25,6 +25,12 @@ interface RegistryCheckModalProps {
   inline?: boolean;
   /** Inline, the way back to the flow that opened the step: its header arrow and secondary button. */
   onBack?: () => void;
+  /**
+   * Open this KYC option in place of the check, when the user's verified document is
+   * not one the registry checks (a passport, a foreign document): they verify again
+   * with a Bolivian CI and come back to this step.
+   */
+  onVerifyAgain?: (optionId: string) => void;
 }
 
 /**
@@ -39,6 +45,7 @@ export function RegistryCheckModal({
   language: languageProp,
   inline = false,
   onBack,
+  onVerifyAgain,
 }: RegistryCheckModalProps) {
   const { getClient, styles } = usePollar();
   const client = getClient();
@@ -91,6 +98,8 @@ export function RegistryCheckModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [optionId]);
 
+  /** The KYC option to verify again through, when the check cannot run on the user's document. */
+  const verifyOption = check && check.prefill.applies === false ? (check.prefill.action?.optionIds[0] ?? null) : null;
   const prefill: RegistryCheckPrefill | null = check?.prefill.applies ? check.prefill : null;
 
   /** Say which fields the registry did not confirm and outline them; the form stays open. */
@@ -186,12 +195,19 @@ export function RegistryCheckModal({
         {check && (review || !prefill) && (
           <div className="pollar-form-body">
             <p className="pollar-form-error" role="status">
-              {review ? copy.review : copy.notApplicable}
+              {review ? copy.review : notApplicableText(check, copy)}
             </p>
             <div className="pollar-modal-actions">
               <button type="button" className="pollar-btn-secondary" onClick={leave}>
                 {inline && onBack ? copy.back : copy.close}
               </button>
+              {!review && verifyOption && onVerifyAgain && (
+                <button type="button" className="pollar-btn-primary" onClick={() => onVerifyAgain(verifyOption)}>
+                  {check.prefill.applies === false && check.prefill.reason === 'missing_data'
+                    ? copy.verifyAgain
+                    : copy.verifyWithCi}
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -264,4 +280,19 @@ export function RegistryCheckModal({
       </div>
     </ModalFrame>
   );
+}
+
+/** Why the check cannot run, by the reason the server gives; an older server gives none. */
+function notApplicableText(check: RegistryCheck, copy: (typeof REGISTRY_COPY)[keyof typeof REGISTRY_COPY]) {
+  if (check.prefill.applies) return copy.notApplicable;
+  switch (check.prefill.reason) {
+    case 'passport':
+      return copy.notApplicablePassport;
+    case 'not_bolivian':
+      return copy.notApplicableForeign;
+    case 'missing_data':
+      return copy.notApplicableMissing;
+    default:
+      return copy.notApplicable;
+  }
 }

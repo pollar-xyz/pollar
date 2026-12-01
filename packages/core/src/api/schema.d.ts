@@ -15660,6 +15660,13 @@ export interface operations {
                             prefill: {
                                 /** @constant */
                                 applies: false;
+                                /** @enum {string} */
+                                reason: "passport" | "not_bolivian" | "missing_data";
+                                action?: {
+                                    /** @constant */
+                                    kind: "kyc";
+                                    optionIds: string[];
+                                };
                             } | {
                                 /** @constant */
                                 applies: true;

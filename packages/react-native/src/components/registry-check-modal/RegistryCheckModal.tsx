@@ -15,6 +15,12 @@ export interface RegistryCheckModalProps {
   onApproved: () => void;
   /** Language of the modal, as a BCP 47 tag. A language pinned in the dashboard wins over it. */
   language?: string | undefined;
+  /**
+   * Open this KYC option in place of the check, when the user's verified document is
+   * not one the registry checks (a passport, a foreign document): they verify again
+   * with a Bolivian CI and come back to this step.
+   */
+  onVerifyAgain?: ((optionId: string) => void) | undefined;
 }
 
 /**
@@ -27,6 +33,7 @@ export function RegistryCheckModal({
   onClose,
   onApproved,
   language: languageProp,
+  onVerifyAgain,
 }: RegistryCheckModalProps) {
   const { getClient, styles: pollarStyles } = usePollar();
   const { theme = 'light', accentColor = '#005DB4' } = pollarStyles;
@@ -85,6 +92,8 @@ export function RegistryCheckModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [optionId]);
 
+  /** The KYC option to verify again through, when the check cannot run on the user's document. */
+  const verifyOption = check && check.prefill.applies === false ? (check.prefill.action?.optionIds[0] ?? null) : null;
   const prefill: RegistryCheckPrefill | null = check?.prefill.applies ? check.prefill : null;
 
   /** Say which fields the registry did not confirm and outline them; the form stays open. */
@@ -192,7 +201,7 @@ export function RegistryCheckModal({
           {check && (review || !prefill) && (
             <View style={[styles.notice, { borderColor: colors.border, borderLeftColor: accentColor }]}>
               <Text style={{ color: colors.text, fontSize: 14, lineHeight: 20 }}>
-                {review ? copy.review : copy.notApplicable}
+                {review ? copy.review : notApplicableText(check, copy)}
               </Text>
             </View>
           )}
@@ -221,6 +230,18 @@ export function RegistryCheckModal({
               <Text style={styles.primaryBtnText}>{submitting ? copy.submitting : copy.submit}</Text>
             </TouchableOpacity>
           )}
+          {check && !prefill && !review && verifyOption && onVerifyAgain && (
+            <TouchableOpacity
+              style={[styles.primaryBtn, { backgroundColor: accentColor }]}
+              onPress={() => onVerifyAgain(verifyOption)}
+            >
+              <Text style={styles.primaryBtnText}>
+                {check.prefill.applies === false && check.prefill.reason === 'missing_data'
+                  ? copy.verifyAgain
+                  : copy.verifyWithCi}
+              </Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity
             style={[styles.secondaryBtn, { borderColor: colors.border }]}
             onPress={onClose}
@@ -233,6 +254,21 @@ export function RegistryCheckModal({
       </View>
     </View>
   );
+}
+
+/** Why the check cannot run, by the reason the server gives; an older server gives none. */
+function notApplicableText(check: RegistryCheck, copy: (typeof REGISTRY_COPY)[keyof typeof REGISTRY_COPY]) {
+  if (check.prefill.applies) return copy.notApplicable;
+  switch (check.prefill.reason) {
+    case 'passport':
+      return copy.notApplicablePassport;
+    case 'not_bolivian':
+      return copy.notApplicableForeign;
+    case 'missing_data':
+      return copy.notApplicableMissing;
+    default:
+      return copy.notApplicable;
+  }
 }
 
 const styles = StyleSheet.create({

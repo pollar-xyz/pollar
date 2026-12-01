@@ -844,6 +844,7 @@ export function RampWidget({ onClose, language: languageProp, initial, inline = 
           {...placement}
           onClose={closeVerification}
           onApproved={done}
+          onVerifyAgain={(optionId) => handleVerifyRoute({ ...verifying, type: 'KYC', optionId }, verifyFromContinue.current)}
         />
       );
     if (verifying.type === 'PROVIDER_REGISTRATION')
