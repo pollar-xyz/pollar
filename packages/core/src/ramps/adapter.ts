@@ -146,6 +146,12 @@ export type RampAdapterQuoteRequest = {
   user: RampAdapterUserContext;
   /** The order's payee, once the user gave it: the quote taken right before an order carries it. */
   payee?: Record<string, string>;
+  /**
+   * Only to show the user a price while a verification step of the route is still pending. The offer is never
+   * confirmed: an adapter that can price the route without the user's own account answers with
+   * `providerQuoteRef: null` and `kind: 'indicative'`; one that cannot throws `VERIFICATION_REQUIRED` as usual.
+   */
+  indicative?: boolean;
 };
 /** One fee line of an offer: who collects it, who pays it and how it settles. */
 export type RampAdapterLegFee = {
