@@ -111,6 +111,7 @@ export interface RampCopy {
   open: string;
   providerReviewing: string;
   serverTrouble: string;
+  providerRetrying: string;
   startAnother: string;
   buyAgain: string;
   sandboxNotice: string;
@@ -285,6 +286,7 @@ export const RAMP_COPY: Record<PollarLanguage, RampCopy> = {
     open: 'Open',
     providerReviewing: 'The provider is reviewing your details. This updates on its own.',
     serverTrouble: 'Having trouble reaching the server. Retrying…',
+    providerRetrying: 'The payment provider is not responding. Retrying on its own…',
     startAnother: 'Start another operation',
     buyAgain: 'Buy again',
     sandboxNotice: 'Sandbox: no real money moves. Simulate the transfer to continue.',
@@ -461,6 +463,7 @@ export const RAMP_COPY: Record<PollarLanguage, RampCopy> = {
     open: 'Abrir',
     providerReviewing: 'El proveedor está revisando tus datos. Esto se actualiza solo.',
     serverTrouble: 'Hay problemas para conectar con el servidor. Reintentando…',
+    providerRetrying: 'El proveedor de pagos no responde. Se reintenta solo…',
     startAnother: 'Iniciar otra operación',
     buyAgain: 'Comprar otra vez',
     sandboxNotice: 'Sandbox: no se mueve dinero real. Simula la transferencia para continuar.',
@@ -640,6 +643,7 @@ export const RAMP_COPY: Record<PollarLanguage, RampCopy> = {
     open: 'Abrir',
     providerReviewing: 'O provedor está analisando seus dados. Isto se atualiza sozinho.',
     serverTrouble: 'Problemas para conectar ao servidor. Tentando de novo…',
+    providerRetrying: 'O provedor de pagamentos não responde. Tentando de novo sozinho…',
     startAnother: 'Iniciar outra operação',
     buyAgain: 'Comprar novamente',
     sandboxNotice: 'Sandbox: nenhum dinheiro real se move. Simule a transferência para continuar.',

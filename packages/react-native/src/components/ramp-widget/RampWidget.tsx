@@ -1040,6 +1040,10 @@ export function RampWidgetTemplate({
               <Text style={[styles.note, { color: colors.muted }]}>{view.note ?? copy.providerReviewing}</Text>
             )}
             {pollTrouble && !settled && <Text style={[styles.note, { color: colors.muted }]}>{copy.serverTrouble}</Text>}
+            {!settled &&
+              order.legs.some(
+                (leg) => leg.failure?.code === 'PROVIDER_UNAVAILABLE' && leg.failure.resolutionAction === 'automatic_retry',
+              ) && <Text style={[styles.note, { color: colors.muted }]}>{copy.providerRetrying}</Text>}
             {errorLine}
             {secondary(copy.startAnother, onNewOrder)}
           </>

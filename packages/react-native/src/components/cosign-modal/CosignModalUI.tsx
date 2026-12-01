@@ -6,7 +6,7 @@ import { CHAIN_LOGOS } from '../../constants';
 import { PollarModalFooter } from '../commons';
 import { InlineAssetLogo, TxReview } from '../tx-review/TxReview';
 import { TX_REVIEW_COPY } from '../tx-review/tx-review-copy';
-import { headlineAsset, reviewFromRequest } from '../tx-review/tx-review-model';
+import { headlineAsset, isSignIn, reviewFromRequest } from '../tx-review/tx-review-model';
 import { COSIGN_COPY } from './cosign-copy';
 
 type CosignCopy = (typeof COSIGN_COPY)[PollarLanguage];
@@ -110,7 +110,8 @@ function outcomeText(request: CosignRequest, copy: CosignCopy): string {
   if (request.status !== 'APPROVED')
     return `${copy.status[request.status] ?? request.status.toLowerCase()}. ${copy.nothingSigned}`;
   if (request.submit?.hash) return copy.signedSent;
-  if (request.signedXdr) return copy.signedAppSends;
+  // A provider's sign-in is signed for the ramp that asked for it, and sent nowhere.
+  if (request.signedXdr) return isSignIn(request.operation, request.details ?? {}) ? copy.signed : copy.signedAppSends;
   return copy.status.APPROVED ?? 'Approved';
 }
 

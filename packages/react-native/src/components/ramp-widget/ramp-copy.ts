@@ -109,6 +109,7 @@ export interface RampCopy {
   open: string;
   providerReviewing: string;
   serverTrouble: string;
+  providerRetrying: string;
   startAnother: string;
   newQuote: string;
   keepsGoing: string;
@@ -247,6 +248,7 @@ export const RAMP_COPY: Record<PollarLanguage, RampCopy> = {
     open: 'Open',
     providerReviewing: 'The provider is reviewing your details. This updates on its own.',
     serverTrouble: 'Having trouble reaching the server. Retrying…',
+    providerRetrying: 'The payment provider is not responding. Retrying on its own…',
     startAnother: 'Start another operation',
     newQuote: 'Get a new quote',
     keepsGoing: 'This one keeps going; you can resume it later.',
@@ -383,6 +385,7 @@ export const RAMP_COPY: Record<PollarLanguage, RampCopy> = {
     open: 'Abrir',
     providerReviewing: 'El proveedor está revisando tus datos. Esto se actualiza solo.',
     serverTrouble: 'Hay problemas para conectar con el servidor. Reintentando…',
+    providerRetrying: 'El proveedor de pagos no responde. Se reintenta solo…',
     startAnother: 'Iniciar otra operación',
     newQuote: 'Pedir nueva cotización',
     keepsGoing: 'Esta sigue en curso; puedes retomarla más tarde.',
@@ -522,6 +525,7 @@ export const RAMP_COPY: Record<PollarLanguage, RampCopy> = {
     open: 'Abrir',
     providerReviewing: 'O provedor está analisando seus dados. Isto se atualiza sozinho.',
     serverTrouble: 'Problemas para conectar ao servidor. Tentando de novo…',
+    providerRetrying: 'O provedor de pagamentos não responde. Tentando de novo sozinho…',
     startAnother: 'Iniciar outra operação',
     newQuote: 'Pedir nova cotação',
     keepsGoing: 'Esta continua em andamento; você pode retomá-la depois.',

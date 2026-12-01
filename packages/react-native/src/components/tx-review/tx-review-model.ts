@@ -296,7 +296,7 @@ export function earnOutcome(
  * before it had that name). What it signs moves nothing, so it reads as proving
  * who the user is, not as a transaction.
  */
-function isSignIn(operation: string | undefined, details: Record<string, unknown>): boolean {
+export function isSignIn(operation: string | undefined, details: Record<string, unknown>): boolean {
   return operation === 'provider_sign_in' || operation === 'sep10' || details.purpose === 'sign_in';
 }
 

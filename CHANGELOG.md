@@ -625,6 +625,17 @@ SDK_WALLET_RECOVERY_REQUIRED` when a co-signed wallet without a recovery
   and goes on as Continue would: into the route, or into the next step its only
   route waits on, never through the routes screen. A step picked from the routes
   screen still lands back on it. Web and React Native.
+- **The co-sign prompt closes by itself, with no countdown, once nothing is
+  left to do.** A provider's sign-in (Confirm it's you) closes as soon as it is
+  signed and reads Signed, not "the app will send it": its signature is sent
+  nowhere and the ramp that asked for it carries on. A transaction closes once
+  it is confirmed on-chain (`submit.status: 'SUCCESS'`); one sent and not yet
+  confirmed, one that failed, or a signed XDR the app still has to send stays up
+  until closed. Web and React Native.
+- **The ramp widget says when the payment provider is not responding.** While a
+  leg retries on its own after `PROVIDER_UNAVAILABLE`, the step reads "The
+  payment provider is not responding. Retrying on its own…" under its spinner.
+  Web and React Native.
 - The ramp widget's back arrow sits beside the step's title; it overlapped the
   title on the routes screen.
 - **The ramp's options take `rail`.** `openRampModal({ fiat: 'USD', rail:
