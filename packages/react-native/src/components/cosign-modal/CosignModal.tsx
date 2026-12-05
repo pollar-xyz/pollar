@@ -1,16 +1,20 @@
-import type { CosignRequest, CosignVerification } from '@pollar/core';
+import {
+  type CosignRequest,
+  type CosignVerification,
+  isPollarApiError,
+  isPollarNetworkError,
+  startBackoffPoll,
+  transactionErrorMessage,
+} from '@pollar/core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert } from 'react-native';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
 import { PollarOverlay } from '../commons';
 import { COSIGN_COPY } from './cosign-copy';
 import { CosignModalTemplate } from './CosignModalUI';
+import { isSignIn } from '../tx-review/tx-review-model';
+import { explorerTxUrl } from '../explorer';
 
-/** How long an outcome that needs nothing from the user stays up before the modal closes. */
-const CLOSE_AFTER_SECONDS = 3;
-/** A sent transaction stays up longer, so its hash can be read or copied. */
-const CLOSE_AFTER_SENT_SECONDS = 5;
 /** How often the prompt looks for the next request while a flow says one is coming. */
 const NEXT_REQUEST_EVERY_MS = 2_000;
 
@@ -52,62 +56,36 @@ export function CosignModal({ nextStep = null, onClose }: CosignModalProps) {
       .finally(() => setLoaded(true));
   }, [getClient]);
 
-  // Nothing left to vote on and nothing to read (no transaction, no signature), or a sent transaction:
-  // count down and close. A signed XDR the app still has to send stays up until closed.
-  const silent =
-    pending.length === 0 &&
-    (lastResolved ? lastResolved.status === 'APPROVED' && !lastResolved.submit?.hash && !lastResolved.signedXdr : loaded);
-  const sent = pending.length === 0 && lastResolved?.status === 'APPROVED' && !!lastResolved.submit?.hash;
+  // The prompt closes by itself, with no countdown, once nothing is left to do: a provider's sign-in signed (its
+  // signature is sent nowhere and the ramp that asked for it carries on), a transaction confirmed on-chain, or a
+  // vote with nothing to read. A signed XDR the app still has to send, a transaction sent and not yet confirmed,
+  // or one that failed stays up until closed.
+  const done = pending.length === 0 && lastResolved?.status === 'APPROVED' ? lastResolved : null;
+  const signIn = !!done && isSignIn(done.operation, done.details ?? {});
+  const sent = !!done?.submit?.hash;
+  const confirmed = done?.submit?.status === 'SUCCESS';
+  const silent = pending.length === 0 && (lastResolved ? !!done && !done.submit && (!done.signedXdr || signIn) : loaded);
   // A flow with another approval coming keeps the prompt up and shows that request when it arrives.
   const awaitingNext = sent && !!nextStep;
-  const closeAfter = awaitingNext ? null : sent ? CLOSE_AFTER_SENT_SECONDS : silent ? CLOSE_AFTER_SECONDS : null;
+  const closeNow = !awaitingNext && (confirmed || silent);
   useEffect(() => {
     if (!awaitingNext) return;
-    const timer = setInterval(
-      () =>
-        void getClient()
-          .cosign.pending()
-          .catch(() => undefined),
-      NEXT_REQUEST_EVERY_MS,
-    );
-    return () => clearInterval(timer);
+    return startBackoffPoll(() => getClient().cosign.pending(), NEXT_REQUEST_EVERY_MS);
   }, [awaitingNext, getClient]);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  const [closesIn, setClosesIn] = useState<number | null>(null);
   useEffect(() => {
-    if (closeAfter === null) {
-      setClosesIn(null);
-      return;
-    }
-    let left = closeAfter;
-    setClosesIn(left);
-    const timer = setInterval(() => {
-      left -= 1;
-      if (left > 0) setClosesIn(left);
-      else {
-        clearInterval(timer);
-        onCloseRef.current();
-      }
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [closeAfter, lastResolved?.id]);
+    if (closeNow) onCloseRef.current();
+  }, [closeNow, lastResolved?.id]);
 
-  const [copied, setCopied] = useState(false);
-  const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(copiedTimer.current), []);
-  const copyHash = useCallback(
-    (hash: string) => {
-      copyText(hash)
-        .then(() => {
-          setCopied(true);
-          clearTimeout(copiedTimer.current);
-          copiedTimer.current = setTimeout(() => setCopied(false), 1500);
-        })
-        .catch((err: unknown) => Alert.alert(copy.copyFailed, String(err)));
-    },
-    [copyText, copy],
-  );
+  // Every request resolved while the prompt is open: a flow's earlier steps stay listed as signed.
+  // One resolved before it opened belongs to another flow and is left out.
+  const [history, setHistory] = useState<CosignRequest[]>([]);
+  const resolvedBeforeOpen = useRef(lastResolved?.id);
+  useEffect(() => {
+    if (!lastResolved || lastResolved.id === resolvedBeforeOpen.current) return;
+    setHistory((list) => [...list.filter((r) => r.id !== lastResolved.id), lastResolved]);
+  }, [lastResolved]);
 
   // The quorum as this device read it from Turnkey, once per open; a bad
   // reading fails every verification so nothing is approved on it.
@@ -162,12 +140,21 @@ export function CosignModal({ nextStep = null, onClose }: CosignModalProps) {
         if (kind === 'approving') await getClient().cosign.approve(request);
         else await getClient().cosign.reject(request);
       } catch (err) {
-        setError(err instanceof Error ? err.message : copy.genericError);
+        // fetch rejects with a TypeError when no answer comes back (offline, a replica mid-deploy).
+        if (isPollarNetworkError(err) || err instanceof TypeError) setError(copy.unreachable);
+        else
+          setError(
+            transactionErrorMessage(
+              isPollarApiError(err) ? err.code : null,
+              err instanceof Error ? err.message : null,
+              language,
+            ),
+          );
       } finally {
         setBusy(null);
       }
     },
-    [getClient, copy],
+    [getClient, copy, language],
   );
 
   return (
@@ -186,13 +173,12 @@ export function CosignModal({ nextStep = null, onClose }: CosignModalProps) {
           openRecoveryModal();
         }}
         {...(lastResolved ? { lastResolved } : {})}
-        closesIn={closesIn}
         nextStep={awaitingNext ? nextStep : null}
         language={language}
         network={network}
         copyText={copyText}
-        copied={copied}
-        onCopyHash={copyHash}
+        history={history}
+        explorerUrlOf={(r) => (r.submit?.hash ? explorerTxUrl(r.network, r.submit.hash, network ?? 'mainnet') : null)}
         onSelect={(r) => setSelectedId(r.id)}
         onApprove={(r) => void run('approving', r)}
         onReject={(r) => void run('rejecting', r)}

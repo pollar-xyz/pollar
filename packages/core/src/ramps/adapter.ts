@@ -105,6 +105,8 @@ export type RampAdapterAction =
       expiresAt: string | null;
       /** The provider's own page for this payment, where its status can be followed. */
       link?: string | null;
+      /** A sandbox provider: no real money moves, and `link` is where the user simulates the transfer. */
+      simulated?: boolean;
     }
   | { kind: 'user_ready'; purpose: 'create_order' | 'withdrawal_payment' | 'onramp_claim' }
   | {
@@ -144,6 +146,12 @@ export type RampAdapterQuoteRequest = {
   user: RampAdapterUserContext;
   /** The order's payee, once the user gave it: the quote taken right before an order carries it. */
   payee?: Record<string, string>;
+  /**
+   * Only to show the user a price while a verification step of the route is still pending. The offer is never
+   * confirmed: an adapter that can price the route without the user's own account answers with
+   * `providerQuoteRef: null` and `kind: 'indicative'`; one that cannot throws `VERIFICATION_REQUIRED` as usual.
+   */
+  indicative?: boolean;
 };
 /** One fee line of an offer: who collects it, who pays it and how it settles. */
 export type RampAdapterLegFee = {
@@ -261,7 +269,13 @@ export type RampAdapterFact =
   | { kind: 'provider_processing' }
   | { kind: 'fiat_receipt_reported' | 'fiat_payout_reported'; reference: string | null }
   | { kind: 'chain_transaction_reported'; chain: string; hash: string; leg: 'source' | 'intermediate' | 'destination' }
-  | { kind: 'provider_rejection_reported' };
+  | { kind: 'provider_rejection_reported' }
+  /**
+   * Something Pollar must take up with the provider while the order goes on,
+   * such as a payout the bank refused that the provider sends again. `detail`
+   * is the provider's own wording, never personal data.
+   */
+  | { kind: 'provider_attention_reported'; code: string; detail: string | null };
 export type RampAdapterObservation = {
   providerOrderRef: string | null;
   identity: string;
@@ -270,6 +284,15 @@ export type RampAdapterObservation = {
   proposedActions: RampAdapterAction[];
   verificationRequired: boolean;
   payment: RampAdapterPayment | null;
+  /**
+   * Version 2. What an order placed on an indicative offer settled for, once the
+   * provider fixes it: the crypto an on-ramp delivers (`cryptoAmount`, with the
+   * `payment` naming the same amount) or the fiat an off-ramp pays out
+   * (`fiatAmount`). The side the user fixed never moves. Pollar amends the
+   * ramp's terms to it before any proof of that side is checked; an offer quoted
+   * firm ignores it.
+   */
+  settled?: { cryptoAmount?: RampDecimal; fiatAmount?: RampDecimal; feeAmount?: RampDecimal } | null;
 };
 export type RampAdapterSubmission =
   | { outcome: 'accepted'; observation: RampAdapterObservation }

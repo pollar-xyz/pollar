@@ -96,7 +96,7 @@ export const MAX_DPOP_CLOCK_OFFSET_SEC = 86_400;
 const MAX_WALLETS = 16;
 
 const KNOWN_WALLET_TYPES = new Set(['internal', 'smart', 'external']);
-const KNOWN_CHAINS = new Set(['STELLAR', 'POLYGON', 'SOLANA']);
+const KNOWN_CHAINS = new Set(['STELLAR', 'POLYGON', 'SOLANA', 'HEDERA']);
 
 /**
  * "Does this build understand the entry at all?" Deliberately NOT the full
@@ -110,6 +110,26 @@ function isKnownWalletShape(value: unknown): boolean {
   if (typeof w['type'] === 'string' && !KNOWN_WALLET_TYPES.has(w['type'])) return false;
   if (typeof w['chain'] === 'string' && !KNOWN_CHAINS.has(w['chain'])) return false;
   return true;
+}
+
+/**
+ * Forward compatibility: a session from a newer sdk-api, or a row written by a
+ * newer SDK, can carry `wallets[]` entries for a chain or wallet type this build
+ * does not model. Pruning them keeps the session usable; rejecting it would leave
+ * the user logged out over a vocabulary this build has never seen. Mutates
+ * `session` in place; anything that is not an object with a `wallets` array is
+ * left alone for `isValidSession` to judge.
+ */
+export function pruneUnknownWallets(session: unknown, logger: PollarLogger = console): void {
+  if (typeof session !== 'object' || session === null) return;
+  const list = (session as { wallets?: unknown }).wallets;
+  if (!Array.isArray(list)) return;
+  const known = list.filter((entry) => isKnownWalletShape(entry));
+  if (known.length === list.length) return;
+  logger.warn('[PollarClient:session] Pruned wallets[] entries this SDK does not recognize', {
+    dropped: list.length - known.length,
+  });
+  (session as { wallets?: unknown }).wallets = known;
 }
 
 function isBoundedString(v: unknown, max: number, allowEmpty = false): v is string {
@@ -236,8 +256,8 @@ function isValidWallet(value: unknown, label: string, logger: PollarLogger): boo
     logger.debug(`[PollarClient:session] Invalid session — ${label}.address must be string|null`);
     return false;
   }
-  if (w['chain'] !== undefined && w['chain'] !== 'STELLAR' && w['chain'] !== 'POLYGON' && w['chain'] !== 'SOLANA') {
-    logger.debug(`[PollarClient:session] Invalid session — ${label}.chain must be STELLAR|POLYGON|SOLANA if present`);
+  if (w['chain'] !== undefined && !KNOWN_CHAINS.has(w['chain'] as string)) {
+    logger.debug(`[PollarClient:session] Invalid session — ${label}.chain must be STELLAR|POLYGON|SOLANA|HEDERA if present`);
     return false;
   }
   if (w['existsOnStellar'] !== undefined && typeof w['existsOnStellar'] !== 'boolean') {
@@ -284,21 +304,7 @@ export async function readStorage(
       if (w && w['type'] === 'custodial') {
         w['type'] = 'internal';
       }
-      // Forward compatibility: a row written by a NEWER SDK - or by a login
-      // against a newer sdk-api - can carry `wallets[]` entries for a chain or
-      // wallet type this build does not model. Pruning the unknown entries keeps
-      // the session usable; rejecting the whole row would strand the user
-      // logged-out on nothing worse than a vocabulary it has never seen.
-      const list = (session as { wallets?: unknown }).wallets;
-      if (Array.isArray(list)) {
-        const known = list.filter((entry) => isKnownWalletShape(entry));
-        if (known.length !== list.length) {
-          logger.warn('[PollarClient:session] Pruned wallets[] entries this SDK does not recognize', {
-            dropped: list.length - known.length,
-          });
-          (session as { wallets?: unknown }).wallets = known;
-        }
-      }
+      pruneUnknownWallets(session, logger);
     }
     if (!isValidSession(session, logger)) {
       // Deliberately NOT removed. The row is shared by every document on the

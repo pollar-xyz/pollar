@@ -15,11 +15,17 @@ type RegistryCopy = Record<
   | 'approved'
   | 'review'
   | 'notApplicable'
+  | 'notApplicablePassport'
+  | 'notApplicableForeign'
+  | 'notApplicableMissing'
+  | 'verifyWithCi'
+  | 'verifyAgain'
   | 'identityRequired'
   | 'nameMismatch'
   | 'rejected'
   | 'loadError'
   | 'submitError'
+  | 'registryDown'
   | 'step',
   string
 >;
@@ -42,11 +48,17 @@ export const REGISTRY_COPY: Record<FormLanguage, RegistryCopy> = {
     review: 'Your details are being reviewed. You can continue once they are confirmed.',
     notApplicable:
       'This check is only for Bolivian ID cards (CI). Your verified document is not one, so this route is not available.',
+    notApplicablePassport: 'This check is only for Bolivian ID cards (CI), and your verified document is a passport.',
+    notApplicableForeign: 'This check is only for Bolivian ID cards (CI), and your verified document is from another country.',
+    notApplicableMissing: 'We could not read your name or date of birth from your verified document.',
+    verifyWithCi: 'Verify with my CI',
+    verifyAgain: 'Verify again',
     identityRequired: 'Verify your identity first.',
     nameMismatch: 'Both surnames together must read as on your document: {full}.',
     rejected: 'The registry did not confirm: {fields}. Check how they are written and try again.',
     loadError: 'Could not load your details. Please try again.',
     submitError: 'Could not check your details. Please try again.',
+    registryDown: 'The civil registry is not responding right now. Please try again in a few minutes.',
     step: 'Step {n} of {total}',
   },
   es: {
@@ -66,11 +78,17 @@ export const REGISTRY_COPY: Record<FormLanguage, RegistryCopy> = {
     review: 'Tus datos están en revisión. Podrás continuar cuando se confirmen.',
     notApplicable:
       'Esta validación es solo para cédulas bolivianas (CI). Tu documento verificado no lo es, así que esta ruta no está disponible.',
+    notApplicablePassport: 'Esta validación es solo para cédulas bolivianas (CI) y tu documento verificado es un pasaporte.',
+    notApplicableForeign: 'Esta validación es solo para cédulas bolivianas (CI) y tu documento verificado es de otro país.',
+    notApplicableMissing: 'No pudimos leer tu nombre o tu fecha de nacimiento en tu documento verificado.',
+    verifyWithCi: 'Verificar con mi CI',
+    verifyAgain: 'Verificar de nuevo',
     identityRequired: 'Primero verifica tu identidad.',
     nameMismatch: 'Los dos apellidos juntos deben leerse como en tu documento: {full}.',
     rejected: 'El registro no confirmó: {fields}. Revisa cómo están escritos e intenta de nuevo.',
     loadError: 'No se pudieron cargar tus datos. Intenta de nuevo.',
     submitError: 'No se pudieron validar tus datos. Intenta de nuevo.',
+    registryDown: 'El registro civil no responde en este momento. Intenta de nuevo en unos minutos.',
     step: 'Paso {n} de {total}',
   },
   pt: {
@@ -90,11 +108,19 @@ export const REGISTRY_COPY: Record<FormLanguage, RegistryCopy> = {
     review: 'Seus dados estão em análise. Você poderá continuar quando forem confirmados.',
     notApplicable:
       'Esta validação é só para carteiras de identidade bolivianas (CI). Seu documento verificado não é uma, então esta rota não está disponível.',
+    notApplicablePassport:
+      'Esta validação é só para carteiras de identidade bolivianas (CI) e seu documento verificado é um passaporte.',
+    notApplicableForeign:
+      'Esta validação é só para carteiras de identidade bolivianas (CI) e seu documento verificado é de outro país.',
+    notApplicableMissing: 'Não conseguimos ler seu nome ou sua data de nascimento no seu documento verificado.',
+    verifyWithCi: 'Verificar com minha CI',
+    verifyAgain: 'Verificar de novo',
     identityRequired: 'Primeiro verifique sua identidade.',
     nameMismatch: 'Os dois sobrenomes juntos devem ficar como no seu documento: {full}.',
     rejected: 'O registro não confirmou: {fields}. Verifique como estão escritos e tente novamente.',
     loadError: 'Não foi possível carregar seus dados. Tente novamente.',
     submitError: 'Não foi possível validar seus dados. Tente novamente.',
+    registryDown: 'O registro civil não está respondendo agora. Tente novamente em alguns minutos.',
     step: 'Passo {n} de {total}',
   },
 };
@@ -286,6 +312,12 @@ export const errorCode = (error: unknown) =>
 const errorBody = (error: unknown): object | undefined => {
   const body = typeof error === 'object' && error !== null && 'body' in error ? error.body : undefined;
   return typeof body === 'object' && body !== null ? body : undefined;
+};
+
+/** An SDK_KYC_PROVIDER_ERROR the server marks `retryable`: the registry did not answer, nothing was checked. */
+export const isRegistryDown = (error: unknown) => {
+  const body = errorBody(error);
+  return errorCode(error) === 'SDK_KYC_PROVIDER_ERROR' && !!body && 'retryable' in body && body.retryable === true;
 };
 
 /** `body.missing` of a KYC_REGISTRATION_MISSING_DATA error. */

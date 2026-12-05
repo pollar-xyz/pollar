@@ -619,7 +619,82 @@ function checkThirdPartyRequest(
 }
 
 /**
- * Check a Solana request before voting. An Earn request (`earn_deposit`,
+ * Programs a program call may never invoke at the top level, whatever the app
+ * allowlisted: each moves value or rewrites accounts on its own.
+ */
+const PROGRAM_CALL_DENIED = new Set([
+  SYSTEM_PROGRAM,
+  TOKEN_PROGRAM,
+  TOKEN_2022_PROGRAM,
+  LOOKUP_TABLE_PROGRAM,
+  TOKEN_MESSENGER_MINTER_V2,
+  'BPFLoader1111111111111111111111111111111111',
+  'BPFLoader2111111111111111111111111111111111',
+  'BPFLoaderUpgradeab1e11111111111111111111111',
+  'LoaderV411111111111111111111111111111111111',
+  'Stake11111111111111111111111111111111111111',
+  'Vote111111111111111111111111111111111111111',
+]);
+
+/** `CreateAssociatedTokenAccount` (or its idempotent form) of the wallet's own account, paid by the wallet. */
+function isOwnTokenAccountCreation(ix: DecodedSolanaInstruction, wallet: string): boolean {
+  if (ix.program !== ASSOCIATED_TOKEN_PROGRAM) return false;
+  const kind = ix.data.length === 0 ? 0 : ix.data.length === 1 ? ix.data[0] : -1;
+  return (kind === 0 || kind === 1) && ix.accounts[0] === wallet && ix.accounts[2] === wallet;
+}
+
+/**
+ * A call to programs the app allowlisted (`program_call`). Which programs the
+ * app allows is the platform's list, which this device does not hold, and
+ * custody simulates the call and bounds what it takes from the wallet before
+ * it reaches this device. What is checked here is what the top level can do:
+ * the fee is paid by the account the request names; the wallet and that payer
+ * are the only signers; every instruction beside compute budget is one the
+ * request states (`details.instructions`, program and discriminator, in order)
+ * and calls a program the request names, or creates the wallet's own token
+ * account; and none calls System, the token programs, the loaders or CCTP,
+ * which would move SOL or tokens directly.
+ */
+function checkSolanaProgramCall(
+  tx: DecodedSolanaTransaction,
+  signWith: string,
+  details: Record<string, unknown>,
+): { ok: true } | { ok: false; reason: string } {
+  const payer = typeof details.feePayer === 'string' ? details.feePayer : null;
+  if (!payer || tx.feePayer !== payer) return { ok: false, reason: 'the fee is not paid by the account the request names' };
+  if (payer !== signWith && details.sponsored !== true) return { ok: false, reason: 'a call paid by another account' };
+  if (!tx.signers.includes(signWith)) return { ok: false, reason: 'the wallet does not sign the call' };
+  if (tx.signers.some((signer) => signer !== signWith && signer !== payer)) {
+    return { ok: false, reason: 'the call asks for a signer other than the wallet and the payer' };
+  }
+  const programs = Array.isArray(details.programs) ? details.programs.filter((p): p is string => typeof p === 'string') : [];
+  if (programs.length === 0) return { ok: false, reason: 'the request does not name the programs it calls' };
+  if (programs.some((program) => PROGRAM_CALL_DENIED.has(program))) {
+    return { ok: false, reason: 'the request names a program a call may not invoke' };
+  }
+  const stated = Array.isArray(details.instructions) ? (details.instructions as Array<Record<string, unknown>>) : null;
+  if (!stated) return { ok: false, reason: 'the request does not state the instructions it carries' };
+
+  const carried = tx.instructions.filter((ix) => ix.program !== COMPUTE_BUDGET);
+  if (carried.length !== stated.length)
+    return { ok: false, reason: 'the call carries instructions the request does not state' };
+  for (const [index, ix] of carried.entries()) {
+    const expected = stated[index]!;
+    const discriminator = bytesToHex(ix.data.subarray(0, 8));
+    if (ix.program !== expected.programId || discriminator !== expected.discriminator) {
+      return { ok: false, reason: `instruction ${index} is not the one the request states` };
+    }
+    if (isOwnTokenAccountCreation(ix, signWith)) continue;
+    if (PROGRAM_CALL_DENIED.has(ix.program) || ix.program === ASSOCIATED_TOKEN_PROGRAM || !programs.includes(ix.program)) {
+      return { ok: false, reason: `instruction ${index} calls a program the request does not name` };
+    }
+  }
+  return { ok: true };
+}
+
+/**
+ * Check a Solana request before voting. A program call (`program_call`) is
+ * read as one (see `checkSolanaProgramCall`). An Earn request (`earn_deposit`,
  * `earn_withdraw`) and a swap on the `multichain` venue are a third party's
  * transaction and read as one (see `checkThirdPartyTransaction`). Any other
  * request declared as a swap (`operation: 'swap'`) is read as one, lookup tables allowed. A request declared as a CCTP burn
@@ -634,6 +709,17 @@ export function checkSolanaRequest(
   unsignedPayload: string,
   request: { operation?: string | undefined; details?: Record<string, unknown> | undefined; signWith: string },
 ): { ok: true } | { ok: false; reason: string } {
+  if (request.operation === 'program_call') {
+    let call: DecodedSolanaTransaction;
+    try {
+      call = decodeSolanaTransaction(unsignedPayload, { allowLookupTables: true });
+    } catch (err) {
+      return { ok: false, reason: `the transaction is not readable: ${err instanceof Error ? err.message : String(err)}` };
+    }
+    const fee = checkSolanaFee(call);
+    if (!fee.ok) return fee;
+    return checkSolanaProgramCall(call, request.signWith, request.details ?? {});
+  }
   if (
     request.operation === 'earn_deposit' ||
     request.operation === 'earn_withdraw' ||

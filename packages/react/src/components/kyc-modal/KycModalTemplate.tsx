@@ -6,6 +6,7 @@ import { deviceLanguage } from '../commons-copy';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
 import { KycStatus as KycStatusBadge } from './KycStatus';
 import { KYC_COPY } from './kyc-copy';
+import { StepBackButton } from '../StepBackButton';
 import { kycProcessingMessage, kycReviewMessage } from './kyc-messages';
 
 export type KycStep = 'select_provider' | 'verifying' | 'polling' | 'done';
@@ -39,6 +40,10 @@ interface KycModalTemplateProps {
   onClose: () => void;
   /** Defaults to the user's device; the modal passes the resolved one. */
   language?: PollarLanguage | undefined;
+  /** In the host's page rather than over a backdrop: a region, with no close buttons. */
+  inline?: boolean;
+  /** Inline, the way back to the flow that opened the step: its header arrow and secondary button. */
+  onBack?: () => void;
 }
 
 export function KycModalTemplate({
@@ -62,6 +67,8 @@ export function KycModalTemplate({
   onRefresh,
   onClose,
   language = deviceLanguage(),
+  inline = false,
+  onBack,
 }: KycModalTemplateProps) {
   const copy = KYC_COPY[language];
   const cssVars = buildModalCssVars(theme, accentColor, styleOverrides, 'hero');
@@ -69,14 +76,15 @@ export function KycModalTemplate({
 
   return (
     <div
-      className={`pollar-modal-card pollar-kyc-modal ${step === 'verifying' ? 'pollar-kyc-modal--verifying' : ''}`}
-      role="dialog"
-      aria-modal="true"
+      className={`pollar-modal-card pollar-kyc-modal ${step === 'verifying' ? 'pollar-kyc-modal--verifying' : ''} ${inline ? 'pollar-modal-card--inline' : ''}`}
+      role={inline ? 'region' : 'dialog'}
+      aria-modal={inline ? undefined : true}
       aria-label={copy.title}
       style={cssVars}
       onClick={(e) => e.stopPropagation()}
     >
       <div className="pollar-modal-header">
+        {inline && onBack && <StepBackButton label={copy.back} onBack={onBack} />}
         <div className="pollar-kyc-header-text">
           <h2 className="pollar-modal-title">{copy.title}</h2>
           <p className="pollar-kyc-subtitle">
@@ -114,11 +122,13 @@ export function KycModalTemplate({
               </svg>
             </button>
           )}
-          <button type="button" className="pollar-modal-close" onClick={onClose} aria-label={copy.close}>
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
-              <path d="M2 2l12 12M14 2L2 14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            </svg>
-          </button>
+          {!inline && (
+            <button type="button" className="pollar-modal-close" onClick={onClose} aria-label={copy.close}>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
+                <path d="M2 2l12 12M14 2L2 14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+            </button>
+          )}
         </div>
       </div>
 
@@ -201,9 +211,11 @@ export function KycModalTemplate({
           <div className="pollar-kyc-footer">
             <p>{copy.finished}</p>
             <div className="pollar-modal-actions">
-              <button type="button" className="pollar-btn-secondary" onClick={onClose}>
-                {copy.close}
-              </button>
+              {(!inline || onBack) && (
+                <button type="button" className="pollar-btn-secondary" onClick={inline ? onBack : onClose}>
+                  {inline ? copy.back : copy.close}
+                </button>
+              )}
               <button type="button" className="pollar-btn-primary" onClick={onDoneVerifying}>
                 {copy.checkStatus}
               </button>
@@ -267,9 +279,11 @@ export function KycModalTemplate({
                 {copy.checkAgain}
               </button>
             )}
-            <button type="button" className="pollar-btn-primary" onClick={onClose}>
-              {copy.close}
-            </button>
+            {(!inline || onBack) && (
+              <button type="button" className="pollar-btn-primary" onClick={inline ? onBack : onClose}>
+                {inline ? copy.back : copy.close}
+              </button>
+            )}
           </div>
         </div>
       )}

@@ -47,7 +47,7 @@ export const TX_REVIEW_COPY: Record<
     leads: { activateWallet: string; addAsset: string; approve: string };
     showDetails: string;
     hideDetails: string;
-    chains: Record<'STELLAR' | 'POLYGON' | 'SOLANA', string>;
+    chains: Record<'STELLAR' | 'POLYGON' | 'SOLANA' | 'HEDERA', string>;
     rows: {
       description: string;
       network: string;
@@ -117,7 +117,7 @@ export const TX_REVIEW_COPY: Record<
     },
     showDetails: 'Show details',
     hideDetails: 'Hide details',
-    chains: { STELLAR: 'Stellar', POLYGON: 'Polygon', SOLANA: 'Solana' },
+    chains: { STELLAR: 'Stellar', POLYGON: 'Polygon', SOLANA: 'Solana', HEDERA: 'Hedera' },
     rows: {
       description: 'Description',
       network: 'Network',
@@ -186,7 +186,7 @@ export const TX_REVIEW_COPY: Record<
     },
     showDetails: 'Ver detalles',
     hideDetails: 'Ocultar detalles',
-    chains: { STELLAR: 'Stellar', POLYGON: 'Polygon', SOLANA: 'Solana' },
+    chains: { STELLAR: 'Stellar', POLYGON: 'Polygon', SOLANA: 'Solana', HEDERA: 'Hedera' },
     rows: {
       description: 'Descripción',
       network: 'Red',
@@ -255,7 +255,7 @@ export const TX_REVIEW_COPY: Record<
     },
     showDetails: 'Ver detalhes',
     hideDetails: 'Ocultar detalhes',
-    chains: { STELLAR: 'Stellar', POLYGON: 'Polygon', SOLANA: 'Solana' },
+    chains: { STELLAR: 'Stellar', POLYGON: 'Polygon', SOLANA: 'Solana', HEDERA: 'Hedera' },
     rows: {
       description: 'Descrição',
       network: 'Rede',
