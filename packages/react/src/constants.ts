@@ -14,6 +14,7 @@ export const CHAIN_LOGOS: Partial<Record<'STELLAR' | 'POLYGON' | 'SOLANA' | 'HED
   STELLAR: 'https://www.pollar.xyz/chains/stellar.png',
   POLYGON: 'https://www.pollar.xyz/chains/polygon.png',
   SOLANA: 'https://www.pollar.xyz/chains/solana.png',
+  HEDERA: 'https://www.pollar.xyz/chains/hedera.png',
 };
 
 /**
