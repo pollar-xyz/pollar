@@ -1,6 +1,6 @@
 import { computeJwkThumbprint } from '../../keys/thumbprint';
 import { AUTH_ERROR_CODES } from '../../types';
-import { isValidSession } from '../session';
+import { isValidSession, pruneUnknownWallets } from '../session';
 import { SessionStatusError, waitForSessionReady } from '../stream';
 import { FlowDeps } from './deps';
 import { authErrorMessage, extractErrorCode, resolveAuthError } from './errorMessages';
@@ -73,6 +73,10 @@ export async function authenticate(clientSessionId: string, deps: FlowDeps, expe
     headers: { 'x-pollar-timeout-ms': String(loginTimeoutMs) },
   });
 
+  // A login against a newer sdk-api can list wallets on a chain this build does
+  // not know; they are dropped here, as on the read from storage, so the login
+  // still succeeds with the wallets this build can use.
+  pruneUnknownWallets(data?.content, logger);
   if (data?.code === 'SDK_LOGIN_SUCCESS' && isValidSession(data?.content, logger)) {
     // `isValidSession` doesn't validate the `data` (PII) subtree, so reach into
     // it defensively - a contract-drifted response missing `data`/`providers`
