@@ -6,8 +6,11 @@ export const LOGO_GITHUB = 'https://pollar.xyz/assets/GitHub_Invertocat_White.pn
 export const LOGO_FREIGHTER = 'https://pollar.xyz/assets/logo_freighter.png';
 export const LOGO_ALBEDO = 'https://pollar.xyz/assets/logo_albedo.svg';
 
-/** Chain logos the approval and transaction screens draw, served from the landing site's `public/chains`. */
-export const CHAIN_LOGOS: Record<'STELLAR' | 'POLYGON' | 'SOLANA', string> = {
+/**
+ * Chain logos the approval and transaction screens draw, served from the landing
+ * site's `public/chains`. A chain without a file here shows its name only.
+ */
+export const CHAIN_LOGOS: Partial<Record<'STELLAR' | 'POLYGON' | 'SOLANA' | 'HEDERA', string>> = {
   STELLAR: 'https://www.pollar.xyz/chains/stellar.png',
   POLYGON: 'https://www.pollar.xyz/chains/polygon.png',
   SOLANA: 'https://www.pollar.xyz/chains/solana.png',

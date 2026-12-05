@@ -24,7 +24,7 @@ export interface TxReviewProps {
 }
 
 function ChainBadge({ chain, copy }: { chain: TxParty['chain']; copy: TxReviewCopy }) {
-  if (!chain) return null;
+  if (!chain || !CHAIN_LOGOS[chain]) return null;
   return <img className="pollar-txr-chain" src={CHAIN_LOGOS[chain]} alt={copy.chains[chain]} title={copy.chains[chain]} />;
 }
 
@@ -43,6 +43,7 @@ export function AssetLogo({ asset, small = false }: { asset: string; small?: boo
 
 /** A chain's logo, inline next to its name. */
 export function ChainLogo({ chain }: { chain: NonNullable<TxParty['chain']> }) {
+  if (!CHAIN_LOGOS[chain]) return null;
   return <img className="pollar-txr-chain-inline" src={CHAIN_LOGOS[chain]} alt="" aria-hidden />;
 }
 

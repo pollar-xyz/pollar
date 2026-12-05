@@ -401,7 +401,7 @@ export type ConfirmationPolicy = 'auto' | 'prompt' | { window: { seconds: number
 export interface ConfirmationRequest {
   id: string;
   kind: 'sign' | 'sign_and_send' | 'build_sign_submit' | 'sign_auth_entry';
-  network: 'STELLAR' | 'SOLANA' | 'POLYGON';
+  network: 'STELLAR' | 'SOLANA' | 'POLYGON' | 'HEDERA';
   /** The unsigned Stellar envelope, when the call carries one. */
   unsignedXdr?: string;
   /** `sign_auth_entry`: the unsigned Soroban authorization entry (base64 XDR). */
@@ -913,6 +913,16 @@ export type SendPaymentParams =
       /** Omit for native POL; otherwise the ERC-20 contract to transfer (named `mint` like Solana's). */
       mint?: string | null;
       options?: undefined;
+    }
+  | {
+      chain: 'HEDERA';
+      /** The receiving account id, `0.0.N`. */
+      destination: string;
+      /** Integer base units: tinybars for HBAR (8 decimals), the token's smallest unit for an HTS token. */
+      amount: string;
+      /** Omit for HBAR; otherwise the HTS token id (`0.0.N`) to transfer (named `mint` like Solana's). */
+      mint?: string | null;
+      options?: undefined;
     };
 
 export type SubmitOutcome =
@@ -1160,7 +1170,7 @@ export interface PollarRetryConfig {
 // --- Wallet balance types -----------------------------------------------------
 
 /** A chain a wallet can live on. Mirrors the platform's WalletNetwork enum. */
-export type WalletChain = 'STELLAR' | 'POLYGON' | 'SOLANA';
+export type WalletChain = 'STELLAR' | 'POLYGON' | 'SOLANA' | 'HEDERA';
 
 /**
  * One asset the wallet holds, tagged with the chain it lives on. `chain` is

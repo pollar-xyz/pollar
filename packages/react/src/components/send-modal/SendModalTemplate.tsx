@@ -37,6 +37,7 @@ function chainLabel(chain: WalletChain | null, copy: SendCopy): string {
   if (chain === 'STELLAR') return 'Stellar';
   if (chain === 'SOLANA') return 'Solana';
   if (chain === 'POLYGON') return 'Polygon';
+  if (chain === 'HEDERA') return 'Hedera';
   return copy.anyNetwork;
 }
 
@@ -44,6 +45,7 @@ function chainLabel(chain: WalletChain | null, copy: SendCopy): string {
 function destinationPlaceholder(chain: WalletChain | null, copy: SendCopy): string {
   if (chain === 'SOLANA') return copy.solanaAddress;
   if (chain === 'POLYGON') return '0x…';
+  if (chain === 'HEDERA') return '0.0.…';
   return 'G…';
 }
 

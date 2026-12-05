@@ -14,6 +14,7 @@ const CHAIN_NAME: Record<string, string> = {
   STELLAR: 'Stellar',
   POLYGON: 'Polygon',
   SOLANA: 'Solana',
+  HEDERA: 'Hedera',
 };
 
 export interface ReceiveModalTemplateProps {

@@ -61,6 +61,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tx/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit a pre-signed transaction (Stellar XDR; Solana for an external wallet)
+         * @description Stellar: a signed XDR. SOLANA: the transaction a v3 build returned (a transfer from /tx/build, a swap, an Earn operation or a program call from /solana/program-calls), signed by the external wallet, with the build's idempotencyKey; custody adds the sponsor signature when the app pays. `summary` says what the transaction does.
+         */
+        post: operations["postTxSubmit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tx/build": {
         parameters: {
             query?: never;
@@ -132,26 +152,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/tx/submit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Submit a pre-signed transaction (Stellar XDR; Solana for an external wallet)
-         * @description Stellar: a signed XDR. SOLANA: the transaction /v2/tx/build returned, signed by the external wallet, with the build's idempotencyKey; custody adds the sponsor signature when the token is sponsored.
-         */
-        post: operations["postTxSubmit"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/tx/build-sign-submit": {
         parameters: {
             query?: never;
@@ -163,7 +163,7 @@ export interface paths {
         put?: never;
         /**
          * Atomic build + sign + submit (multichain, one round-trip)
-         * @description Platform-managed wallets. `chain` defaults to STELLAR, which behaves exactly as v1. SOLANA takes an SPL/SOL transfer and POLYGON a POL/ERC-20 transfer, both with integer base-unit amounts and a required idempotencyKey. An external Solana wallet uses /v2/tx/build and /v2/tx/submit instead.
+         * @description Platform-managed wallets. `chain` defaults to STELLAR, which behaves exactly as v1. SOLANA takes an SPL/SOL transfer, POLYGON a POL/ERC-20 transfer and HEDERA an HBAR/HTS transfer, all with integer base-unit amounts and a required idempotencyKey. An external Solana wallet uses /v2/tx/build and /v2/tx/submit instead.
          */
         post: operations["postTxBuildSignSubmit"];
         delete?: never;
@@ -2527,7 +2527,7 @@ export interface operations {
             query?: {
                 limit?: number;
                 offset?: number;
-                chain?: "STELLAR" | "POLYGON" | "SOLANA";
+                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                 includeRamps?: "true" | "false";
             };
             header?: never;
@@ -2551,7 +2551,7 @@ export interface operations {
                             records: {
                                 id: string;
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 hash: string;
                                 /** @enum {string} */
                                 network: "testnet" | "mainnet";
@@ -2595,6 +2595,180 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+        };
+    };
+    postTxSubmit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @constant */
+                    chain: "SOLANA";
+                    signedTransaction: string;
+                    idempotencyKey: string;
+                    waitForConfirmation?: boolean;
+                } | {
+                    publicKey?: string;
+                    address?: string;
+                    signedXdr?: string;
+                    smart?: {
+                        entryXdr: string;
+                        funcXdr: string;
+                        assertion: {
+                            authenticatorData: string;
+                            clientDataJSON: string;
+                            signature: string;
+                        };
+                    };
+                    idempotencyKey?: string;
+                    waitForConfirmation?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Submit result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "SDK_TX_SUBMIT";
+                        /** @constant */
+                        success: true;
+                        content: {
+                            hash: string;
+                            /** @enum {string} */
+                            status: "PENDING" | "SUCCESS" | "FAILED";
+                            summary: {
+                                title: string;
+                                lines: string[];
+                                network: string;
+                                fee: string;
+                            };
+                            sponsored: boolean;
+                        } | {
+                            hash: string;
+                            /** @enum {string} */
+                            status: "PENDING" | "SUCCESS" | "FAILED";
+                            resultCode?: string;
+                            message?: string;
+                            sponsored?: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The network refused the transaction */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Submission error */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3004,7 +3178,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -3165,7 +3339,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -3323,7 +3497,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -3426,165 +3600,6 @@ export interface operations {
             };
         };
     };
-    postTxSubmit: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @constant */
-                    chain: "SOLANA";
-                    signedTransaction: string;
-                    idempotencyKey: string;
-                    waitForConfirmation?: boolean;
-                } | {
-                    publicKey?: string;
-                    address?: string;
-                    signedXdr?: string;
-                    smart?: {
-                        entryXdr: string;
-                        funcXdr: string;
-                        assertion: {
-                            authenticatorData: string;
-                            clientDataJSON: string;
-                            signature: string;
-                        };
-                    };
-                    idempotencyKey?: string;
-                    waitForConfirmation?: boolean;
-                };
-            };
-        };
-        responses: {
-            /** @description Submit result */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        code: "SDK_TX_SUBMIT";
-                        /** @constant */
-                        success: true;
-                        content: {
-                            hash: string;
-                            /** @enum {string} */
-                            status: "PENDING" | "SUCCESS" | "FAILED";
-                            summary: {
-                                title: string;
-                                lines: string[];
-                                network: string;
-                                fee: string;
-                            };
-                            sponsored: boolean;
-                        } | {
-                            hash: string;
-                            /** @enum {string} */
-                            status: "PENDING" | "SUCCESS" | "FAILED";
-                            resultCode?: string;
-                            message?: string;
-                            sponsored?: boolean;
-                        };
-                    };
-                };
-            };
-            /** @description Validation error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description Not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description Submission error */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-        };
-    };
     postTxBuildSignSubmit: {
         parameters: {
             query?: never;
@@ -3615,6 +3630,19 @@ export interface operations {
                         destination: string;
                         amount: string;
                         token?: string | null;
+                    };
+                    idempotencyKey: string;
+                    waitForConfirmation?: boolean;
+                } | {
+                    /** @constant */
+                    chain: "HEDERA";
+                    /** @constant */
+                    operation: "payment";
+                    params: {
+                        destination: string;
+                        amount: string;
+                        token?: string | null;
+                        memo?: string | null;
                     };
                     idempotencyKey: string;
                     waitForConfirmation?: boolean;
@@ -3886,7 +3914,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -4288,7 +4316,7 @@ export interface operations {
                         content: {
                             address: string;
                             /** @enum {string} */
-                            chain: "STELLAR" | "POLYGON" | "SOLANA";
+                            chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                             /** @enum {string} */
                             provisioning: "READY" | "CREATING" | "FAILED";
                             existsOnStellar: boolean;
@@ -4299,7 +4327,7 @@ export interface operations {
                                 publicKey: string | null;
                                 address: string | null;
                                 /** @enum {string} */
-                                chain?: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 existsOnStellar?: boolean;
                                 /** @enum {string} */
                                 fundingMode?: "IMMEDIATE" | "DEFERRED";
@@ -4383,7 +4411,7 @@ export interface operations {
                                 publicKey: string | null;
                                 address: string | null;
                                 /** @enum {string} */
-                                chain?: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 existsOnStellar?: boolean;
                                 /** @enum {string} */
                                 fundingMode?: "IMMEDIATE" | "DEFERRED";
@@ -4401,7 +4429,7 @@ export interface operations {
                                 publicKey: string | null;
                                 address: string | null;
                                 /** @enum {string} */
-                                chain?: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 existsOnStellar?: boolean;
                                 /** @enum {string} */
                                 fundingMode?: "IMMEDIATE" | "DEFERRED";
@@ -4436,7 +4464,7 @@ export interface operations {
                                 publicKey: string | null;
                                 address: string | null;
                                 /** @enum {string} */
-                                chain?: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 existsOnStellar?: boolean;
                                 /** @enum {string} */
                                 fundingMode?: "IMMEDIATE" | "DEFERRED";
@@ -4454,7 +4482,7 @@ export interface operations {
                                 publicKey: string | null;
                                 address: string | null;
                                 /** @enum {string} */
-                                chain?: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 existsOnStellar?: boolean;
                                 /** @enum {string} */
                                 fundingMode?: "IMMEDIATE" | "DEFERRED";
@@ -4519,7 +4547,7 @@ export interface operations {
     getWalletBalance: {
         parameters: {
             query?: {
-                chain?: "STELLAR" | "POLYGON" | "SOLANA";
+                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
             };
             header?: never;
             path?: never;
@@ -4541,7 +4569,7 @@ export interface operations {
                         content: {
                             chains: ({
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 address: string;
                                 /** @enum {string} */
                                 network?: "testnet" | "mainnet";
@@ -4561,7 +4589,7 @@ export interface operations {
                                 }[];
                             } | {
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 /** @enum {string} */
                                 error: "no_wallet" | "chain_unavailable" | "unreadable";
                             })[];
@@ -4604,7 +4632,7 @@ export interface operations {
     getWalletAssets: {
         parameters: {
             query?: {
-                chain?: "STELLAR" | "POLYGON" | "SOLANA";
+                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
             };
             header?: never;
             path?: never;
@@ -4626,7 +4654,7 @@ export interface operations {
                         content: {
                             chains: ({
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 address: string;
                                 exists: boolean;
                                 assets: {
@@ -4643,7 +4671,7 @@ export interface operations {
                                 }[];
                             } | {
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 /** @enum {string} */
                                 error: "no_wallet" | "chain_unavailable" | "unreadable";
                             })[];
@@ -4850,7 +4878,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -5300,7 +5328,7 @@ export interface operations {
                                 publicKey: string | null;
                                 address: string | null;
                                 /** @enum {string} */
-                                chain?: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 existsOnStellar?: boolean;
                                 /** @enum {string} */
                                 fundingMode?: "IMMEDIATE" | "DEFERRED";
@@ -5318,7 +5346,7 @@ export interface operations {
                                 publicKey: string | null;
                                 address: string | null;
                                 /** @enum {string} */
-                                chain?: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 existsOnStellar?: boolean;
                                 /** @enum {string} */
                                 fundingMode?: "IMMEDIATE" | "DEFERRED";
@@ -8722,7 +8750,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -8841,7 +8869,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -10776,7 +10804,7 @@ export interface operations {
                                 name: string;
                                 /** @enum {string} */
                                 network: "testnet" | "mainnet";
-                                chains: ("STELLAR" | "POLYGON" | "SOLANA")[];
+                                chains: ("STELLAR" | "POLYGON" | "SOLANA" | "HEDERA")[];
                                 /** @enum {string} */
                                 walletProvisioning?: "AT_LOGIN" | "ON_DEMAND" | "NONE";
                                 /** @enum {string} */
@@ -10994,7 +11022,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                 /** @enum {string} */
-                                network: "STELLAR" | "POLYGON" | "SOLANA";
+                                network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 /** @enum {string} */
                                 status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                 subOrgId: string;
@@ -11081,7 +11109,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                 /** @enum {string} */
-                                network: "STELLAR" | "POLYGON" | "SOLANA";
+                                network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 /** @enum {string} */
                                 status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                 subOrgId: string;
@@ -11181,7 +11209,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                 /** @enum {string} */
-                                network: "STELLAR" | "POLYGON" | "SOLANA";
+                                network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 /** @enum {string} */
                                 status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                 subOrgId: string;
@@ -11281,7 +11309,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                 /** @enum {string} */
-                                network: "STELLAR" | "POLYGON" | "SOLANA";
+                                network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 /** @enum {string} */
                                 status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                 subOrgId: string;
@@ -11408,7 +11436,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                 /** @enum {string} */
-                                network: "STELLAR" | "POLYGON" | "SOLANA";
+                                network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 /** @enum {string} */
                                 status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                 subOrgId: string;
@@ -13038,7 +13066,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -13991,7 +14019,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -16366,7 +16394,6 @@ export interface operations {
                                         rail: "SPEI" | "PIX" | "PSE" | "ACH" | "BREB" | "QR" | "BANK_TRANSFER" | "CASH" | "CARD" | "HOSTED";
                                         country: string;
                                     };
-                                    /** @description A provider leg's corridor: an opaque id that tells apart two routes with the same steps through different providers. */
                                     corridorId?: string;
                                     amountIn: string;
                                     amountOut: string;
@@ -16446,7 +16473,6 @@ export interface operations {
                                         rail: "SPEI" | "PIX" | "PSE" | "ACH" | "BREB" | "QR" | "BANK_TRANSFER" | "CASH" | "CARD" | "HOSTED";
                                         country: string;
                                     };
-                                    /** @description A provider leg's corridor: an opaque id that tells apart two routes with the same steps through different providers. */
                                     corridorId?: string;
                                 }[];
                                 failure: {
@@ -16496,7 +16522,6 @@ export interface operations {
                                     /** @constant */
                                     purpose?: "TIER_UPGRADE";
                                 };
-                                /** @description With `requirement`: what the route would take and give, priced while the step is pending. No quote: the route quotes for real once the step is complete. */
                                 indicative?: {
                                     amountIn: string;
                                     amountOut: string;
@@ -16582,7 +16607,6 @@ export interface operations {
                                     rail: "SPEI" | "PIX" | "PSE" | "ACH" | "BREB" | "QR" | "BANK_TRANSFER" | "CASH" | "CARD" | "HOSTED";
                                     country: string;
                                 };
-                                /** @description A provider leg's corridor: an opaque id that tells apart two routes with the same steps through different providers. */
                                 corridorId?: string;
                             }[];
                             failure: {
@@ -16632,7 +16656,6 @@ export interface operations {
                                 /** @constant */
                                 purpose?: "TIER_UPGRADE";
                             };
-                            /** @description With `requirement`: what the route would take and give, priced while the step is pending. No quote: the route quotes for real once the step is complete. */
                             indicative?: {
                                 amountIn: string;
                                 amountOut: string;
@@ -16782,7 +16805,6 @@ export interface operations {
                                             }[];
                                             reference: string | null;
                                             link?: string | null;
-                                            /** @description A sandbox provider: no real money moves, and `link` is where the user simulates the transfer. */
                                             simulated?: boolean;
                                         } | {
                                             /** @constant */
@@ -16833,7 +16855,6 @@ export interface operations {
                                         }[];
                                         reference: string | null;
                                         link?: string | null;
-                                        /** @description A sandbox provider: no real money moves, and `link` is where the user simulates the transfer. */
                                         simulated?: boolean;
                                     } | {
                                         /** @constant */
@@ -17067,7 +17088,6 @@ export interface operations {
                                         }[];
                                         reference: string | null;
                                         link?: string | null;
-                                        /** @description A sandbox provider: no real money moves, and `link` is where the user simulates the transfer. */
                                         simulated?: boolean;
                                     } | {
                                         /** @constant */
@@ -17118,7 +17138,6 @@ export interface operations {
                                     }[];
                                     reference: string | null;
                                     link?: string | null;
-                                    /** @description A sandbox provider: no real money moves, and `link` is where the user simulates the transfer. */
                                     simulated?: boolean;
                                 } | {
                                     /** @constant */
@@ -17284,6 +17303,7 @@ export interface operations {
                                     rail: "SPEI" | "PIX" | "PSE" | "ACH" | "BREB" | "QR" | "BANK_TRANSFER" | "CASH" | "CARD" | "HOSTED";
                                     country: string;
                                 };
+                                corridorId?: string;
                             }[];
                             failure: {
                                 /** @enum {string} */
@@ -17331,6 +17351,10 @@ export interface operations {
                                 reviewReason?: string;
                                 /** @constant */
                                 purpose?: "TIER_UPGRADE";
+                            };
+                            indicative?: {
+                                amountIn: string;
+                                amountOut: string;
                             };
                         }[];
                     };
@@ -17471,7 +17495,6 @@ export interface operations {
                                         }[];
                                         reference: string | null;
                                         link?: string | null;
-                                        /** @description A sandbox provider: no real money moves, and `link` is where the user simulates the transfer. */
                                         simulated?: boolean;
                                     } | {
                                         /** @constant */
@@ -17522,7 +17545,6 @@ export interface operations {
                                     }[];
                                     reference: string | null;
                                     link?: string | null;
-                                    /** @description A sandbox provider: no real money moves, and `link` is where the user simulates the transfer. */
                                     simulated?: boolean;
                                 } | {
                                     /** @constant */
@@ -17747,7 +17769,6 @@ export interface operations {
                                         }[];
                                         reference: string | null;
                                         link?: string | null;
-                                        /** @description A sandbox provider: no real money moves, and `link` is where the user simulates the transfer. */
                                         simulated?: boolean;
                                     } | {
                                         /** @constant */
@@ -17798,7 +17819,6 @@ export interface operations {
                                     }[];
                                     reference: string | null;
                                     link?: string | null;
-                                    /** @description A sandbox provider: no real money moves, and `link` is where the user simulates the transfer. */
                                     simulated?: boolean;
                                 } | {
                                     /** @constant */
@@ -18031,7 +18051,6 @@ export interface operations {
                                         }[];
                                         reference: string | null;
                                         link?: string | null;
-                                        /** @description A sandbox provider: no real money moves, and `link` is where the user simulates the transfer. */
                                         simulated?: boolean;
                                     } | {
                                         /** @constant */
@@ -18082,7 +18101,6 @@ export interface operations {
                                     }[];
                                     reference: string | null;
                                     link?: string | null;
-                                    /** @description A sandbox provider: no real money moves, and `link` is where the user simulates the transfer. */
                                     simulated?: boolean;
                                 } | {
                                     /** @constant */
@@ -18248,6 +18266,7 @@ export interface operations {
                                     rail: "SPEI" | "PIX" | "PSE" | "ACH" | "BREB" | "QR" | "BANK_TRANSFER" | "CASH" | "CARD" | "HOSTED";
                                     country: string;
                                 };
+                                corridorId?: string;
                             }[];
                             failure: {
                                 /** @enum {string} */
@@ -18295,6 +18314,10 @@ export interface operations {
                                 reviewReason?: string;
                                 /** @constant */
                                 purpose?: "TIER_UPGRADE";
+                            };
+                            indicative?: {
+                                amountIn: string;
+                                amountOut: string;
                             };
                         }[];
                     };
@@ -18435,7 +18458,6 @@ export interface operations {
                                         }[];
                                         reference: string | null;
                                         link?: string | null;
-                                        /** @description A sandbox provider: no real money moves, and `link` is where the user simulates the transfer. */
                                         simulated?: boolean;
                                     } | {
                                         /** @constant */
@@ -18486,7 +18508,6 @@ export interface operations {
                                     }[];
                                     reference: string | null;
                                     link?: string | null;
-                                    /** @description A sandbox provider: no real money moves, and `link` is where the user simulates the transfer. */
                                     simulated?: boolean;
                                 } | {
                                     /** @constant */
@@ -18726,7 +18747,6 @@ export interface operations {
                                         }[];
                                         reference: string | null;
                                         link?: string | null;
-                                        /** @description A sandbox provider: no real money moves, and `link` is where the user simulates the transfer. */
                                         simulated?: boolean;
                                     } | {
                                         /** @constant */
@@ -18777,7 +18797,6 @@ export interface operations {
                                     }[];
                                     reference: string | null;
                                     link?: string | null;
-                                    /** @description A sandbox provider: no real money moves, and `link` is where the user simulates the transfer. */
                                     simulated?: boolean;
                                 } | {
                                     /** @constant */
@@ -19839,7 +19858,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;

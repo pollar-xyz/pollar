@@ -80,7 +80,7 @@ function CopyButton({
 }
 
 function ChainBadge({ chain, copy, colors }: { chain: TxParty['chain']; copy: TxReviewCopy; colors: Colors }) {
-  if (!chain) return null;
+  if (!chain || !CHAIN_LOGOS[chain]) return null;
   return (
     <Image
       source={{ uri: CHAIN_LOGOS[chain] }}
@@ -120,6 +120,7 @@ export function InlineAssetLogo({ asset, theme, accentColor }: { asset: string; 
 
 /** A chain's logo inline next to its name. */
 export function InlineChainLogo({ chain }: { chain: NonNullable<TxParty['chain']> }) {
+  if (!CHAIN_LOGOS[chain]) return null;
   return <Image source={{ uri: CHAIN_LOGOS[chain] }} accessibilityElementsHidden style={styles.chainInline} />;
 }
 

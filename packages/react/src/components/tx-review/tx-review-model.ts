@@ -54,7 +54,7 @@ export interface TxReviewData {
   hash?: { value: string; explorerUrl: string | null };
 }
 
-const CHAINS = new Set<WalletChain>(['STELLAR', 'POLYGON', 'SOLANA']);
+const CHAINS = new Set<WalletChain>(['STELLAR', 'POLYGON', 'SOLANA', 'HEDERA']);
 const asChain = (value: unknown): WalletChain | undefined =>
   typeof value === 'string' && CHAINS.has(value as WalletChain) ? (value as WalletChain) : undefined;
 const asString = (value: unknown): string | undefined =>

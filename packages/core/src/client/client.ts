@@ -4572,9 +4572,9 @@ export class PollarClient {
       );
     }
 
-    const send = params as Extract<SendPaymentParams, { chain: 'SOLANA' | 'POLYGON' }>;
+    const send = params as Extract<SendPaymentParams, { chain: 'SOLANA' | 'POLYGON' | 'HEDERA' }>;
     const chain = send.chain;
-    const label = chain === 'SOLANA' ? 'Solana' : 'Polygon';
+    const label = { SOLANA: 'Solana', POLYGON: 'Polygon', HEDERA: 'Hedera' }[chain];
     this._beginTx();
     // `session.wallet` is the Stellar wallet by contract (null after a SIWS
     // login), so the other chains' wallets are looked up in `wallets[]`.
@@ -4609,7 +4609,7 @@ export class PollarClient {
             destination: send.destination,
             amount: send.amount,
             // The asset is the chain-specific part: an SPL mint on Solana, an
-            // ERC-20 contract on Polygon (`token` on the wire).
+            // ERC-20 contract on Polygon, an HTS token id on Hedera (`token` on the wire for both).
             ...(send.mint ? (chain === 'SOLANA' ? { mint: send.mint } : { token: send.mint }) : {}),
           },
           // Required on both: the submit is a single non-idempotent shot, so the

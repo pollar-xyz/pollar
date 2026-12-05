@@ -6,7 +6,7 @@ export const LOGO_FREIGHTER = 'https://pollar.xyz/assets/logo_freighter.png';
 export const LOGO_ALBEDO = 'https://pollar.xyz/assets/logo_albedo.svg';
 
 /** Chain logos the approval and transaction screens draw, served from the landing site's `public/chains`. */
-export const CHAIN_LOGOS: Record<'STELLAR' | 'POLYGON' | 'SOLANA', string> = {
+export const CHAIN_LOGOS: Partial<Record<'STELLAR' | 'POLYGON' | 'SOLANA' | 'HEDERA', string>> = {
   STELLAR: 'https://www.pollar.xyz/chains/stellar.png',
   POLYGON: 'https://www.pollar.xyz/chains/polygon.png',
   SOLANA: 'https://www.pollar.xyz/chains/solana.png',

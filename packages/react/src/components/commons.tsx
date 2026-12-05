@@ -84,6 +84,11 @@ export function explorerTxUrl(chain: WalletChain, hash: string, network: Stellar
   if (chain === 'POLYGON') {
     return `https://${network === 'testnet' ? 'amoy.' : ''}polygonscan.com/tx/${hash}`;
   }
+  if (chain === 'HEDERA') {
+    // HashScan reads a transaction id in the mirror node's form: 0.0.N-seconds-nanos.
+    const id = hash.replace('@', '-').replace(/\.(\d+)$/, '-$1');
+    return `https://hashscan.io/${network === 'testnet' ? 'testnet' : 'mainnet'}/transaction/${id}`;
+  }
   return `https://stellar.expert/explorer/${network === 'testnet' ? 'testnet' : 'public'}/tx/${hash}`;
 }
 
@@ -252,6 +257,7 @@ const CHAIN_TAG: Record<string, { label: string; color: string }> = {
   STELLAR: { label: 'Stellar', color: '#7d00ff' },
   POLYGON: { label: 'Polygon', color: '#8247e5' },
   SOLANA: { label: 'Solana', color: '#14f195' },
+  HEDERA: { label: 'Hedera', color: '#222222' },
 };
 
 export function ChainTag({ chain }: { chain: string }) {

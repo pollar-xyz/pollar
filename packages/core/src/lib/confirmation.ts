@@ -90,6 +90,8 @@ export function usdValueOf(
   }
 
   if (!/^\d+$/.test(amount)) return null;
+  // No USD price is published for Hedera assets, so a Hedera payment always asks.
+  if (request.network === 'HEDERA') return null;
   const price = priceOf(prices, request.network, typeof mint === 'string' && mint ? mint : 'native');
   if (!price || price.decimals === undefined) return null;
   return (Number(amount) / 10 ** price.decimals) * Number(price.usd);

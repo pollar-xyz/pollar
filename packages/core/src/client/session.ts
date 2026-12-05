@@ -96,7 +96,7 @@ export const MAX_DPOP_CLOCK_OFFSET_SEC = 86_400;
 const MAX_WALLETS = 16;
 
 const KNOWN_WALLET_TYPES = new Set(['internal', 'smart', 'external']);
-const KNOWN_CHAINS = new Set(['STELLAR', 'POLYGON', 'SOLANA']);
+const KNOWN_CHAINS = new Set(['STELLAR', 'POLYGON', 'SOLANA', 'HEDERA']);
 
 /**
  * "Does this build understand the entry at all?" Deliberately NOT the full
@@ -236,8 +236,8 @@ function isValidWallet(value: unknown, label: string, logger: PollarLogger): boo
     logger.debug(`[PollarClient:session] Invalid session — ${label}.address must be string|null`);
     return false;
   }
-  if (w['chain'] !== undefined && w['chain'] !== 'STELLAR' && w['chain'] !== 'POLYGON' && w['chain'] !== 'SOLANA') {
-    logger.debug(`[PollarClient:session] Invalid session — ${label}.chain must be STELLAR|POLYGON|SOLANA if present`);
+  if (w['chain'] !== undefined && !KNOWN_CHAINS.has(w['chain'] as string)) {
+    logger.debug(`[PollarClient:session] Invalid session — ${label}.chain must be STELLAR|POLYGON|SOLANA|HEDERA if present`);
     return false;
   }
   if (w['existsOnStellar'] !== undefined && typeof w['existsOnStellar'] !== 'boolean') {

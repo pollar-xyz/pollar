@@ -8,6 +8,7 @@ import { walletNotReadyReason } from '../../lib/wallet-provisioning';
 import { useChains } from '../../useChains';
 import { byCode, oneOf, seededAmount, useSuccessReport } from '../../modal-options';
 import { resolveChain } from '../ChainSelect';
+import { explorerTxUrl } from '../commons';
 import '../shared.css';
 import '../transaction-modal/TransactionModal.css';
 import './SendModal.css';
@@ -128,17 +129,18 @@ export function SendModal({ onClose, initial }: SendModalProps) {
     if (selectedChain === null && chains.length > 0) setSelectedChain(oneOf(chains, initial?.chain) ?? chains[0]!);
   }, [chains, selectedChain, initial?.chain]);
 
-  const canSendOnChain = selectedChain === 'STELLAR' || selectedChain === 'SOLANA' || selectedChain === 'POLYGON';
+  const canSendOnChain =
+    selectedChain === 'STELLAR' || selectedChain === 'SOLANA' || selectedChain === 'POLYGON' || selectedChain === 'HEDERA';
   // A Stellar account still being created cannot source a payment: every
   // operation would come back `op_no_source_account`. The server refuses these
   // with SDK_WALLET_NOT_READY anyway - saying so here turns that into something
   // the user can act on (wait) instead of a failed transaction.
   const notReadyReason = walletNotReadyReason(wallet, selectedChain, language);
-  // Solana and Polygon amounts are integer base units (lamports / wei / token
-  // units), not decimals.
-  const isBaseUnitChain = selectedChain === 'SOLANA' || selectedChain === 'POLYGON';
-  // Native SOL has 9 decimals, native POL 18.
-  const nativeDecimals = selectedChain === 'POLYGON' ? 18 : 9;
+  // Solana, Polygon and Hedera amounts are integer base units (lamports / wei /
+  // tinybars / token units), not decimals.
+  const isBaseUnitChain = selectedChain === 'SOLANA' || selectedChain === 'POLYGON' || selectedChain === 'HEDERA';
+  // Native SOL has 9 decimals, native POL 18, HBAR 8.
+  const nativeDecimals = selectedChain === 'POLYGON' ? 18 : selectedChain === 'HEDERA' ? 8 : 9;
 
   useEffect(() => {
     void refreshWalletBalance();
@@ -195,7 +197,9 @@ export function SendModal({ onClose, initial }: SendModalProps) {
       ? `https://explorer.solana.com/tx/${hash}${explorerNetwork === 'testnet' ? '?cluster=devnet' : ''}`
       : selectedChain === 'POLYGON'
         ? `https://${explorerNetwork === 'testnet' ? 'amoy.' : ''}polygonscan.com/tx/${hash}`
-        : `https://stellar.expert/explorer/${explorerNetwork}/tx/${hash}`;
+        : selectedChain === 'HEDERA'
+          ? explorerTxUrl('HEDERA', hash, explorerNetwork === 'testnet' ? 'testnet' : 'mainnet')
+          : `https://stellar.expert/explorer/${explorerNetwork}/tx/${hash}`;
 
   const IN_FLIGHT_STEPS = [
     'building',
@@ -317,7 +321,7 @@ export function SendModal({ onClose, initial }: SendModalProps) {
     setCreatesAccount(false);
     setStep('tx');
 
-    if (selectedChain === 'SOLANA' || selectedChain === 'POLYGON') {
+    if (selectedChain === 'SOLANA' || selectedChain === 'POLYGON' || selectedChain === 'HEDERA') {
       await track(
         sendPayment({
           chain: selectedChain,

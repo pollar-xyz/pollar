@@ -20,6 +20,7 @@ const CHAIN_LABEL: Record<string, string> = {
   STELLAR: 'Stellar',
   POLYGON: 'Polygon',
   SOLANA: 'Solana',
+  HEDERA: 'Hedera',
 };
 
 /**
