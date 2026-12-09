@@ -105,6 +105,66 @@ test('the signature is read out of the signed entry stellar-sdk writes', async (
   assert.equal(out.signature.length, 64);
 });
 
+/** The entry with CAP-71 ADDRESS_V2 credentials: the same bytes under discriminant 2 (no V2 constructors in this stellar-sdk). */
+function asV2(entryXdr: string): string {
+  const bytes = Buffer.from(entryXdr, 'base64');
+  bytes.writeUInt32BE(2, 0);
+  return bytes.toString('base64');
+}
+
+/** The ..._WITH_ADDRESS preimage (envelope type 10) stellar-sdk 17 hands a signer for an ADDRESS_V2 entry. */
+function v2Preimage(entry: xdr.SorobanAuthorizationEntry, address = user.publicKey()): string {
+  const credentials = entry.credentials().address();
+  const expiration = Buffer.alloc(4);
+  expiration.writeUInt32BE(VALID_UNTIL);
+  return Buffer.concat([
+    Buffer.from([0, 0, 0, 10]),
+    hash(Buffer.from(Networks.PUBLIC)),
+    credentials.nonce().toXDR(),
+    expiration,
+    new Address(address).toScAddress().toXDR(),
+    entry.rootInvocation().toXDR(),
+  ]).toString('base64');
+}
+
+test('an ADDRESS_V2 preimage is rebuilt into the ADDRESS_V2 entry it came from, and signed through', async () => {
+  const entry = simulatedEntry();
+  entry.credentials().address().signatureExpirationLedger(VALID_UNTIL);
+  const rebuilt = entryFromAuthPreimage(v2Preimage(entry), user.publicKey());
+  assert.equal(rebuilt.entryXdr, asV2(entry.toXDR('base64')));
+  assert.equal(rebuilt.validUntilLedger, VALID_UNTIL);
+
+  const calls: Array<{ entryXdr: string; validUntilLedger: number }> = [];
+  const signer = signerWith(async (entryXdr, options) => {
+    calls.push({ entryXdr, ...options });
+    // What sdk-api answers: the V2 hash signed, in the ADDRESS layout under discriminant 2.
+    const digest = hash(Buffer.from(v2Preimage(entry), 'base64'));
+    const v1 = simulatedEntry();
+    v1.credentials().address().signatureExpirationLedger(options.validUntilLedger);
+    v1.credentials()
+      .address()
+      .signature(
+        xdr.ScVal.scvVec([
+          xdr.ScVal.scvMap([
+            new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol('public_key'), val: xdr.ScVal.scvBytes(user.rawPublicKey()) }),
+            new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol('signature'), val: xdr.ScVal.scvBytes(user.sign(digest)) }),
+          ]),
+        ]),
+      );
+    return { status: 'signed', signedAuthEntry: asV2(v1.toXDR('base64')) };
+  });
+  const out = await signer.signAuthEntry(v2Preimage(entry), { address: user.publicKey() });
+  assert.equal(calls[0]!.entryXdr, asV2(entry.toXDR('base64')), 'Pollar gets the V2 entry, so it signs the V2 hash');
+  assert.ok(user.verify(hash(Buffer.from(v2Preimage(entry), 'base64')), Buffer.from(out.signedAuthEntry, 'base64')));
+});
+
+test('an ADDRESS_V2 preimage that binds another address is refused before anything is signed', async () => {
+  const calls: Array<{ entryXdr: string; validUntilLedger: number }> = [];
+  const signer = signerWith(backend(calls));
+  await assert.rejects(signer.signAuthEntry(v2Preimage(simulatedEntry(), Keypair.random().publicKey())), /another address/);
+  assert.equal(calls.length, 0);
+});
+
 test('a preimage for another network is refused before anything is signed', async () => {
   const calls: Array<{ entryXdr: string; validUntilLedger: number }> = [];
   const signer = signerWith(backend(calls));

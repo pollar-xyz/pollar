@@ -24,6 +24,8 @@ export interface AuthEntryTransfer {
 
 const SOROBAN_CREDENTIALS_SOURCE_ACCOUNT = 0;
 const SOROBAN_CREDENTIALS_ADDRESS = 1;
+// CAP-71: the same fields as ADDRESS; only the preimage it signs differs.
+const SOROBAN_CREDENTIALS_ADDRESS_V2 = 2;
 const SC_ADDRESS_TYPE_ACCOUNT = 0;
 const SC_ADDRESS_TYPE_CONTRACT = 1;
 const SCV_VOID = 1;
@@ -80,7 +82,7 @@ export function authEntryTransfer(entryXdrBase64: string): AuthEntryTransfer | n
   try {
     const r = new Reader(base64ToBytes(entryXdrBase64));
     const credentials = r.u32();
-    if (credentials === SOROBAN_CREDENTIALS_ADDRESS) {
+    if (credentials === SOROBAN_CREDENTIALS_ADDRESS || credentials === SOROBAN_CREDENTIALS_ADDRESS_V2) {
       if (!r.scAddress()) return null;
       r.take(12); // nonce + signatureExpirationLedger
       if (r.u32() !== SCV_VOID) return null;

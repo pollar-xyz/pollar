@@ -67,6 +67,45 @@ test('the device hashes an auth entry to exactly what stellar-sdk signs, per net
   );
 });
 
+/**
+ * The entry with CAP-71 ADDRESS_V2 credentials: the same bytes under discriminant 2.
+ * The stellar-sdk these tests run on predates CAP-71 and has no V2 constructors.
+ */
+function asV2(e: xdr.SorobanAuthorizationEntry): string {
+  const bytes = Buffer.from(e.toXDR());
+  bytes.writeUInt32BE(2, 0);
+  return bytes.toString('base64');
+}
+
+/** sha256 of ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS (10), laid out as CAP-71 defines it. */
+function v2Hash(e: xdr.SorobanAuthorizationEntry, passphrase = Networks.PUBLIC): string {
+  const credentials = e.credentials().address();
+  const expiration = Buffer.alloc(4);
+  expiration.writeUInt32BE(credentials.signatureExpirationLedger());
+  return hash(
+    Buffer.concat([
+      Buffer.from([0, 0, 0, 10]),
+      hash(Buffer.from(passphrase)),
+      credentials.nonce().toXDR(),
+      expiration,
+      credentials.address().toXDR(),
+      e.rootInvocation().toXDR(),
+    ]),
+  ).toString('hex');
+}
+
+test('an ADDRESS_V2 entry hashes the preimage that binds the address, not the ADDRESS one', async () => {
+  const e = entry();
+  const v2 = await stellarAuthEntryHashHex(asV2(e), Networks.PUBLIC, user.publicKey());
+  assert.equal(v2, v2Hash(e));
+  assert.equal(await stellarAuthEntryHashHex(asV2(e), Networks.TESTNET, user.publicKey()), v2Hash(e, Networks.TESTNET));
+  assert.notEqual(v2, await sdkHash(e));
+  await assert.rejects(
+    stellarAuthEntryHashHex(asV2(entry({ address: Keypair.random().publicKey() })), Networks.PUBLIC, user.publicKey()),
+    /another account/,
+  );
+});
+
 test('the expiration is part of what is signed', async () => {
   const a = await stellarAuthEntryHashHex(entry().toXDR('base64'), Networks.PUBLIC, user.publicKey());
   const b = await stellarAuthEntryHashHex(

@@ -37,6 +37,15 @@
   for another account, one already signed or one without address credentials,
   votes on the `AUTH_ENTRY` request, and returns the signed entry
   (`cosign_pending` under `cosignManual`).
+- **CAP-71 address-bound credentials.** An entry with
+  `SOROBAN_CREDENTIALS_ADDRESS_V2`, the credential stellar-sdk 17 simulates by
+  default, signs like one with `SOROBAN_CREDENTIALS_ADDRESS`:
+  `signAuthEntry`, the x402 signer (which takes the
+  `ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS` preimage stellar-sdk hands
+  it and refuses one that binds another address), the co-signed device's hash
+  and the signature confirmation's transfer reader. Needs the sdk-api that signs
+  V2 entries; an older one answers `SOROBAN_AUTH_ENTRY_INVALID`.
+  `SOROBAN_CREDENTIALS_ADDRESS_WITH_DELEGATES` is still refused.
 - The x402 signer refuses a wallet whose signing key is not its address (a
   wallet moved to Turnkey keeps its address and signs with its Turnkey key),
   and says why, instead of the network failing later with "signature doesn't

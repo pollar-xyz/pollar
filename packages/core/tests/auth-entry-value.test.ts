@@ -52,6 +52,15 @@ test('the transfer an x402 entry authorizes is read: contract, destination and a
   assert.equal(formatStroops(t.amount), '0.05');
 });
 
+test('an ADDRESS_V2 entry (CAP-71, the same fields) is read the same way', () => {
+  const bytes = Buffer.from(entry(invocation('transfer', transferArgs(PAY_TO, 500000n))), 'base64');
+  bytes.writeUInt32BE(2, 0);
+  const t = authEntryTransfer(bytes.toString('base64'));
+  assert.ok(t);
+  assert.equal(t.to, PAY_TO);
+  assert.equal(t.amount, 500000n);
+});
+
 test('a transfer to a contract names the contract as the destination', () => {
   const t = authEntryTransfer(entry(invocation('transfer', transferArgs(USDC_SAC, 10_000_000n))));
   assert.equal(t?.to, USDC_SAC);

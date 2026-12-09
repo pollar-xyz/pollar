@@ -5,9 +5,12 @@ import { base64ToBytes, networkIdOf } from './stellar-hash';
 /**
  * The hash a Stellar account signs to authorize a Soroban call
  * (`SorobanAuthorizationEntry`), computed from the entry without a full XDR
- * parser: sha256 of the ENVELOPE_TYPE_SOROBAN_AUTHORIZATION preimage, which is
- * the network id, the credentials' nonce and expiration, and the root
- * invocation exactly as the entry carries it.
+ * parser: sha256 of the authorization preimage, which is the network id, the
+ * credentials' nonce and expiration, and the root invocation exactly as the
+ * entry carries it. ADDRESS credentials sign ENVELOPE_TYPE_SOROBAN_AUTHORIZATION;
+ * CAP-71 ADDRESS_V2 credentials, the same fields, sign
+ * ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS, which also carries the
+ * address between the expiration and the invocation.
  *
  * Read field by field, and only the shape a co-signed account signs: address
  * credentials for that same ed25519 account, not yet signed. Anything else is
@@ -15,10 +18,12 @@ import { base64ToBytes, networkIdOf } from './stellar-hash';
  */
 
 const SOROBAN_CREDENTIALS_ADDRESS = 1;
+const SOROBAN_CREDENTIALS_ADDRESS_V2 = 2;
 const SC_ADDRESS_TYPE_ACCOUNT = 0;
 const PUBLIC_KEY_TYPE_ED25519 = 0;
 const SCV_VOID = 1;
 const ENVELOPE_TYPE_SOROBAN_AUTHORIZATION = 9;
+const ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS = 10;
 
 function readUint32(bytes: Uint8Array, offset: number): number {
   if (offset + 4 > bytes.length) throw new Error('auth entry: unexpected end');
@@ -29,7 +34,10 @@ function readUint32(bytes: Uint8Array, offset: number): number {
 export async function stellarAuthEntryHashHex(entryXdrBase64: string, passphrase: string, account: string): Promise<string> {
   const entry = base64ToBytes(entryXdrBase64);
   let offset = 0;
-  if (readUint32(entry, offset) !== SOROBAN_CREDENTIALS_ADDRESS) throw new Error('only address credentials can be co-signed');
+  const credentials = readUint32(entry, offset);
+  if (credentials !== SOROBAN_CREDENTIALS_ADDRESS && credentials !== SOROBAN_CREDENTIALS_ADDRESS_V2) {
+    throw new Error('only address credentials can be co-signed');
+  }
   offset += 4;
   if (readUint32(entry, offset) !== SC_ADDRESS_TYPE_ACCOUNT || readUint32(entry, offset + 4) !== PUBLIC_KEY_TYPE_ED25519) {
     throw new Error('the entry does not authorize a Stellar account');
@@ -52,11 +60,18 @@ export async function stellarAuthEntryHashHex(entryXdrBase64: string, passphrase
   if (invocation.length === 0) throw new Error('auth entry: no invocation');
 
   const networkId = await networkIdOf(passphrase);
-  const preimage = new Uint8Array(4 + 32 + 12 + invocation.length);
-  preimage.set([0, 0, 0, ENVELOPE_TYPE_SOROBAN_AUTHORIZATION], 0);
+  // The ScAddress as the entry carries it: account type, key type, 32 bytes.
+  const address = credentials === SOROBAN_CREDENTIALS_ADDRESS_V2 ? entry.subarray(4, 44) : new Uint8Array(0);
+  const preimage = new Uint8Array(4 + 32 + 12 + address.length + invocation.length);
+  const envelopeType =
+    credentials === SOROBAN_CREDENTIALS_ADDRESS_V2
+      ? ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS
+      : ENVELOPE_TYPE_SOROBAN_AUTHORIZATION;
+  preimage.set([0, 0, 0, envelopeType], 0);
   preimage.set(networkId, 4);
   preimage.set(nonceAndExpiration, 36);
-  preimage.set(invocation, 48);
+  preimage.set(address, 48);
+  preimage.set(invocation, 48 + address.length);
   const digest = await sha256(preimage);
   let hex = '';
   for (const b of digest) hex += b.toString(16).padStart(2, '0');
