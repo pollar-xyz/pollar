@@ -25,6 +25,7 @@ import type {
 } from '@pollar/core';
 import {
   describeRampAction,
+  hederaEvmAddress,
   isRampOrderSettled,
   rampLegStatus,
   rampLegTitle,
@@ -444,6 +445,9 @@ export function ReceivePanel({ initial }: { initial?: ReceiveModalOptions | unde
   const [chain, setChain] = useState<WalletChain>(seededChain ?? 'STELLAR');
   const walletChains = useWalletChains();
   const address = p.wallets.find((w) => (w.chain ?? 'STELLAR') === chain)?.address;
+  const evmAddress = chain === 'HEDERA' && address ? hederaEvmAddress(address) : null;
+  const [evmHintOpen, setEvmHintOpen] = useState(false);
+  const c = useNativeColors();
   return (
     <Card title={copy.receive.title} aside={<NetworkChoice options={walletChains} value={chain} onChange={setChain} />}>
       {p.recoveryLocked ? (
@@ -467,6 +471,33 @@ export function ReceivePanel({ initial }: { initial?: ReceiveModalOptions | unde
               })
             }
           />
+          {evmAddress && (
+            <>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Label>{copy.receive.evmLabel}</Label>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={copy.receive.evmHintLabel}
+                  accessibilityState={{ expanded: evmHintOpen }}
+                  hitSlop={8}
+                  onPress={() => setEvmHintOpen((o) => !o)}
+                >
+                  <Text style={{ color: c.muted, fontWeight: '700' }}>(?)</Text>
+                </Pressable>
+              </View>
+              {evmHintOpen && <Text style={{ color: c.muted, fontSize: 12, lineHeight: 18 }}>{copy.receive.evmHint}</Text>}
+              <ResultView value={evmAddress} />
+              <ActionButton
+                title={copy.receive.copyEvmAddress}
+                onPress={() =>
+                  void action.run(async () => {
+                    await p.copyText(evmAddress);
+                    return copy.copied;
+                  })
+                }
+              />
+            </>
+          )}
         </>
       ) : (
         <Label>{copy.receive.noWallet}</Label>

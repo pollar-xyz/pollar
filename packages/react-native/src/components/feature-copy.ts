@@ -40,6 +40,11 @@ const EN = {
       'Your wallet is locked until you add a way to recover it. Without one, losing this device means losing the funds. Set up recovery before receiving funds.',
     setUpRecovery: 'Set up recovery',
     noWallet: 'No wallet available for this chain.',
+    evmLabel: 'EVM address',
+    evmHintLabel: 'What is the EVM address?',
+    evmHint:
+      'The same account, written the way MetaMask and other EVM wallets expect it. Use it when the sender cannot enter a 0.0.N account id.',
+    copyEvmAddress: 'Copy EVM address',
   },
   send: {
     title: 'Send payment',
@@ -239,6 +244,11 @@ export const FEATURE_COPY: Record<PollarLanguage, typeof EN> = {
         'Tu billetera está bloqueada hasta que agregues una forma de recuperarla. Sin una, perder este dispositivo significa perder los fondos. Configura la recuperación antes de recibir fondos.',
       setUpRecovery: 'Configurar recuperación',
       noWallet: 'No hay una billetera disponible para esta red.',
+      evmLabel: 'Dirección EVM',
+      evmHintLabel: '¿Qué es la dirección EVM?',
+      evmHint:
+        'La misma cuenta, escrita como la esperan MetaMask y otras billeteras EVM. Úsala cuando quien envía no puede ingresar un id de cuenta 0.0.N.',
+      copyEvmAddress: 'Copiar dirección EVM',
     },
     send: {
       title: 'Enviar pago',
@@ -433,6 +443,11 @@ export const FEATURE_COPY: Record<PollarLanguage, typeof EN> = {
         'Sua carteira está bloqueada até você adicionar uma forma de recuperá-la. Sem uma, perder este dispositivo significa perder os fundos. Configure a recuperação antes de receber fundos.',
       setUpRecovery: 'Configurar recuperação',
       noWallet: 'Nenhuma carteira disponível para esta rede.',
+      evmLabel: 'Endereço EVM',
+      evmHintLabel: 'O que é o endereço EVM?',
+      evmHint:
+        'A mesma conta, escrita como a MetaMask e outras carteiras EVM esperam. Use quando quem envia não consegue informar um id de conta 0.0.N.',
+      copyEvmAddress: 'Copiar endereço EVM',
     },
     send: {
       title: 'Enviar pagamento',

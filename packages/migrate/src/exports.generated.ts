@@ -371,6 +371,7 @@ export const TARGET_EXPORTS: Record<string, readonly string[]> = {
     'getSwapConfig',
     'getSwapStatus',
     'getSwapTokens',
+    'hederaEvmAddress',
     'isAuthEntryAdapterStep',
     'isBridgeSettled',
     'isInteractiveAuthAdapter',

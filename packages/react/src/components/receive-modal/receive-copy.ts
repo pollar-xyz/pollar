@@ -16,6 +16,10 @@ export const RECEIVE_COPY: Record<
     copy: string;
     onlySend: string;
     noWallet: string;
+    evmLabel: string;
+    copyEvmAddress: string;
+    evmHintLabel: string;
+    evmHint: string;
   }
 > = {
   en: {
@@ -33,6 +37,11 @@ export const RECEIVE_COPY: Record<
     copy: 'Copy',
     onlySend: 'Only send {chain} assets to this address',
     noWallet: 'No wallet connected.',
+    evmLabel: 'EVM',
+    copyEvmAddress: 'Copy EVM address',
+    evmHintLabel: 'What is the EVM address?',
+    evmHint:
+      'The same account, written the way MetaMask and other EVM wallets expect it. Use it when the sender cannot enter a 0.0.N account id.',
   },
   es: {
     title: 'Recibir',
@@ -49,6 +58,11 @@ export const RECEIVE_COPY: Record<
     copy: 'Copiar',
     onlySend: 'Envía solo activos de {chain} a esta dirección',
     noWallet: 'No hay ninguna billetera conectada.',
+    evmLabel: 'EVM',
+    copyEvmAddress: 'Copiar dirección EVM',
+    evmHintLabel: '¿Qué es la dirección EVM?',
+    evmHint:
+      'La misma cuenta, escrita como la esperan MetaMask y otras billeteras EVM. Úsala cuando quien envía no puede ingresar un id de cuenta 0.0.N.',
   },
   pt: {
     title: 'Receber',
@@ -65,5 +79,10 @@ export const RECEIVE_COPY: Record<
     copy: 'Copiar',
     onlySend: 'Envie apenas ativos da rede {chain} para este endereço',
     noWallet: 'Nenhuma carteira conectada.',
+    evmLabel: 'EVM',
+    copyEvmAddress: 'Copiar endereço EVM',
+    evmHintLabel: 'O que é o endereço EVM?',
+    evmHint:
+      'A mesma conta, escrita como a MetaMask e outras carteiras EVM esperam. Use quando quem envia não consegue informar um id de conta 0.0.N.',
   },
 };

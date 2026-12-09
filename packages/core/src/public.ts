@@ -10,6 +10,7 @@ export { POLLAR_CORE_VERSION } from './version';
 export { SOLANA_FEE_PAYER } from './lib/solana-program';
 export { createLogger } from './lib/logger';
 export { toBaseUnits, fromBaseUnits } from './lib/units';
+export { hederaEvmAddress } from './lib/hedera';
 export { appUnavailableMessage, cosignRefusalMessage, transactionErrorMessage } from './lib/tx-error-messages';
 export { authErrorMessage } from './client/auth/errorMessages';
 export type { LogLevel, PollarLogger } from './lib/logger';

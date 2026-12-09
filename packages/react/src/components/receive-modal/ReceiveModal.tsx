@@ -1,6 +1,6 @@
 'use client';
 
-import { WalletChain } from '@pollar/core';
+import { hederaEvmAddress, WalletChain } from '@pollar/core';
 import { useEffect, useRef, useState } from 'react';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
@@ -29,6 +29,7 @@ export function ReceiveModal({ onClose, initial }: ReceiveModalProps) {
   const { theme, accentColor, styleOverrides, overlayStyle } = modalChrome(styles);
   const language = useModalLanguage();
   const [copied, setCopied] = useState(false);
+  const [evmCopied, setEvmCopied] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const { chains } = useChains();
@@ -40,6 +41,7 @@ export function ReceiveModal({ onClose, initial }: ReceiveModalProps) {
   }, [chains, selectedChain, initial?.chain]);
 
   const walletAddress = addressForChain(wallets, selectedChain);
+  const evmAddress = selectedChain === 'HEDERA' && walletAddress ? hederaEvmAddress(walletAddress) : null;
   // The address is real, but until the account is on the ledger a payment to it
   // is rejected by the network. Handing someone a QR without saying so is the
   // one place this window can cost a user a failed transfer from a third party.
@@ -52,16 +54,25 @@ export function ReceiveModal({ onClose, initial }: ReceiveModalProps) {
     [],
   );
 
-  function handleCopy() {
-    if (!walletAddress) return;
-    navigator.clipboard.writeText(walletAddress).then(() => {
-      setCopied(true);
+  function copyAndTick(text: string, setTick: (value: boolean) => void) {
+    navigator.clipboard.writeText(text).then(() => {
+      setCopied(false);
+      setEvmCopied(false);
+      setTick(true);
       if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
       copyTimerRef.current = setTimeout(() => {
         copyTimerRef.current = null;
-        setCopied(false);
+        setTick(false);
       }, 2000);
     });
+  }
+
+  function handleCopy() {
+    if (walletAddress) copyAndTick(walletAddress, setCopied);
+  }
+
+  function handleCopyEvm() {
+    if (evmAddress) copyAndTick(evmAddress, setEvmCopied);
   }
 
   return (
@@ -77,6 +88,7 @@ export function ReceiveModal({ onClose, initial }: ReceiveModalProps) {
         // networks clears it rather than vouching for the new address.
         onSelectChain={(chain) => {
           setCopied(false);
+          setEvmCopied(false);
           setSelectedChain(chain);
         }}
         notReadyReason={notReadyReason}
@@ -87,6 +99,9 @@ export function ReceiveModal({ onClose, initial }: ReceiveModalProps) {
         }}
         copied={copied}
         onCopy={handleCopy}
+        evmAddress={evmAddress}
+        evmCopied={evmCopied}
+        onCopyEvm={handleCopyEvm}
         onClose={onClose}
         language={language}
       />

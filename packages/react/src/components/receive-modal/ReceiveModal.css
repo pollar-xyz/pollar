@@ -210,3 +210,57 @@
 .pollar-receive-locked p {
   margin: 0;
 }
+
+.pollar-receive-evm {
+  margin-top: -0.25rem;
+}
+
+.pollar-receive-evm-label {
+  flex: none;
+  margin-right: 0.5rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--pollar-muted);
+}
+
+.pollar-tip {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  margin-left: 0.375rem;
+}
+
+.pollar-tip-trigger {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pollar-muted);
+  cursor: pointer;
+}
+
+.pollar-tip-bubble {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 0.5rem);
+  z-index: 2;
+  width: 15rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--pollar-border);
+  border-radius: 0.5rem;
+  background: var(--pollar-bg);
+  color: var(--pollar-text);
+  font-size: 0.75rem;
+  line-height: 1.1rem;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.pollar-tip:hover .pollar-tip-bubble,
+.pollar-tip:focus-within .pollar-tip-bubble,
+.pollar-tip[data-open='true'] .pollar-tip-bubble {
+  visibility: visible;
+  opacity: 1;
+}
