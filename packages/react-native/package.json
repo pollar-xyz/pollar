@@ -1,7 +1,7 @@
 {
   "name": "@pollar/react-native",
   "version": "0.12.1",
-  "description": "React Native bindings for Pollar: authentication UI, transaction modals and hooks for Stellar mobile applications",
+  "description": "React Native bindings for Pollar: authentication UI, transaction modals and hooks for Stellar, Solana, Polygon and Hedera (testnet) mobile applications",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",

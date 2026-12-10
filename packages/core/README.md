@@ -1,20 +1,24 @@
 # @pollar/core
 
-Core SDK for [Pollar](https://pollar.xyz) - authentication and transaction utilities for Stellar and Solana applications.
+Core SDK for [Pollar](https://pollar.xyz) - authentication and transaction utilities for Stellar, Solana, Polygon and
+Hedera (testnet) applications.
 
-## Solana
+## Chains
 
-Pollar runs on Solana end to end for wallets and payments:
+One `PollarClient` serves every chain the app turns on in its dashboard; `getWallets()` lists the user's wallet on each.
 
-- **Sign in** with Phantom, Solflare or Backpack (Sign In With Solana, via `@pollar/solana-wallet-standard-adapter`), or
-  with email / Google / GitHub to get a **Pollar-managed Solana wallet**, with no seed phrase.
-- **Turnkey co-signed wallets** (mainnet): every signature is a 2-of-2 vote between the user's device and Pollar, and the
-  device verifies the transaction, including Solana CCTP burns and swaps, before it votes.
-- **Hold, send and receive SOL and SPL tokens** with `sendPayment()` and the drop-in React modals, with **app-sponsored
-  fees** and token accounts created for the recipient.
-- **Swap on Solana** through Jupiter and Titan (mainnet) with `getSolanaSwapQuote()` and `swapSolana()`.
-- **Fund a card from Solana** with `fundCard({ amount, chain: 'SOLANA' })`.
-- **Fiat on/off-ramps to Solana**: Bolivia (BOB, via Stereum + CCTP) and Brazil (BRL via Pix, PagFinance).
+- **Stellar**: sign in with Freighter, Albedo, xBull or any Stellar Wallets Kit wallet, a passkey smart account, or
+  email / Google / GitHub; sponsored accounts, trustlines and fees; swaps across SDEX, Soroswap and Aquarius; Earn with
+  DeFindex and Blend; fiat on/off-ramps to USDC on Stellar; SEP-10 / SEP-53 proofs, x402 and Soroban auth entries.
+- **Solana**: Sign In With Solana (Phantom, Solflare, Backpack, via `@pollar/solana-wallet-standard-adapter`) or a
+  Pollar wallet; SOL and SPL tokens with app-sponsored fees; swaps through Jupiter and Titan with
+  `getSolanaSwapQuote()` / `swapSolana()`; Earn on Solana; program calls with `client.solana.callProgram()`; ramps.
+- **Polygon**: Pollar-managed and co-signed wallets; POL and ERC-20 tokens with `sendPayment({ chain: 'POLYGON' })`;
+  ramps that settle on Polygon.
+- **Hedera (testnet)**: Pollar-managed wallets; HBAR and HTS tokens with `sendPayment({ chain: 'HEDERA' })`.
+- **Across chains**: USDC between the user's own wallets over CCTP (`quoteBridge()` / `bridge()`); co-signed wallets
+  (mainnet) where the device verifies every transaction, CCTP burns included, before it votes; cards funded from
+  Stellar, Solana or Polygon (`fundCard({ amount, chain })`).
 
 > This README describes **0.12.1**. The SDK calls sdk-api **`/v3`** (`baseUrl` stays an origin) and warns once when a
 > response carries a `Deprecation` header. Every request carries **`x-pollar-sdk`** (`core/<version> <web|rn|node>`),
@@ -87,9 +91,9 @@ import 'react-native-polyfill-globals/auto'; // TextEncoder/TextDecoder + URL
   (Freighter, Albedo, Stellar Wallets Kit) or **Solana wallets** (SIWS)
 - Sign every authenticated request with **DPoP** (RFC 9449), making stolen tokens useless to an attacker without the
   per-session keypair
-- Build, sign and submit Stellar transactions, and send payments on Stellar, Solana and Polygon
+- Build, sign and submit Stellar transactions, and send payments on Stellar, Solana, Polygon and Hedera (testnet only)
 - Sign Soroban authorization entries, including **x402** payments, through `client.stellar.authEntrySigner()`
-- Hold the user's keys with **Turnkey co-signed wallets** (`client.cosign`) under a **signature confirmation** policy
+- Hold the user's keys with **co-signed wallets** (`client.cosign`) under a **signature confirmation** policy
 - Fetch wallet balances via `PollarClient` (`refreshBalance()` / `getWalletBalance()`) - balances are **multichain**,
   tagged by `chain`; every chain reports its native coin plus each token the app enabled. A balance is `null` when the
   chain could not be read, which must render as unavailable rather than as zero
@@ -145,8 +149,8 @@ const storage = await createKeychainAdapter();
 const client = new PollarClient({ apiKey: 'your-api-key', storage });
 ```
 
-For the silent-refresh scheduler on React Native, inject `createAppStateVisibilityProvider()` from
-`@pollar/core/adapters/react-native-appstate` as `visibilityProvider`.
+For the silent-refresh scheduler on React Native, pass `await createAppStateVisibilityProvider()` (from
+`@pollar/core/adapters/react-native-appstate`) as `visibilityProvider`.
 
 ## Framework integration
 
@@ -280,7 +284,7 @@ where `PollarPersistedWallet` is:
 
 ```
 { type, provider?, address, chain?, existsOnStellar?, provisioning?, fundingMode?,
-  createdAt?, linkedAt?, network?, deployTxHash? }
+  createdAt?, linkedAt?, network?, deployTxHash?, rail? }
 ```
 
 > The persisted wallet exposes only `address` (G-address for `internal`,
@@ -369,8 +373,8 @@ const sessions = await client.listSessions();
 | `passkeySign`        | `PasskeySigner`           | No       | Signs smart-account (C-address) transactions with the user's passkey. Required to send from a smart wallet                                     |
 | `confirmation`       | `ConfirmationPolicy`      | No       | `'prompt'`, `'auto'` or `{ window: { seconds, maxUsd } }`. Unset, the dashboard setting applies; set, the stricter of the two wins             |
 | `cosignManual`       | `boolean`                 | No       | Signing calls on a co-signed wallet return `cosign_pending` and the app approves through `client.cosign`. Default `false`                      |
-| `cosignKeyManager`   | `KeyManager`              | No       | Device key of a Turnkey co-signed wallet. Defaults to a second `defaultKeyManager` under the `cosign` namespace, kept across logouts           |
-| `recoveryPasskey`    | `RecoveryPasskeyCeremony` | No       | Passkey ceremonies for a Turnkey wallet's recovery (injected by `@pollar/react`)                                                               |
+| `cosignKeyManager`   | `KeyManager`              | No       | Device key of a co-signed wallet. Defaults to a second `defaultKeyManager` under the `cosign` namespace, kept across logouts                   |
+| `recoveryPasskey`    | `RecoveryPasskeyCeremony` | No       | Passkey ceremonies for a co-signed wallet's recovery (injected by `@pollar/react`)                                                             |
 
 ---
 
@@ -445,7 +449,7 @@ platform-managed Stellar wallet also carries `provisioning` - see
 [Wallet provisioning](#wallet-provisioning) before offering any on-chain operation on a fresh session.
 
 A user who signed in with their own wallet on another chain (Solana, through SIWS) has their Stellar wallet created
-beside it, in the app's Turnkey custody: `getWallet()` returns that one (`custody: 'internal'`). Each chain signs with
+beside it, in the app's co-signed custody: `getWallet()` returns that one (`custody: 'internal'`). Each chain signs with
 the wallet the user holds there: the connected adapter only on the chain of the wallet they brought, the platform on
 every other one, so a Phantom session signs Stellar through the platform and a Freighter session signs Solana the same
 way.
@@ -454,7 +458,7 @@ way.
 
 For an app whose wallet creation is set to "on demand" in the dashboard (or never), or whose custody is left to the
 user, a login creates no wallet: the session restores as signed in with `provisioning: 'NONE'`. `hasWallet()` says
-whether the user has a wallet on any chain, and `createWallet({ custody })` creates it (`custody` is
+whether the user has a wallet on any chain (a rail wallet, `rail: true`, created by a ramp, does not count), and `createWallet({ custody })` creates it (`custody` is
 `'COSIGNED' | 'SELF_CUSTODY'` when the user picks). It is idempotent, and throws `PollarApiError`
 (`SDK_WALLET_PROVISIONING_DISABLED`, `SDK_WALLET_PROVISIONING_UNSUPPORTED`) when the app or the user cannot get one. A
 signing call made without a wallet returns `SDK_WALLET_REQUIRED`; detect it with `isWalletRequired()` /
@@ -641,13 +645,15 @@ submitting -> success` transitions (each composed call emits its own); embedded 
 
 #### `client.sendPayment(params): Promise<SubmitOutcome>`
 
-One entry point for a payment on Stellar, Solana or Polygon. A Stellar payment routes through `buildAndSignAndSubmitTx`
+One entry point for a payment on Stellar, Solana, Polygon or Hedera (testnet only). A Stellar payment routes through `buildAndSignAndSubmitTx`
 (so external adapters and passkey wallets keep the split flow). A Solana payment is a single server-side call for an
 embedded or co-signed wallet, and an external Solana wallet (Phantom, Solflare) signs the transfer the backend built.
 A Polygon payment runs from an embedded or co-signed wallet; an external Polygon wallet signs its own transactions and
 is refused. `SendPaymentParams` is a per-chain union - a Stellar member with a decimal `amount`, an `asset` and
-optional build `options`, and Solana / Polygon members with an integer base-unit `amount` and an optional `mint` (the
-SPL mint, or the ERC-20 contract on Polygon).
+optional build `options`, and Solana / Polygon / Hedera members with an integer base-unit `amount` and an optional `mint` (the
+SPL mint, the ERC-20 contract on Polygon, or the HTS token id `0.0.N` on Hedera). A Hedera `destination` is an account
+id `0.0.N`, with HBAR amounts in tinybars, and a Hedera payment always asks for confirmation, since no USD price is
+published for Hedera assets.
 
 ```ts
 // Stellar
@@ -688,7 +694,7 @@ stranded on `signing`.
 A SEP-43 signer over the user's wallet, the one stellar-sdk's contract client and x402's `ExactStellarScheme` take.
 Each signature goes through `signAuthEntry`, so the allowlist, the validity window, the confirmation and a co-signed
 wallet's vote all apply. It refuses a preimage for another network, an entry signed to another expiration, and a
-wallet whose signing key is not its address (a wallet moved to Turnkey).
+wallet whose signing key is not its address (a wallet moved to co-signed custody).
 
 ```ts
 // ExactStellarScheme comes from your x402 client package
@@ -703,6 +709,9 @@ const scheme = new ExactStellarScheme(client.stellar.authEntrySigner(), { url })
 
 ### Balances & assets
 
+`hederaEvmAddress(accountId)` returns the EVM address (`0x` + 40 hex) a MetaMask-style wallet can pay a Pollar
+Hedera account through, or `null` for an id that is not `0.0.N`.
+
 #### `client.refreshBalance(): Promise<void>`
 
 Refreshes the authenticated user's OWN multichain balances and pushes the result to `WalletBalanceState`
@@ -716,8 +725,9 @@ General-purpose balance lookup for ANY wallet on ANY network - not scoped to thi
 
 #### `client.getWallets(): WalletInfo[]`
 
-Every wallet the user holds, one per chain (`getWallet()` returns only the primary Stellar one). Returns `[]` when there
-is no session; when the backend reports no multichain `wallets[]`, it falls back to the single Stellar wallet.
+Every wallet the user holds, one per chain (`getWallet()` returns only the primary Stellar one). The wallet the user
+signed in with is always listed. A wallet Pollar created for a ramp route through a chain the app does not show carries
+`rail: true`: filter those out to list the app's own chains. Returns `[]` when there is no session; when the backend reports no multichain `wallets[]`, it falls back to the single Stellar wallet.
 
 #### `client.refreshAssets(): Promise<void>` / `client.getEnabledAssetsState()`
 
@@ -862,6 +872,9 @@ await client.pollRampOrder(order.id, { onUpdate: (o) => render(describeRampActio
   `listRampOrders({ open: 'true' })` every one not final yet.
 - `checkRampOrder(id)` asks about the fiat payment now, for a user who says they
   paid; `retryRampOrder(id)` runs a held order again from where it stopped.
+- `getRampOrder(id)` reads one order; `cancelRampOrder(id)` cancels one before anything moved.
+- `setUpRampWallet(chain, custody?)` and `runRampWalletStep(step, custody?)` create the rail wallet a route asks
+  for (`rampWalletStep(rejection)` names it from a rejected route).
 - Every ramp text helper takes a trailing optional language (`'en'` by default);
   see [Languages](#languages).
 
@@ -1117,14 +1130,14 @@ client.createSmartWallet(): void; // new user (WebAuthn create + sponsored deplo
 
 ### Co-signed wallets and confirmation
 
-A Turnkey co-signed wallet (`custody: 'COSIGNED'`) signs only with a vote from the user's device; a self-custody one
+A co-signed wallet (`custody: 'COSIGNED'`) signs only with a vote from the user's device; a self-custody one
 (`'SELF_CUSTODY'`) is the user's alone. `client.cosign` (a `CosignManager`) holds the device key and verifies each
-Stellar, Solana and Polygon request on the device before voting. By default the SDK settles a request itself; with
+Stellar, Solana and Polygon request on the device before voting (Hedera testnet wallets are custodial, not co-signed). By default the SDK settles a request itself; with
 `cosignManual: true` the signing calls return `{ status: 'cosign_pending', request }` and the app drives
 `client.cosign.verify()` (which returns the device's `proposal`), `approve()`, `reject()` and `pending()`.
 
 - `client.cosign.switchCustody(to)` moves the wallet between co-signed and self-custody, and
-  `client.cosign.migrateWallets(custody?)` moves the wallets Pollar still holds to Turnkey.
+  `client.cosign.migrateWallets(custody?)` moves the wallets Pollar still holds to co-signed custody.
 - `client.cosign.recovery` adds and uses recovery methods (passkeys, email code, device enrollment, phrase export).
 - `getCosignState()` / `onCosignStateChange()` report the co-sign state.
 - Each browser origin and each app install holds its own device key, so the same user on another site or install starts

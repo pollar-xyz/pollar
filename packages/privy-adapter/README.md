@@ -2,8 +2,8 @@
 
 Client-side [Privy](https://privy.io) wallet adapter for [`@pollar/core`](https://github.com/pollar-xyz/pollar/tree/main/packages/core).
 It drives the **whole** Privy flow itself - email / Google / GitHub login, creating
-the user's **Privy embedded Stellar wallet**, and raw-hash signing - then hands the
-signature to Pollar, which wraps it into a Stellar `DecoratedSignature` and runs the
+the user's **Privy embedded Stellar wallet**, and raw-hash signing - then builds the
+Stellar `DecoratedSignature` itself and appends it to the transaction, so Pollar runs the
 standard SEP-10 login + transaction flow.
 
 You configure it once with a slim, `PrivyClientConfig`-shaped object; you do **not**
@@ -33,7 +33,7 @@ installs only its own.
 ## Install (web)
 
 ```bash
-npm i @pollar/privy-adapter @pollar/core @stellar/stellar-sdk @privy-io/react-auth react react-dom
+npm i @pollar/privy-adapter @pollar/core@^0.11 @stellar/stellar-sdk @privy-io/react-auth react react-dom
 ```
 
 ## Usage (web)
@@ -69,7 +69,7 @@ needs for SEP-10.
 ## Install and usage (React Native / Expo)
 
 ```bash
-npm i @pollar/privy-adapter @pollar/core @stellar/stellar-sdk @privy-io/expo react-native-webview
+npm i @pollar/privy-adapter @pollar/core@^0.11 @stellar/stellar-sdk @privy-io/expo react-native-webview
 # plus @privy-io/expo's own peer deps (expo-secure-store, expo-web-browser, etc.)
 ```
 

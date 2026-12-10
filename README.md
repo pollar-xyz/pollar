@@ -14,33 +14,38 @@ each; balances, sends and ramps name the chain they act on.
 
 - **Sign in** with Freighter, Albedo, xBull or any Stellar Wallets Kit wallet
   (`@pollar/stellar-wallets-kit-adapter`), with a passkey smart account, or with email / Google / GitHub to get a
-  **Pollar-managed or Turnkey co-signed Stellar wallet**, with no seed phrase.
+  **Pollar-managed or co-signed Stellar wallet**, with no seed phrase.
 - **Sponsored accounts, trustlines and fees**: the app pays the XLM reserves and fee-bumps its users' transactions.
 - **Swaps** across SDEX, Soroswap and Aquarius, and **Earn** with DeFindex vaults and Blend pools.
-- **Fiat on/off-ramps to USDC on Stellar**: Argentina (Anclap, SEP-24), Bolivia (Stereum and Mesa de Pagos, via
-  CCTP) and Brazil, as orders with signed webhooks.
+- **Fiat on/off-ramps to USDC on Stellar**: Argentina (SEP-24), Bolivia (via CCTP) and
+  Brazil, as orders with signed webhooks.
 - **Ownership proofs and contracts**: SEP-10 and SEP-53 signatures, x402 and Soroban auth entries.
 
 ### Solana
 
 - **Sign in** with Phantom, Solflare or Backpack (Sign In With Solana, via `@pollar/solana-wallet-standard-adapter`), or
-  with email / Google / GitHub to get a **Pollar-managed or Turnkey co-signed Solana wallet**.
+  with email / Google / GitHub to get a **Pollar-managed or co-signed Solana wallet**.
 - **Hold, send and receive SOL and SPL tokens** with `sendPayment()` and the drop-in modals, with **app-sponsored
   fees** and token accounts created for the recipient.
 - **Swaps** through Jupiter and Titan, and **Earn** on Solana.
-- **Fiat on/off-ramps to Solana**: Bolivia (BOB, via Stereum + CCTP) and Brazil (BRL via Pix, PagFinance).
+- **Fiat on/off-ramps to Solana**: Bolivia (BOB, via CCTP) and Brazil (BRL via Pix).
 
 ### Polygon
 
-- **Pollar-managed or Turnkey co-signed Polygon wallets**, created at sign-in on apps that turn Polygon on.
+- **Pollar-managed or co-signed Polygon wallets**, created at sign-in on apps that turn Polygon on.
 - **Send POL and ERC-20 tokens** (USDC, USDT) with `sendPayment({ chain: 'POLYGON' })`.
 - **Fiat ramps through Polygon**: Bolivia and Brazil settle on Polygon and reach Stellar or Solana over CCTP, or
   stay on Polygon.
 
+### Hedera (testnet)
+
+- **Hedera wallets** on testnet apps that turn Hedera on.
+- **Send HBAR and HTS tokens** with `sendPayment({ chain: 'HEDERA' })`.
+
 ### Across chains
 
 - **USDC between the user's own wallets** on Stellar, Solana and Polygon over Circle CCTP.
-- **Turnkey co-signed wallets** (mainnet): every signature is a 2-of-2 vote between the user's device and Pollar, and
+- **co-signed wallets** (mainnet): every signature is a 2-of-2 vote between the user's device and Pollar, and
   the device verifies the transaction, including CCTP burns, before it votes.
 - **Cards** funded from Stellar, Solana or Polygon.
 
@@ -87,13 +92,17 @@ Pollar authentication and multichain (Stellar, Solana, Polygon) transactions int
 - **Earn (yield + lending)** - `getEarnProviders()` / `getEarnOpportunities()` / `getEarnPosition()` /
   `earnDeposit()` / `earnWithdraw()` unify DeFindex vaults and Blend pools behind one provider-selected API, each
   opportunity carrying its live APY
+- **Earn on Solana** - `getSolanaEarnOpportunities()`, `getSolanaEarnPosition()`, `earnSolanaDeposit()` /
+  `earnSolanaWithdraw()` from the user's Solana wallet
+- **USDC between the user's own wallets** - `getBridgeConfig()`, `quoteBridge()`, `bridge()`, `pollBridgeTransfer()`
+  and `signBridgeStep()` move USDC over CCTP between Stellar, Solana and Polygon
 - **Ramp orders (v3)** - `getRampRoutes()`, `quoteRamp()`, `createRampOrder()`, `pollRampOrder()` and `signRampLeg()`;
   Pollar runs each leg (the provider, a swap, a bridge) server-side
 - **Account creation** - `createAccount()` puts an external wallet's classic account on-chain via a sponsored
   `createAccount`; the wallet surfaces `existsOnStellar` + `fundingMode`
 - **Wallets on demand** - for an app that creates wallets on demand or never, a session without a wallet is signed in;
   `hasWallet()` says whether there is one on any chain and `createWallet()` creates it
-- **Cards** - `getCardProviders()`, `issueCard()`, `fundCard()` (from Stellar, or `chain: 'SOLANA'`),
+- **Cards** - `getCardProviders()`, `issueCard()`, `fundCard()` (from Stellar, or `chain: 'SOLANA'` / `'POLYGON'`),
   `getCardBalance()` and the rest of the card methods; `revealCardSecrets()` decrypts the card number on the device, on
   WebCrypto or in plain JavaScript on React Native
 - **Sponsored trustlines** - `setTrustline` lets the app config decide who pays (server-side): embedded wallets hit
@@ -166,7 +175,9 @@ drop-in authentication in React applications.
 - `<SwapModal>` - multi-venue swap UI over the core swap API, with a route selector across venues and paste-a-custom-token;
   with venues on Stellar and Solana a Network selector picks the chain
 - `<EarnModal>` - deposit/withdraw across DeFindex vaults and Blend pools, with live APY, wallet balance, over-spend
-  guards, and auto-trustline on deposit; `usePollar()` mirrors the earn methods
+  guards, and auto-trustline on deposit; on Solana too, with a Network selector; `usePollar()` mirrors the earn methods
+- `<BridgeModal>` - USDC between the user's own wallets on Stellar, Solana and Polygon; `openBridgeModal()` from
+  `usePollar()`
 - `<RampWidget>` - buy/sell flow over the v3 ramp orders: lists the routes, quotes them, creates the order and follows
   it, signing a leg only on a user press; a route with a pending requirement step is listed locked and the widget opens
   that step
@@ -179,15 +190,15 @@ drop-in authentication in React applications.
 - Transaction history modal (`openTxHistoryModal()`, `TxHistoryModalTemplate`) - paginated multichain viewer with auto-fetch on open, a network picker that
   filters server-side, per-chain explorer links (stellar.expert for Stellar, explorer.solana.com for Solana), and the
   unified `{ amount, unit }` fee per row
-- `<WalletBalanceModal>` - multichain wallet balances (Stellar, Polygon, Solana): a `<ChainSelect>` picks the network and the rows are scoped to it; an unreadable chain shows a dash, never `0`
+- `<WalletBalanceModal>` - multichain wallet balances (Stellar, Solana, Polygon, Hedera): a `<ChainSelect>` picks the network and the rows are scoped to it; an unreadable chain shows a dash, never `0`
 - `<EnabledAssetsModal>` - the app's dashboard-enabled assets for the network picked in the header, with per-asset
   trustline state; establish/remove trustlines (Stellar only; other chains are informational)
 - `<DistributionRulesModal>` - manage the wallet's distribution rules
 - `<CardModal>` - cards from the app's card providers: the provider's steps, sign-up, issuing, the card with its balance
-  and movements, funding from the wallet on Stellar or Solana, revealing and copying the details; `openCardModal()`
+  and movements, funding from the wallet on Stellar, Solana or Polygon, revealing and copying the details; `openCardModal()`
   from `usePollar()`
 - `<CosignModal>`, `<RecoveryModal>`, `<CustodyMigrationModal>` - the co-signed wallet approval, the recovery methods
-  of a Turnkey wallet and the move of a custodial wallet to Turnkey
+  of a co-signed wallet and the move of a custodial wallet to co-signed custody
 - `<ChainSelect>` - the shared network picker, exported alongside `chainsOf()` / `addressForChain()` / `resolveChain()`
   so you can drive the templates that take `chains` / `selectedChain` / `onSelectChain` yourself
 - `useChains()` - the recommended hook for the app's configured chain order and primary address (returns
@@ -230,6 +241,8 @@ components styled through `StyleSheet`.
 - Storage (Keychain / SecureStore), OAuth opener and polyfills are configured through `@pollar/core`; see the package
   README
 - `<CardModal>` - the same card flow as the web one; the card number is decrypted on the device without WebCrypto
+- `<BridgeModal>` - USDC between the user's own wallets on Stellar, Solana and Polygon; `openBridgeModal()` from
+  `usePollar()`
 - Peer dependencies on `@pollar/core ^0.12.1`, React 18 or 19, React Native >= 0.72,
   `react-native-safe-area-context >= 4` and `react-native-svg >= 13`; versioned with `@pollar/core` and `@pollar/react`
 
@@ -244,8 +257,8 @@ npm install @pollar/react-native @pollar/core react-native-safe-area-context rea
 **Version:** `0.11.1` (core `^0.11.1`; no 0.12 release) &nbsp;|&nbsp; **Registry:** [npm](https://www.npmjs.com/package/@pollar/privy-adapter)
 
 Client-side **Privy** wallet adapter for `@pollar/core`. It drives the whole Privy flow itself - email / Google / GitHub
-login, creating the user's Privy embedded wallet (Stellar or Solana), and raw-hash signing - then hands the signature to Pollar for
-the standard SEP-10 (Stellar) or SIWS (Solana) login + transaction flow. Self-driving: you configure it once and register it in `walletAdapters`,
+login, creating the user's Privy embedded Stellar wallet, and raw-hash signing - then hands the signature to Pollar for
+the standard SEP-10 login + transaction flow. Self-driving: you configure it once and register it in `walletAdapters`,
 you do not wire up Privy's hooks yourself.
 
 **Key features:**
@@ -267,7 +280,7 @@ npm install @pollar/privy-adapter @pollar/core @stellar/stellar-sdk @privy-io/re
 
 **Discontinued:** no further releases or changes. Last version `0.10.0-rc.10` &nbsp;|&nbsp; **Registry:** [npm](https://www.npmjs.com/package/@pollar/privy-server-adapter)
 
-Server-side Privy adapter. A stateless HTTP proxy that lets Pollar sign Stellar or Solana transactions through your **Privy**
+Server-side Privy adapter. A stateless HTTP proxy that lets Pollar sign Stellar transactions through your **Privy**
 server-wallet account without your `PRIVY_APP_SECRET` ever leaving your infrastructure. You run it in your own backend
 and point Pollar at its URL.
 
@@ -425,7 +438,7 @@ workspaces as the package manager (pinned via `packageManager` in the root `pack
 ### Prerequisites
 
 - Node.js >= 20 (matches the `engines` floor declared by every published package); `.nvmrc` pins 24.17.0 for local
-  development and CI
+  development and the release workflow; CI runs on Node 20, the floor
 - npm 10 (`packageManager` pins `npm@10.9.4`)
 
 ### Install dependencies
@@ -479,10 +492,10 @@ store; run `yalc add @pollar/core @pollar/react` (or the packages the app uses) 
 ### Release a candidate
 
 ```bash
-npm run release:rc -- 0.12.1-rc.23
+npm run release:rc -- 0.12.2-rc.1
 ```
 
-Tags the current commit as `v0.12.1-rc.23` and pushes the tag, which runs
+Tags the current commit as `v0.12.2-rc.1` and pushes the tag, which runs
 `.github/workflows/release-rc.yml` (build, unit + smoke tests, publish `@pollar/core`, `@pollar/react`,
 `@pollar/react-native`, `@pollar/stellar-wallets-kit-adapter` and `@pollar/solana-wallet-standard-adapter` to npm on
 the `next` dist-tag) and `.github/workflows/e2e-rc.yml`. Nothing is published from your machine.
@@ -500,7 +513,7 @@ The workflow can also be started by hand from the Actions tab (`workflow_dispatc
 For a quick candidate, `--fast` publishes without the unit and smoke tests:
 
 ```bash
-npm run release:rc -- 0.12.1-rc.24 --fast
+npm run release:rc -- 0.12.2-rc.2 --fast
 ```
 
 It creates no tag: it starts `release-rc.yml` by hand on the current branch with `skip_tests`, so `e2e-rc.yml` does not

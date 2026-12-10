@@ -89,10 +89,10 @@ Pass your own `modules` list. Import from the kit's per-wallet subpaths so unuse
 ```ts
 import { PollarClient } from '@pollar/core';
 import { stellarWalletsKitAdapters } from '@pollar/stellar-wallets-kit-adapter';
-import { Networks, WalletNetwork } from '@creit.tech/stellar-wallets-kit';
+import { Networks } from '@creit.tech/stellar-wallets-kit';
 import { FreighterModule } from '@creit.tech/stellar-wallets-kit/modules/freighter';
 import { xBullModule } from '@creit.tech/stellar-wallets-kit/modules/xbull';
-import { WalletConnectAllowedMethods, WalletConnectModule } from '@creit.tech/stellar-wallets-kit/modules/wallet-connect';
+import { WalletConnectModule, WalletConnectTargetChain } from '@creit.tech/stellar-wallets-kit/modules/wallet-connect';
 
 const client = new PollarClient({
   apiKey: 'your-api-key',
@@ -102,13 +102,14 @@ const client = new PollarClient({
       new FreighterModule(),
       new xBullModule(),
       new WalletConnectModule({
-        url: 'https://example.com',
         projectId: 'your-walletconnect-project-id',
-        method: WalletConnectAllowedMethods.SIGN,
-        description: 'Sign in to Example with Stellar',
-        name: 'Example',
-        icons: ['https://example.com/icon.png'],
-        network: WalletNetwork.PUBLIC,
+        metadata: {
+          name: 'Example',
+          description: 'Sign in to Example with Stellar',
+          url: 'https://example.com',
+          icons: ['https://example.com/icon.png'],
+        },
+        allowedChains: [WalletConnectTargetChain.PUBLIC],
       }),
     ],
   }),
@@ -267,7 +268,7 @@ new PollarClient({
 
 ## Fallback behaviour
 
-If `walletAdapters` is omitted from `PollarClientConfig`, `@pollar/core` falls back to its built-in `FreighterAdapter` / `AlbedoAdapter`. Installing this package is opt-in: an app that does not fill the slot keeps the built-in wallets.
+`@pollar/core` always registers its built-in `FreighterAdapter` / `AlbedoAdapter`; adapters in `walletAdapters` are added on top and replace a built-in with the same `type`. Installing this package is opt-in: an app that does not fill the slot keeps only the built-in wallets.
 
 ## License
 

@@ -30,7 +30,7 @@ With `--fix` it applies the changes it can make safely:
 | `setTrustline(asset, { sponsored: true })` -> `setTrustline(asset)`                                                                                                                             | 0.11.1 |
 | `@pollar/core`, `react`, `react-native` and the two wallet-adapter ranges in `package.json` -> `^0.12.0`                                                                                        | 0.12   |
 
-Everything else is reported as **to do**, with what to write instead: removed ramp methods, the user profile that left the session, `styles` on the provider, a missing `network`, nullable balances, a headless app with no confirmation handler, direct calls to SDK API v1 or v2, and imports of names 0.12 does not export.
+Everything else is reported as **to do**, with what to write instead: removed ramp methods, the user profile that left the session, `styles` on the provider, a missing `network`, nullable balances, a headless app with no confirmation handler, direct calls to SDK API v1 or v2, imports of names 0.12 does not export, and `@pollar/privy-adapter` / `@pollar/accesly-adapter`, which have no 0.12 release.
 
 The files are written only after every file was read, so an error leaves the project untouched. Commit or stash your work first, so you can review the diff.
 
