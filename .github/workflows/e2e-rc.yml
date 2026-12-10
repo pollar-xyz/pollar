@@ -17,7 +17,7 @@ jobs:
     timeout-minutes: 30
     env:
       GH_TOKEN: ${{ secrets.E2E_DISPATCH_TOKEN }}
-      E2E_REPO: pollar-xyz/pollar-api-e2e
+      E2E_REPO: pollar-xyz/pollar-tests
       TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - name: Start the E2E run
