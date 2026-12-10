@@ -17,6 +17,8 @@ import { explorerTxUrl } from '../explorer';
 
 /** How often the prompt looks for the next request while a flow says one is coming. */
 const NEXT_REQUEST_EVERY_MS = 2_000;
+/** How often a device that is not linked yet looks whether it has been added. */
+const LINK_CHECK_EVERY_MS = 3_000;
 
 interface CosignModalProps {
   /** The approval a flow asks for next (`setCosignNextStep`); the prompt waits for it instead of closing. */
@@ -29,7 +31,7 @@ interface CosignModalProps {
  * against Turnkey before enabling Approve.
  */
 export function CosignModal({ nextStep = null, onClose }: CosignModalProps) {
-  const { getClient, styles, cosign, copyText, network, openRecoveryModal } = usePollar();
+  const { getClient, styles, cosign, copyText, network, openRecoveryModal, recovery } = usePollar();
   const { theme = 'light', accentColor = '#005DB4' } = styles;
   const { pending, lastResolved } = cosign;
   const language = useModalLanguage();
@@ -93,8 +95,13 @@ export function CosignModal({ nextStep = null, onClose }: CosignModalProps) {
   // Another install of the same user holds its own key: until it is added,
   // every vote it stamps is refused, so it is told how to add itself.
   const [deviceNotLinked, setDeviceNotLinked] = useState(false);
+  // Bumped when this device gets linked while the prompt is open: the quorum
+  // and the shown request are checked again with the device now able to vote.
+  const [deviceLinks, setDeviceLinks] = useState(0);
   useEffect(() => {
     let cancelled = false;
+    setDeviceNotLinked(false);
+    setQuorumFailure(null);
     getClient()
       .cosign.inspectQuorum()
       .then((q) => {
@@ -106,7 +113,26 @@ export function CosignModal({ nextStep = null, onClose }: CosignModalProps) {
     return () => {
       cancelled = true;
     };
-  }, [getClient]);
+  }, [getClient, deviceLinks]);
+  // The prompt stays mounted under the recovery modal (inline in a flow, it
+  // never closes), so the link is noticed here: at once when the recovery
+  // state is read again (a passkey or the email added it), and by polling
+  // for a device that approves it from elsewhere.
+  useEffect(() => {
+    if (!deviceNotLinked) return;
+    let stopped = false;
+    const check = async () => {
+      if (!(await getClient().cosign.isDeviceEnrolled()) || stopped) return;
+      stopped = true;
+      setDeviceLinks((n) => n + 1);
+    };
+    void check().catch(() => undefined);
+    const stop = startBackoffPoll(check, LINK_CHECK_EVERY_MS);
+    return () => {
+      stopped = true;
+      stop();
+    };
+  }, [deviceNotLinked, recovery, getClient]);
 
   // Keyed by id: every refresh of the pending list hands back new objects for
   // the same requests, and re-running on those would cancel the check in flight.
@@ -130,7 +156,7 @@ export function CosignModal({ nextStep = null, onClose }: CosignModalProps) {
     return () => {
       cancelled = true;
     };
-  }, [currentId, getClient]);
+  }, [currentId, getClient, deviceLinks]);
 
   const run = useCallback(
     async (kind: 'approving' | 'rejecting', request: CosignRequest) => {

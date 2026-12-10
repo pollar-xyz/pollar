@@ -24,6 +24,8 @@ import { PollarOverlay } from '../PollarOverlay';
 
 /** How often the prompt looks for the next request while a flow says one is coming. */
 const NEXT_REQUEST_EVERY_MS = 2_000;
+/** How often a device that is not linked yet looks whether it has been added. */
+const LINK_CHECK_EVERY_MS = 3_000;
 
 interface CosignModalProps {
   /** The approval a flow asks for next (`setCosignNextStep`); the prompt waits for it instead of closing. */
@@ -51,7 +53,7 @@ export function CosignModal(props: CosignModalProps) {
  * no card, no close button; the flow's own X and screens frame it.
  */
 export function CosignPrompt({ nextStep = null, onClose, inline = false }: CosignModalProps & { inline?: boolean }) {
-  const { getClient, styles, network, openRecoveryModal } = usePollar();
+  const { getClient, styles, network, openRecoveryModal, recovery } = usePollar();
   const { theme, accentColor, styleOverrides } = modalChrome(styles);
   const { pending, lastResolved, loaded, refresh, approve, reject, verify, inspectQuorum } = useCosign();
   const language = useModalLanguage();
@@ -71,8 +73,13 @@ export function CosignPrompt({ nextStep = null, onClose, inline = false }: Cosig
   // Another origin or install of the same user holds its own key: until it is
   // added, every vote it stamps is refused, so it is told how to add itself.
   const [deviceNotLinked, setDeviceNotLinked] = useState(false);
+  // Bumped when this device gets linked while the prompt is open: the quorum
+  // and the shown request are checked again with the device now able to vote.
+  const [deviceLinks, setDeviceLinks] = useState(0);
   useEffect(() => {
     let cancelled = false;
+    setDeviceNotLinked(false);
+    setQuorumFailure(null);
     inspectQuorum()
       .then((q) => {
         if (cancelled || q.ok) return;
@@ -83,7 +90,26 @@ export function CosignPrompt({ nextStep = null, onClose, inline = false }: Cosig
     return () => {
       cancelled = true;
     };
-  }, [inspectQuorum]);
+  }, [inspectQuorum, deviceLinks]);
+  // The prompt stays mounted under the recovery modal (inline in a flow, it
+  // never closes), so the link is noticed here: at once when the recovery
+  // state is read again (a passkey or the email added it), and by polling
+  // for a device that approves it from elsewhere.
+  useEffect(() => {
+    if (!deviceNotLinked) return;
+    let stopped = false;
+    const check = async () => {
+      if (!(await getClient().cosign.isDeviceEnrolled()) || stopped) return;
+      stopped = true;
+      setDeviceLinks((n) => n + 1);
+    };
+    void check().catch(() => undefined);
+    const stop = startBackoffPoll(check, LINK_CHECK_EVERY_MS);
+    return () => {
+      stopped = true;
+      stop();
+    };
+  }, [deviceNotLinked, recovery, getClient]);
 
   const current = pending.find((r) => r.id === selectedId) ?? pending[0] ?? null;
 
@@ -126,7 +152,7 @@ export function CosignPrompt({ nextStep = null, onClose, inline = false }: Cosig
     return () => {
       cancelled = true;
     };
-  }, [currentId, verify]);
+  }, [currentId, verify, deviceLinks]);
 
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
