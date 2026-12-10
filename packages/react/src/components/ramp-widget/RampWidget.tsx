@@ -543,18 +543,28 @@ export function RampWidget({ onClose, language: languageProp, initial, inline = 
     const fromContinue = verifyFromContinue.current;
     closeVerification();
     void handleFindRoute().then(({ quotes: fresh, rejected: dropped }) => {
-      if (!fromContinue) return;
-      // The route the user went for, found again by its key: never another one that happens to quote now.
-      const quote = routeChoice !== BEST_ROUTE ? (fresh.find((q) => routeKey(q) === routeChoice) ?? null) : pickQuote(fresh);
-      if (quote) return handleSelectQuote(quote, true);
-      const stillHeld = pickHeld(heldRoutes(dropped), fresh.length > 0);
-      const next =
-        stillHeld?.requirement ?? (fresh.length === 0 && dropped.length === 1 ? (dropped[0]!.requirement ?? null) : null);
-      if (next) handleVerifyRoute(next, true);
+      if (fromContinue) goOnWithRoute(fresh, dropped);
     });
   }
 
-  /** Adds the trustline a dropped route needs, sponsored when the app covers it, then quotes again. */
+  /**
+   * After a step Continue led to, a fresh quote goes on the way Continue would have: into the route the user had,
+   * or into the next step its only route waits on. With nothing to go on with it stays on the routes screen.
+   */
+  function goOnWithRoute(fresh: RampQuote[], dropped: RampQuoteRejection[]) {
+    // The route the user went for, found again by its key: never another one that happens to quote now.
+    const quote = routeChoice !== BEST_ROUTE ? (fresh.find((q) => routeKey(q) === routeChoice) ?? null) : pickQuote(fresh);
+    if (quote) return handleSelectQuote(quote, true);
+    const stillHeld = pickHeld(heldRoutes(dropped), fresh.length > 0);
+    const next =
+      stillHeld?.requirement ?? (fresh.length === 0 && dropped.length === 1 ? (dropped[0]!.requirement ?? null) : null);
+    if (next) handleVerifyRoute(next, true);
+  }
+
+  /**
+   * Adds the trustline a dropped route needs, sponsored when the app covers it, then quotes again. With a single
+   * route there is nothing to choose, so it goes on into it as Continue would instead of showing a list of one.
+   */
   async function handleTrustAsset(asset: { code: string; issuer: string }) {
     if (trustingAsset) return;
     setTrustingAsset(`${asset.code}:${asset.issuer}`);
@@ -571,7 +581,8 @@ export function RampWidget({ onClose, language: languageProp, initial, inline = 
         return;
       }
       await client.refreshAssets().catch(() => {});
-      await handleFindRoute();
+      const { quotes: fresh, rejected: dropped } = await handleFindRoute();
+      if (fresh.length + dropped.length === 1) goOnWithRoute(fresh, dropped);
     } catch (error) {
       setErrorMsg(rampErrorMessage(error, copy.addTrustlineFailed(asset.code), copy, language));
     } finally {
@@ -581,8 +592,8 @@ export function RampWidget({ onClose, language: languageProp, initial, inline = 
 
   /**
    * Runs the wallet step a dropped route asks for (create, set up or move the wallet),
-   * then quotes again. A new Turnkey wallet first gets a recovery method: it signs
-   * nothing until it has one.
+   * then quotes again and goes on like the trustline does. A new Turnkey wallet first
+   * gets a recovery method: it signs nothing until it has one.
    */
   async function handleWalletStep(walletStep: RampWalletStep, index: number, custody?: CosignCustody) {
     if (walletBusy !== null) return;
@@ -595,7 +606,8 @@ export function RampWidget({ onClose, language: languageProp, initial, inline = 
         openRecoveryModal();
         return;
       }
-      await handleFindRoute();
+      const { quotes: fresh, rejected: dropped } = await handleFindRoute();
+      if (fresh.length + dropped.length === 1) goOnWithRoute(fresh, dropped);
     } catch (error) {
       const code = isPollarApiError(error) ? error.code : null;
       if (code === 'SDK_RAMPS_WALLET_NOT_READY') {
