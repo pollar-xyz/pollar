@@ -67,6 +67,10 @@ export interface PollarPersistedWallet {
   linkedAt?: number;
   network?: string;
   deployTxHash?: string | null;
+  // True on a wallet Pollar created for a ramp route through a chain the app
+  // does not show (a Polygon wallet for a BOB route). Absent on sessions from
+  // sdk-api before v3 listed rail wallets.
+  rail?: boolean;
 }
 
 /**
@@ -142,6 +146,10 @@ export type WalletInfo =
   // Optional: `getWallet()` omits it (it is always STELLAR by definition), and
   // sessions minted before multi-chain don't carry it either. `getWallets()`
   // sets it whenever the backend reported it.
+  //
+  // `rail: true` marks a wallet Pollar created for a ramp route through a chain
+  // the app does not show: the user holds it and a ramp uses it, but it is not
+  // one of the app's chains, so a chain picker leaves it out.
   | {
       custody: 'internal';
       address: string;
@@ -150,6 +158,7 @@ export type WalletInfo =
       existsOnStellar?: boolean;
       provisioning?: WalletProvisioning;
       fundingMode?: 'IMMEDIATE' | 'DEFERRED';
+      rail?: boolean;
     }
   | {
       custody: 'smart';
@@ -159,6 +168,7 @@ export type WalletInfo =
       existsOnStellar?: boolean;
       provisioning?: WalletProvisioning;
       fundingMode?: 'IMMEDIATE' | 'DEFERRED';
+      rail?: boolean;
     }
   | {
       custody: 'external';
@@ -168,6 +178,7 @@ export type WalletInfo =
       existsOnStellar?: boolean;
       provisioning?: WalletProvisioning;
       fundingMode?: 'IMMEDIATE' | 'DEFERRED';
+      rail?: boolean;
     };
 
 /** In-memory user profile (kept on `PollarClient`, never persisted). */

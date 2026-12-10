@@ -480,7 +480,8 @@ function ClientProvider({
     },
     getClient,
     wallet,
-    wallets: client.getWallets(),
+    // The app's own chains: a rail wallet is a ramp's, not a chain to offer.
+    wallets: client.getWallets().filter((w) => !w.rail),
     walletAddress: wallet?.address ?? '',
     walletType: client.getWalletType(),
     authState: auth,

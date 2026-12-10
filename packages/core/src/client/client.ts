@@ -411,6 +411,8 @@ function toPersistedWallet(w: PollarApplicationConfigContent['wallet']): PollarP
     ...(w.linkedAt !== undefined ? { linkedAt: w.linkedAt } : {}),
     ...(w.network !== undefined ? { network: w.network } : {}),
     ...(w.deployTxHash !== undefined ? { deployTxHash: w.deployTxHash } : {}),
+    // Like `provider`: v3 sends it, the generated types do not carry it yet.
+    ...((w as { rail?: boolean }).rail ? { rail: true } : {}),
   };
 }
 
@@ -3035,6 +3037,11 @@ export class PollarClient {
    * a superset of {@link getWallet}. Each entry carries `chain` when the
    * backend reported it.
    *
+   * The wallet the user signed in with is always listed, even on an app that
+   * shows no chain. A wallet Pollar created for a ramp route through a chain the
+   * app does not show carries `rail: true`: filter those out to list the app's
+   * own chains.
+   *
    * Returns `[]` when there is no session. A session that predates the
    * backend's multi-chain `wallets[]` has nothing to enumerate, so this falls
    * back to the single Stellar wallet rather than reporting `[]` and making a
@@ -3053,9 +3060,10 @@ export class PollarClient {
    * Whether the signed-in user has a wallet on any chain. False for an app that
    * creates wallets on demand (or never) until {@link createWallet} runs. Not the
    * same as `getWallet() !== null`: a Solana login has a wallet but no Stellar one.
+   * A rail wallet does not count: a ramp created it, the app did not give it.
    */
   hasWallet(): boolean {
-    return this.getWallets().length > 0;
+    return this.getWallets().some((w) => !w.rail);
   }
 
   /**
@@ -3130,6 +3138,7 @@ export class PollarClient {
       ...(w.existsOnStellar !== undefined ? { existsOnStellar: w.existsOnStellar } : {}),
       ...(w.provisioning !== undefined ? { provisioning: w.provisioning } : {}),
       ...(w.fundingMode !== undefined ? { fundingMode: w.fundingMode } : {}),
+      ...(w.rail ? { rail: true } : {}),
     };
     switch (w.type) {
       case 'external':

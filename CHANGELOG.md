@@ -17,6 +17,13 @@
 > Solana Wallet Standard adapters stay at `0.12.0`; their `^0.12.0` core range
 > accepts 0.12.1.
 
+- **`getWallets()` always lists the wallet the user signed in with, and the
+  rail wallets.** On an app with no chains on, an external-wallet login left
+  `getWallets()` empty while `getWallet()` returned that wallet. With sdk-api's
+  v3 answer the login wallet is always listed, and a wallet Pollar created for a
+  ramp route through a chain the app does not show (a Polygon wallet for a BOB
+  route) is listed with `rail: true`. `hasWallet()` and the React and React
+  Native `wallets` (the network pickers) leave rail wallets out.
 - **x402 and sponsored-fee flows sign with the Pollar wallet.**
   `client.stellar.authEntrySigner()` is a SEP-43 signer over the user's wallet,
   the one stellar-sdk's contract client and x402's `ExactStellarScheme` take

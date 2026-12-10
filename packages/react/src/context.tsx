@@ -124,7 +124,8 @@ interface PollarContextValue {
    * Every wallet the user holds, one per chain - a superset of {@link wallet},
    * with `chain` populated. `[]` when unauthenticated. Drives the network
    * selector in the Send / Wallet Balance / Assets modals: each entry is a
-   * network the user can switch to, and the first one is the default.
+   * network the user can switch to, and the first one is the default. Rail
+   * wallets (`rail: true` in `getClient().getWallets()`) are left out.
    */
   wallets: WalletInfo[];
   getClient: () => PollarClient;
@@ -968,7 +969,8 @@ export function PollarProvider({
       ...clientMethods,
       // session
       wallet: pollarClient.getWallet(),
-      wallets: pollarClient.getWallets(),
+      // The app's own chains: a rail wallet is a ramp's, not a chain to offer.
+      wallets: pollarClient.getWallets().filter((w) => !w.rail),
       isAuthenticated: hasSession,
       hasWallet: pollarClient.hasWallet(),
       verified,
