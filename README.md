@@ -1,21 +1,48 @@
 # @pollar
 
-Official SDK monorepo for [Pollar](https://pollar.xyz): authentication and transaction infrastructure for Stellar and Solana
-applications.
+Official SDK monorepo for [Pollar](https://pollar.xyz): wallets, payments, fiat ramps and KYC for apps on Stellar,
+Solana and Polygon, in one integration.
 
 This repository is managed with [Turborepo](https://turbo.build/repo) and contains the following published packages.
 
-## Solana
+## Chains
 
-Pollar runs on Solana end to end for wallets and payments:
+One `PollarClient` serves every chain the app turns on in its dashboard. A user signs in once and holds a wallet on
+each; balances, sends and ramps name the chain they act on.
+
+### Stellar
+
+- **Sign in** with Freighter, Albedo, xBull or any Stellar Wallets Kit wallet
+  (`@pollar/stellar-wallets-kit-adapter`), with a passkey smart account, or with email / Google / GitHub to get a
+  **Pollar-managed or Turnkey co-signed Stellar wallet**, with no seed phrase.
+- **Sponsored accounts, trustlines and fees**: the app pays the XLM reserves and fee-bumps its users' transactions.
+- **Swaps** across SDEX, Soroswap and Aquarius, and **Earn** with DeFindex vaults and Blend pools.
+- **Fiat on/off-ramps to USDC on Stellar**: Argentina (Anclap, SEP-24), Bolivia (Stereum and Mesa de Pagos, via
+  CCTP) and Brazil, as orders with signed webhooks.
+- **Ownership proofs and contracts**: SEP-10 and SEP-53 signatures, x402 and Soroban auth entries.
+
+### Solana
 
 - **Sign in** with Phantom, Solflare or Backpack (Sign In With Solana, via `@pollar/solana-wallet-standard-adapter`), or
-  with email / Google / GitHub to get a **Pollar-managed Solana wallet**, with no seed phrase.
-- **Turnkey co-signed wallets** (mainnet): every signature is a 2-of-2 vote between the user's device and Pollar, and the
-  device verifies the transaction, including Solana CCTP burns, before it votes.
-- **Hold, send and receive SOL and SPL tokens** with `sendPayment()` and the drop-in React modals, with **app-sponsored
+  with email / Google / GitHub to get a **Pollar-managed or Turnkey co-signed Solana wallet**.
+- **Hold, send and receive SOL and SPL tokens** with `sendPayment()` and the drop-in modals, with **app-sponsored
   fees** and token accounts created for the recipient.
+- **Swaps** through Jupiter and Titan, and **Earn** on Solana.
 - **Fiat on/off-ramps to Solana**: Bolivia (BOB, via Stereum + CCTP) and Brazil (BRL via Pix, PagFinance).
+
+### Polygon
+
+- **Pollar-managed or Turnkey co-signed Polygon wallets**, created at sign-in on apps that turn Polygon on.
+- **Send POL and ERC-20 tokens** (USDC, USDT) with `sendPayment({ chain: 'POLYGON' })`.
+- **Fiat ramps through Polygon**: Bolivia and Brazil settle on Polygon and reach Stellar or Solana over CCTP, or
+  stay on Polygon.
+
+### Across chains
+
+- **USDC between the user's own wallets** on Stellar, Solana and Polygon over Circle CCTP.
+- **Turnkey co-signed wallets** (mainnet): every signature is a 2-of-2 vote between the user's device and Pollar, and
+  the device verifies the transaction, including CCTP burns, before it votes.
+- **Cards** funded from Stellar, Solana or Polygon.
 
 ---
 
@@ -32,7 +59,7 @@ Pollar runs on Solana end to end for wallets and payments:
 **Version:** `0.12.1` &nbsp;|&nbsp; **Registry:** [npm](https://www.npmjs.com/package/@pollar/core)
 
 Framework-agnostic TypeScript SDK. Provides the `PollarClient` class and all lower-level utilities needed to integrate
-Pollar authentication and multichain (Stellar + Solana) transactions into any JavaScript environment.
+Pollar authentication and multichain (Stellar, Solana, Polygon) transactions into any JavaScript environment.
 
 **Key features:**
 
@@ -47,7 +74,7 @@ Pollar authentication and multichain (Stellar + Solana) transactions into any Ja
   `DPoP-Nonce` rotation
 - Stellar transaction building and submission through the Pollar API; balances via `refreshBalance()` /
   `getWalletBalance()` on `PollarClient`
-- **Multichain (Stellar + Solana)** - wallet balances are tagged by `chain`, and every chain reports its native coin
+- **Multichain (Stellar, Solana, Polygon)** - wallet balances are tagged by `chain`, and every chain reports its native coin
   plus each token the app enabled. A balance is `null` when the chain could not be read, which must render as
   unavailable rather than as zero. Login supports **Sign In With Solana (SIWS)** and the SDK signs Solana transactions
   for sponsored external transfers. Solana external-wallet connect ships via `@pollar/solana-wallet-standard-adapter`
