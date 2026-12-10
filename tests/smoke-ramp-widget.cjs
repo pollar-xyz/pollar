@@ -579,7 +579,7 @@ async function findRoutes(ui, calls) {
     client.destroy();
   }
 
-  // --- A route dropped for a missing trustline adds it from its row and quotes again ---
+  // --- A route dropped for a missing trustline adds it from its row, quotes again and, being the only route, goes on into it ---
   {
     const untrusted = {
       legs: [{ index: 0, kind: 'PROVIDER_ONRAMP', from: bob, to: usdc }],
@@ -624,7 +624,10 @@ async function findRoutes(ui, calls) {
       await new Promise((r) => setTimeout(r, 20));
     });
     assert.equal(calls.filter(([name]) => name === 'quoteRamp').length, 2, 'quoted again once trusted');
-    assert.match(ui.container.textContent, /100 BOB → ~14.2 USDC/);
+    // One route left: the widget goes on as Continue would, to the step the route asks for.
+    assert.match(ui.container.textContent, /Your details/, 'goes on into the only route');
+    assert.match(ui.container.textContent, /Step 2 of 3/);
+    assert.ok(!calls.some(([name]) => name === 'createRampOrder'), 'no order before the details are given');
     await ui.unmount();
     client.destroy();
   }
@@ -709,7 +712,9 @@ async function findRoutes(ui, calls) {
           await new Promise((r) => setTimeout(r, 20));
         });
         assert.equal(calls.filter(([name]) => name === 'quoteRamp').length, 2, 'quoted again once the wallet exists');
-        assert.match(ui.container.textContent, /100 BOB → ~14.2 USDC/);
+        // One route left: the widget goes on into it, as Continue would.
+        assert.match(ui.container.textContent, /Your details/, 'goes on into the only route');
+        assert.ok(!calls.some(([name]) => name === 'createRampOrder'), 'no order before the details are given');
       }
       await ui.unmount();
       client.destroy();
