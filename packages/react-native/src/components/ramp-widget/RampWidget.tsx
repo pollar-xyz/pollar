@@ -15,7 +15,9 @@ import QRCode from 'react-native-qrcode-svg';
 import { SvgXml } from 'react-native-svg';
 import type {
   CosignCustody,
+  PendingConfirmation,
   PollarClient,
+  PollarSupportContact,
   RampAsset,
   RampSigningHandler,
   RampWalletStep,
@@ -27,10 +29,13 @@ import type {
   RampQuoteRejection,
   RampQuoteRequirement,
   RampRoute,
+  StellarNetwork,
+  WalletChain,
 } from '@pollar/core';
 import {
   countryName,
   appUnavailableMessage,
+  rampSupportContact,
   type PollarLanguage,
   assertRampStellarSigner,
   describeRampAction,
@@ -51,12 +56,15 @@ import {
   rampQuoteFields,
   rampRailLabel,
   rampOrderResolutionText,
+  rampFailureReason,
+  rampFailureNeedsSupport,
+  rampSupportCopy,
   rampTrustlineAsset,
   rampTrustlineErrorText,
 } from '@pollar/core';
 import { usePollar } from '../../context';
 import { useWalletAvailable } from '../../useWalletAvailable';
-import { AmountField } from '../AmountField';
+import { TX_REVIEW_COPY } from '../tx-review/tx-review-copy';
 import { PollarModalFooter, PollarOverlay } from '../commons';
 import { useModalLanguage } from '../../language';
 import { RAMP_COPY, type RampCopy } from './ramp-copy';
@@ -65,6 +73,24 @@ import { KycModal } from '../kyc-modal/KycModal';
 import { RequirementFormModal } from '../requirement-form-modal/RequirementFormModal';
 import { RegistryCheckModal } from '../registry-check-modal/RegistryCheckModal';
 import { ProviderRegistrationModal } from '../provider-registration-modal/ProviderRegistrationModal';
+import { useInlineConfirmation } from '../../useInlineConfirmation';
+import { InlineConfirm } from '../confirm-modal/InlineConfirm';
+import { explorerTxUrl } from '../explorer';
+import { TxReview } from '../tx-review/TxReview';
+import type { TxDetailRow } from '../tx-review/tx-review-model';
+import { BEST_ROUTE, heldRoutes, routeKey, type HeldRoute } from './ramp-route';
+
+/** The chain a leg's on-chain transaction ran on: where its funds left from, else where they arrived. */
+function legChain(leg: RampOrder['legs'][number]): WalletChain {
+  if (leg.from.kind === 'asset') return leg.from.chain as WalletChain;
+  return leg.to.kind === 'asset' ? (leg.to.chain as WalletChain) : 'STELLAR';
+}
+
+/** The chain a step's transaction is on: a mint lands on the destination, the rest leave from the source. */
+function stepChain(kind: string, leg: RampOrder['legs'][number]): WalletChain {
+  if (kind === 'mint' && leg.to.kind === 'asset') return leg.to.chain as WalletChain;
+  return legChain(leg);
+}
 
 export type RampStep = 'input' | 'loading_quote' | 'select_route' | 'contact' | 'status' | 'error';
 
@@ -95,15 +121,17 @@ function rampErrorMessage(error: unknown, fallback: string, copy: RampCopy, lang
   return fallback;
 }
 
-/** A route's identity across quotes: quoting again gives the same route a new quote id. */
-function routeKey(quote: RampQuote): string {
-  const node = (n: RampQuote['legs'][number]['from']) =>
-    n.kind === 'asset' ? `${n.code}:${n.chain}` : `${n.currency}:${n.rail}`;
-  return quote.legs.map((leg) => `${leg.kind}:${node(leg.from)}>${node(leg.to)}`).join('|');
+/** The regional-indicator flag of an ISO 3166 country code ("BO" is the Bolivian flag). */
+function flagEmoji(code: string): string {
+  return /^[A-Za-z]{2}$/.test(code)
+    ? String.fromCodePoint(...[...code.toUpperCase()].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65))
+    : '';
 }
 
 /** An exact decimal, as the API takes amounts: "10", "10.5", never "1e3" or "-2". */
 const DECIMAL = /^\d+(\.\d+)?$/;
+/** How long the amount screen waits after the last keystroke before it quotes. */
+const QUOTE_DEBOUNCE_MS = 600;
 
 /**
  * Signs a leg, lending the user's own connected wallet as the ramp signer while
@@ -160,6 +188,8 @@ export interface RampModalOptions {
   country?: string;
   /** e.g. 'BRL'; the country's first fiat when left out or not offered there. */
   fiat?: string;
+  /** How the fiat is paid or received, e.g. 'PIX' or 'BANK_TRANSFER'; the fiat's first rail when left out or not offered there. */
+  rail?: string;
   /** e.g. 'USDC'. */
   asset?: string;
   amount?: string;
@@ -177,7 +207,14 @@ function seededSelection(
   const wanted = seed.country?.trim().toUpperCase();
   const country = wanted ? countries.find((c) => c.country === wanted) : countries[0];
   if (!country) return null;
-  const fiat = country.fiats.find((f) => f.currency === seed.fiat?.trim().toUpperCase()) ?? null;
+  const wantedFiat = seed.fiat?.trim().toUpperCase();
+  const wantedRail = seed.rail?.trim().toUpperCase();
+  const fiat =
+    (wantedFiat || wantedRail
+      ? country.fiats.find((f) => (!wantedFiat || f.currency === wantedFiat) && (!wantedRail || f.rail === wantedRail))
+      : undefined) ??
+    country.fiats.find((f) => f.currency === wantedFiat) ??
+    null;
   const resolvedFiat = fiat ?? country.fiats[0];
   const asset = routes.find(
     (r) =>
@@ -234,6 +271,19 @@ export interface RampWidgetTemplateProps {
   onAssetChange: (key: string) => void;
   onAmountChange: (value: string) => void;
   onFindRoute: () => void;
+  /** The amount screen is quoting what was typed. */
+  quoting?: boolean;
+  /** `BEST_ROUTE`, or the key of the route the user picked in the details. */
+  routeChoice?: string;
+  /** Dropped routes that wait on a verification step and came with a price, best first. */
+  held?: HeldRoute[];
+  /** The held route Continue goes into (its step first), when the user picked one or nothing else quotes. */
+  chosenHeld?: HeldRoute | null;
+  /** The route Continue takes: the picked one, else the best. */
+  chosenQuote?: RampQuote | null;
+  onRouteChoice?: (choice: string) => void;
+  /** Takes the chosen route, or opens every route when none could be quoted. */
+  onContinue?: () => void;
   onSelectQuote: (quote: RampQuote) => void;
   /** Opens the verification step a dropped route waits on. */
   onVerifyRoute?: (requirement: RampQuoteRequirement) => void;
@@ -262,6 +312,8 @@ export interface RampWidgetTemplateProps {
   onSetUpRecovery?: (() => void) | undefined;
   /** Whether the wallet still has no way to be recovered; null while its state is unread. */
   recoveryMissing?: boolean | null;
+  /** The app's support contact, linked when an order asks the user to contact support. */
+  support?: PollarSupportContact | null;
   /** Reading the order keeps failing and polling is retrying. */
   pollTrouble?: boolean;
   onFieldChange: (key: string, value: string) => void;
@@ -276,6 +328,12 @@ export interface RampWidgetTemplateProps {
   onStepSelect?: ((label: string) => void) | undefined;
   onRetry: () => void;
   onClose: () => void;
+  /** A leg's signature waiting for the user's yes, answered in the status view. */
+  confirmation?: PendingConfirmation | null | undefined;
+  /** The app's network, for the explorer links in the order's details. */
+  network?: StellarNetwork | undefined;
+  /** Puts a value on the clipboard, for the copy buttons in the details. */
+  copyText?: ((text: string) => Promise<void>) | undefined;
 }
 
 /** The current time, every second while `running`: what a countdown reads. */
@@ -332,6 +390,13 @@ export function RampWidgetTemplate({
   onAssetChange,
   onAmountChange,
   onFindRoute,
+  quoting = false,
+  routeChoice = BEST_ROUTE,
+  held = [],
+  chosenHeld = null,
+  chosenQuote = null,
+  onRouteChoice,
+  onContinue,
   onSelectQuote,
   onVerifyRoute,
   trustingAsset = null,
@@ -345,6 +410,7 @@ export function RampWidgetTemplate({
   onRequote,
   onSetUpRecovery,
   recoveryMissing = null,
+  support = null,
   pollTrouble = false,
   onFieldChange,
   onContactContinue,
@@ -358,6 +424,9 @@ export function RampWidgetTemplate({
   onRetry,
   onClose,
   language: languageProp,
+  confirmation = null,
+  network = 'mainnet',
+  copyText,
 }: RampWidgetTemplateProps) {
   const language = useInheritedLanguage(languageProp);
   const copy = RAMP_COPY[language];
@@ -371,8 +440,40 @@ export function RampWidgetTemplate({
     error: '#ef4444',
   };
   const onramp = direction === 'ONRAMP';
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const view = order ? describeRampAction(order, language) : null;
   const settled = order ? ['completed', 'failed', 'refunded'].includes(order.state) : false;
+  const shortHash = (hash: string) => `${hash.slice(0, 8)}…${hash.slice(-6)}`;
+  // Every transaction hash and the order id are details: the legs only say how far the order got.
+  const orderRows: TxDetailRow[] = order
+    ? [
+        ...order.legs.flatMap((leg): TxDetailRow[] => [
+          ...(leg.onchainTxHash
+            ? [
+                {
+                  label: rampLegTitle(leg, language),
+                  value: shortHash(leg.onchainTxHash),
+                  href: explorerTxUrl(legChain(leg), leg.onchainTxHash, network),
+                  copyValue: leg.onchainTxHash,
+                },
+              ]
+            : []),
+          ...(leg.steps ?? []).flatMap((st): TxDetailRow[] =>
+            st.hash
+              ? [
+                  {
+                    label: rampStepTitle(st, leg, language),
+                    value: shortHash(st.hash),
+                    href: explorerTxUrl(stepChain(st.kind, leg), st.hash, network),
+                    copyValue: st.hash,
+                  },
+                ]
+              : [],
+          ),
+        ]),
+        { label: copy.order, value: order.id, copyValue: order.id, mono: true },
+      ]
+    : [];
   // A leg running on its own (not waiting on the user) counts down its quoted time.
   const running = order?.legs.find((leg) => rampLegStatus(leg) === 'active' && order.pendingAction?.legIndex !== leg.index);
   const now = useNowEverySecond(step === 'status' && !settled && !!running && running.etaSeconds !== null);
@@ -460,6 +561,27 @@ export function RampWidgetTemplate({
     error: copy.subtitle.error,
   };
   const errorLine = errorMsg ? <Text style={[styles.note, { color: colors.error }]}>{errorMsg}</Text> : null;
+  const routeName = (route: { legs: Array<Pick<RampQuote['legs'][number], 'kind' | 'from' | 'to'>> }) =>
+    route.legs.map((leg) => rampLegTitle(leg, language)).join(' · ');
+  // What a unit of the asset costs in the fiat, from the route Continue takes.
+  const rate = (() => {
+    if (!chosenQuote) return null;
+    const amountIn = Number(chosenQuote.amountIn);
+    const amountOut = Number(chosenQuote.amountOut);
+    if (!(amountIn > 0) || !(amountOut > 0)) return null;
+    const perUnit = onramp ? amountIn / amountOut : amountOut / amountIn;
+    return `1 ${asset?.code ?? ''} ≈ ${perUnit.toLocaleString(language, { maximumFractionDigits: 2 })} ${fiat?.currency ?? ''}`;
+  })();
+  const fiatChips = chips(
+    fiats.map((f) => ({ key: fiatKey(f), label: `${f.currency} · ${rampRailLabel(f.rail, { language })}` })),
+    fiat ? fiatKey(fiat) : '',
+    onFiatChange,
+  );
+  const assetChips = chips(
+    assets.map((a) => ({ key: assetKey(a), label: copy.assetOn(a.code, CHAIN_NAME[a.chain] ?? a.chain) })),
+    asset ? assetKey(asset) : '',
+    onAssetChange,
+  );
   const scannable = view?.scannable ?? null;
 
   return (
@@ -541,62 +663,122 @@ export function RampWidgetTemplate({
                 )}
               </>
             )}
-            {chips<RampDirection>(
-              [
-                { key: 'ONRAMP', label: copy.buy },
-                { key: 'OFFRAMP', label: copy.sell },
-              ],
-              direction,
-              onDirectionChange,
-            )}
             {routesLoading ? (
               <ActivityIndicator color={accentColor} style={{ marginBottom: 16 }} />
             ) : countries.length === 0 ? (
               <Text style={[styles.note, { color: colors.muted }]}>{noChains ? copy.noChains : copy.noRoutes}</Text>
             ) : (
               <>
-                <Text style={[styles.label, { color: colors.text }]}>{copy.country}</Text>
                 {chips(
                   countries
-                    .map((c) => ({ key: c.country, label: countryName(c.country, language) }))
+                    .map((c) => ({ key: c.country, label: `${flagEmoji(c.country)} ${countryName(c.country, language)}` }))
                     .sort((a, b) => a.label.localeCompare(b.label, language)),
                   country,
                   onCountryChange,
                 )}
-                {fiats.length > 1 && (
-                  <>
-                    <Text style={[styles.label, { color: colors.text }]}>{onramp ? copy.payWith : copy.receiveIn}</Text>
-                    {chips(
-                      fiats.map((f) => ({
-                        key: fiatKey(f),
-                        label: `${f.currency} · ${rampRailLabel(f.rail, { language })}`,
-                      })),
-                      fiat ? fiatKey(fiat) : '',
-                      onFiatChange,
+
+                <View style={[styles.panel, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
+                  <Text style={[styles.panelLabel, { color: colors.text }]}>{onramp ? copy.youPay : copy.youSell}</Text>
+                  <View style={styles.panelMain}>
+                    <TextInput
+                      style={[styles.panelAmount, { color: colors.text }]}
+                      keyboardType="decimal-pad"
+                      placeholder="0.00"
+                      placeholderTextColor={colors.muted}
+                      accessibilityLabel={onramp ? copy.youPay : copy.youSell}
+                      value={amount}
+                      onChangeText={(value) => onAmountChange(value.replace(',', '.'))}
+                    />
+                    <Text style={{ color: colors.muted, fontWeight: '600' }}>{onramp ? fiat?.currency : asset?.code}</Text>
+                  </View>
+                  {!onramp && sellAvailable != null && (
+                    <View style={styles.panelFoot}>
+                      <Text style={{ color: colors.muted, fontSize: 12 }}>
+                        {copy.quick.balance} {sellAvailable} {asset?.code}
+                      </Text>
+                      <TouchableOpacity onPress={() => onAmountChange(sellAvailable)} accessibilityRole="button">
+                        <Text style={{ color: accentColor, fontSize: 12, fontWeight: '600' }}>{copy.quick.max}</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                  {onramp ? fiatChips : assetChips}
+                </View>
+
+                <TouchableOpacity
+                  style={[styles.reverse, { backgroundColor: accentColor, borderColor: colors.bg }]}
+                  onPress={() => onDirectionChange(onramp ? 'OFFRAMP' : 'ONRAMP')}
+                  accessibilityRole="button"
+                  accessibilityLabel={copy.quick.switchDirection}
+                >
+                  <Text style={{ color: '#fff', fontSize: 16, fontWeight: '700' }}>⇅</Text>
+                </TouchableOpacity>
+
+                <View style={[styles.panel, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
+                  <Text style={[styles.panelLabel, { color: colors.text }]}>{copy.youReceive}</Text>
+                  <View style={styles.panelMain}>
+                    {quoting ? (
+                      <ActivityIndicator color={accentColor} />
+                    ) : (
+                      <Text style={[styles.panelAmount, { color: chosenQuote || chosenHeld ? colors.text : colors.muted }]}>
+                        {chosenQuote ? `~${chosenQuote.amountOut}` : chosenHeld ? `~${chosenHeld.indicative.amountOut}` : '—'}
+                      </Text>
                     )}
-                  </>
+                    <Text style={{ color: colors.muted, fontWeight: '600' }}>{onramp ? asset?.code : fiat?.currency}</Text>
+                  </View>
+                  {onramp ? assetChips : fiatChips}
+                </View>
+
+                {(chosenQuote || chosenHeld) && (
+                  <View style={styles.rateRow}>
+                    <Text style={{ color: colors.muted, fontSize: 13, flexShrink: 1 }}>{rate}</Text>
+                    <TouchableOpacity onPress={() => setDetailsOpen((open) => !open)} accessibilityRole="button">
+                      <Text style={{ color: accentColor, fontSize: 13, fontWeight: '500' }}>
+                        {detailsOpen ? TX_REVIEW_COPY[language].hideDetails : TX_REVIEW_COPY[language].showDetails}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
                 )}
-                <Text style={[styles.label, { color: colors.text }]}>{onramp ? copy.receive : copy.sell}</Text>
-                {chips(
-                  assets.map((a) => ({ key: assetKey(a), label: copy.assetOn(a.code, CHAIN_NAME[a.chain] ?? a.chain) })),
-                  asset ? assetKey(asset) : '',
-                  onAssetChange,
+                {detailsOpen && (chosenQuote || chosenHeld) && (
+                  <View style={[styles.instructions, { borderColor: colors.border, gap: 8 }]}>
+                    <Text style={{ color: colors.muted, fontSize: 12 }}>{copy.quick.route}</Text>
+                    {chips(
+                      [
+                        ...(quotes[0] ? [{ key: BEST_ROUTE, label: `${copy.quick.bestPrice} · ${routeName(quotes[0])}` }] : []),
+                        ...quotes.map((q) => ({ key: routeKey(q), label: `${routeName(q)} · ~${q.amountOut}` })),
+                        // Priced while a verification step is pending: picking one makes Continue open the step.
+                        ...held.map((route) => ({
+                          key: routeKey(route),
+                          label: `${routeName(route)} · ~${route.indicative.amountOut} · ${copy.quick.needsVerification}`,
+                        })),
+                      ],
+                      chosenHeld && routeChoice === BEST_ROUTE ? routeKey(chosenHeld) : routeChoice,
+                      (choice) => onRouteChoice?.(choice),
+                    )}
+                    <Text style={{ color: colors.muted, fontSize: 12 }}>
+                      {copy.routeSteps((chosenQuote ?? chosenHeld)!.legs.length)} · {copy.feesIncluded}
+                    </Text>
+                    {chosenHeld && <Text style={{ color: colors.muted, fontSize: 12 }}>{copy.quick.verifyFirst}</Text>}
+                    <TouchableOpacity onPress={onFindRoute} accessibilityRole="button">
+                      <Text style={{ color: accentColor, fontSize: 13, fontWeight: '600' }}>{copy.quick.seeAllRoutes}</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+                {!quoting && !chosenQuote && !chosenHeld && rejected.length > 0 && (
+                  <>
+                    <Text style={[styles.note, { color: colors.muted }]}>{rampNoRouteText(rejected, language)}</Text>
+                    <TouchableOpacity onPress={onFindRoute} accessibilityRole="button">
+                      <Text style={{ color: accentColor, fontWeight: '600', marginBottom: 12 }}>{copy.quick.seeAllRoutes}</Text>
+                    </TouchableOpacity>
+                  </>
                 )}
               </>
             )}
-            <AmountField
-              theme={theme}
-              accentColor={accentColor}
-              label={onramp ? copy.youPay : copy.youSell}
-              value={amount}
-              onChange={onAmountChange}
-              unit={onramp ? fiat?.currency : asset?.code}
-              available={onramp ? undefined : sellAvailable}
-              placeholder="25.00"
-              language={language}
-            />
             {errorLine}
-            {primary(copy.findBestRoute, onFindRoute, !canFind)}
+            {primary(
+              isLoading ? copy.starting : copy.continue,
+              onContinue ?? onFindRoute,
+              quoting || isLoading || routesLoading || (!chosenQuote && !chosenHeld && rejected.length === 0),
+            )}
           </>
         )}
 
@@ -718,7 +900,9 @@ export function RampWidgetTemplate({
                   {status === 'active' && !settled && <ActivityIndicator size="small" color={accentColor} />}
                 </View>
               );
-              const note = rampLegNote(leg, language);
+              const note =
+                (status === 'failed' && leg.failure ? rampFailureReason(leg.failure, language) : null) ??
+                rampLegNote(leg, language);
               const steps = (status === 'active' && !settled ? leg.steps : null) ?? [];
               const timeLeft = running === leg && !settled ? rampLegTimeLeft(leg, now) : null;
               if (!note && !steps.length && timeLeft === null) return row;
@@ -749,6 +933,23 @@ export function RampWidgetTemplate({
                 </View>
               );
             })}
+            {confirmation && (
+              <InlineConfirm
+                confirmation={confirmation}
+                language={language}
+                theme={theme}
+                accentColor={accentColor}
+                network={network}
+                copyText={copyText}
+              />
+            )}
+            <TxReview
+              data={{ title: '', kind: 'other', rows: orderRows }}
+              theme={theme}
+              accentColor={accentColor}
+              copyText={copyText}
+              language={language}
+            />
             {nextApproval && !order.pendingAction && (
               <Text style={[styles.note, { color: colors.muted }]}>{copy.next(nextApproval)}</Text>
             )}
@@ -761,7 +962,26 @@ export function RampWidgetTemplate({
             {order.failure && (
               <>
                 <Text style={[styles.note, { color: colors.text }]}>{rampOrderResolutionText(order, language)}</Text>
-                {copyRow(copy.order, order.id)}
+                {rampFailureNeedsSupport(order.failure) &&
+                  (() => {
+                    const supportCopy = rampSupportCopy(language);
+                    // Only https: the contact comes from the app's config and is opened as a link.
+                    const url = support?.url && /^https:\/\//i.test(support.url) ? support.url : null;
+                    const email = support?.email && /^[^\s@]+@[^\s@]+$/.test(support.email) ? support.email : null;
+                    return (
+                      <>
+                        {url && secondary(supportCopy.action, () => void Linking.openURL(url))}
+                        {email && (
+                          <TouchableOpacity
+                            onPress={() => void Linking.openURL(`mailto:${email}?subject=${encodeURIComponent(order.id)}`)}
+                          >
+                            <Text style={{ color: accentColor, fontWeight: '600' }}>{email}</Text>
+                          </TouchableOpacity>
+                        )}
+                        {copyRow(supportCopy.orderId, order.id)}
+                      </>
+                    );
+                  })()}
                 {stopped &&
                   !settled &&
                   waitsOnRecovery &&
@@ -830,6 +1050,10 @@ export function RampWidgetTemplate({
               <Text style={[styles.note, { color: colors.muted }]}>{view.note ?? copy.providerReviewing}</Text>
             )}
             {pollTrouble && !settled && <Text style={[styles.note, { color: colors.muted }]}>{copy.serverTrouble}</Text>}
+            {!settled &&
+              order.legs.some(
+                (leg) => leg.failure?.code === 'PROVIDER_UNAVAILABLE' && leg.failure.resolutionAction === 'automatic_retry',
+              ) && <Text style={[styles.note, { color: colors.muted }]}>{copy.providerRetrying}</Text>}
             {errorLine}
             {secondary(copy.startAnother, onNewOrder)}
           </>
@@ -862,6 +1086,7 @@ export function RampWidget({
   const {
     getClient,
     copyText,
+    network,
     ramp: saved,
     setRamp: save,
     styles: pollarStyles,
@@ -880,6 +1105,8 @@ export function RampWidget({
   const client = getClient();
 
   const [step, setStep] = useState<RampStep>(saved ? 'status' : 'input');
+  // A leg's signature is confirmed in the status view, not in a prompt over the widget.
+  const confirmation = useInlineConfirmation(step === 'status');
   const seededDirection: RampDirection = initial?.direction === 'sell' ? 'OFFRAMP' : 'ONRAMP';
   const [direction, setDirection] = useState<RampDirection>(saved?.direction ?? seededDirection);
   // Applied to the first routes that load for the seeded direction, then dropped; the user moving first drops it too.
@@ -921,6 +1148,9 @@ export function RampWidget({
   const appChains = appConfig.application?.chains;
   // The step opened last: a modal that reports after it was closed or replaced is ignored.
   const verifyAttempt = useRef<RampQuoteRequirement | null>(null);
+  const verifyFromContinue = useRef(false);
+  // Whether the route on the way to the order was picked on the routes screen rather than by Continue.
+  const pickedFromList = useRef(false);
 
   // The provider keeps the order so closing and reopening the widget lands back on it.
   const setOrder = (next: RampOrder | null) => {
@@ -943,6 +1173,72 @@ export function RampWidget({
   const sellAvailable = useWalletAvailable(
     direction === 'OFFRAMP' && asset ? { chain: asset.chain, code: asset.code, issuer: asset.identifier } : null,
   );
+
+  // The amount screen quotes as the user types: "You receive" shows the best route's amount, and
+  // Continue takes that route unless the user picks another in the details.
+  const [quoting, setQuoting] = useState(false);
+  const [routeChoice, setRouteChoice] = useState<string>(BEST_ROUTE);
+  const quoteRun = useRef(0);
+  const quoteInput = step === 'input' && fiat && asset && DECIMAL.test(amount.trim()) && Number(amount) > 0;
+  const quoteKey = quoteInput ? `${direction}|${fiatKey(fiat)}|${assetKey(asset)}|${amount.trim()}` : null;
+  useEffect(() => {
+    const run = ++quoteRun.current;
+    if (!quoteKey || !fiat || !asset) {
+      setQuoting(false);
+      if (step === 'input') {
+        setQuotes([]);
+        setRejected([]);
+      }
+      return;
+    }
+    setQuoting(true);
+    const timer = setTimeout(() => {
+      client
+        .quoteRamp({
+          direction,
+          fiat: { currency: fiat.currency, rail: fiat.rail, country: fiat.country },
+          asset: { code: asset.code, identifier: asset.identifier, chain: asset.chain },
+          amount: { value: amount.trim(), denomination: 'in' },
+        })
+        .then((result) => {
+          if (run !== quoteRun.current) return;
+          setQuotes(result.quotes);
+          setRejected(result.rejected);
+          setErrorMsg(null);
+        })
+        .catch((error: unknown) => {
+          if (run !== quoteRun.current) return;
+          setQuotes([]);
+          if (isPollarApiError(error) && error.code === 'SDK_RAMPS_NO_ROUTE') {
+            setRejected(Array.isArray(error.body.rejected) ? (error.body.rejected as RampQuoteRejection[]) : []);
+          } else {
+            setRejected([]);
+            setErrorMsg(rampErrorMessage(error, copy.findRouteFailed, copy, language));
+          }
+        })
+        .finally(() => {
+          if (run === quoteRun.current) setQuoting(false);
+        });
+    }, QUOTE_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quoteKey]);
+  // A route picked from an earlier quote that the new one lacks falls back to the best.
+  // One route, held back only by a step the user can take: that step opens, with no list of one route in between.
+  const soleRequirement = quotes.length === 0 && rejected.length === 1 ? (rejected[0]!.requirement ?? null) : null;
+  const pickQuote = (list: RampQuote[]) =>
+    (routeChoice !== BEST_ROUTE ? list.find((q) => routeKey(q) === routeChoice) : undefined) ?? list[0] ?? null;
+  // Routes waiting on a verification step, priced while they wait. One picked in the details, or the best of them
+  // when nothing else quotes, is what Continue goes into: its step first, then the route quoted for real.
+  const held = heldRoutes(rejected);
+  const pickHeld = (list: HeldRoute[], anyQuote: boolean) =>
+    routeChoice !== BEST_ROUTE
+      ? (list.find((route) => routeKey(route) === routeChoice) ?? null)
+      : anyQuote
+        ? null
+        : (list[0] ?? null);
+  const chosenHeld = pickHeld(held, quotes.length > 0);
+  const chosenQuote = chosenHeld ? null : pickQuote(quotes);
 
   useEffect(() => {
     if (direction === 'OFFRAMP') void refreshWalletBalance();
@@ -1094,12 +1390,12 @@ export function RampWidget({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [awaitingAccount, resolvedRequest]);
 
-  /** Quotes the entered amount and shows the routes; the quotes found, none when it failed. */
-  async function handleFindRoute(): Promise<RampQuote[]> {
-    if (!fiat || !asset) return [];
+  /** Quotes the entered amount and shows the routes; the routes found and the ones held back, none when it failed. */
+  async function handleFindRoute(): Promise<{ quotes: RampQuote[]; rejected: RampQuoteRejection[] }> {
+    if (!fiat || !asset) return { quotes: [], rejected: [] };
     if (!DECIMAL.test(amount.trim()) || Number(amount) <= 0) {
       setErrorMsg(copy.amountInvalid);
-      return [];
+      return { quotes: [], rejected: [] };
     }
     setStep('loading_quote');
     setErrorMsg(null);
@@ -1114,23 +1410,26 @@ export function RampWidget({
       setQuotes(result.quotes);
       setRejected(result.rejected);
       setStep('select_route');
-      return result.quotes;
+      return { quotes: result.quotes, rejected: result.rejected };
     } catch (error) {
       if (isPollarApiError(error) && error.code === 'SDK_RAMPS_NO_ROUTE') {
+        const held = Array.isArray(error.body.rejected) ? (error.body.rejected as RampQuoteRejection[]) : [];
         setQuotes([]);
-        setRejected(Array.isArray(error.body.rejected) ? (error.body.rejected as RampQuoteRejection[]) : []);
+        setRejected(held);
         setStep('select_route');
-        return [];
+        return { quotes: [], rejected: held };
       }
       setErrorMsg(rampErrorMessage(error, copy.findRouteFailed, copy, language));
       setStep('error');
-      return [];
+      return { quotes: [], rejected: [] };
     }
   }
 
-  function handleVerifyRoute(requirement: RampQuoteRequirement) {
+  /** `fromContinue`: the step was opened by Continue on the amount, not picked from the routes screen. */
+  function handleVerifyRoute(requirement: RampQuoteRequirement, fromContinue = false) {
     setErrorMsg(null);
     verifyAttempt.current = requirement;
+    verifyFromContinue.current = fromContinue;
     setVerifying(requirement);
   }
 
@@ -1139,14 +1438,38 @@ export function RampWidget({
     setVerifying(null);
   }
 
-  /** A completed step can unlock its route: quote again with the same amount. */
+  /**
+   * A completed step can unlock its route: quote again with the same amount. A step Continue opened goes on the way
+   * Continue would have: into the route the user had, or into the next step its only route waits on. One opened from
+   * the routes screen, or a quote that finds nothing to go on with, lands on the routes screen.
+   */
   function verificationDone(requirement: RampQuoteRequirement) {
     if (verifyAttempt.current !== requirement) return;
+    const fromContinue = verifyFromContinue.current;
     closeVerification();
-    void handleFindRoute();
+    void handleFindRoute().then(({ quotes: fresh, rejected: dropped }) => {
+      if (fromContinue) goOnWithRoute(fresh, dropped);
+    });
   }
 
-  /** Adds the trustline a dropped route needs, sponsored when the app covers it, then quotes again. */
+  /**
+   * After a step Continue led to, a fresh quote goes on the way Continue would have: into the route the user had,
+   * or into the next step its only route waits on. With nothing to go on with it stays on the routes screen.
+   */
+  function goOnWithRoute(fresh: RampQuote[], dropped: RampQuoteRejection[]) {
+    // The route the user went for, found again by its key: never another one that happens to quote now.
+    const quote = routeChoice !== BEST_ROUTE ? (fresh.find((q) => routeKey(q) === routeChoice) ?? null) : pickQuote(fresh);
+    if (quote) return handleSelectQuote(quote, true);
+    const stillHeld = pickHeld(heldRoutes(dropped), fresh.length > 0);
+    const next =
+      stillHeld?.requirement ?? (fresh.length === 0 && dropped.length === 1 ? (dropped[0]!.requirement ?? null) : null);
+    if (next) handleVerifyRoute(next, true);
+  }
+
+  /**
+   * Adds the trustline a dropped route needs, sponsored when the app covers it, then quotes again. With a single
+   * route there is nothing to choose, so it goes on into it as Continue would instead of showing a list of one.
+   */
   async function handleTrustAsset(asset: { code: string; issuer: string }) {
     if (trustingAsset) return;
     setTrustingAsset(`${asset.code}:${asset.issuer}`);
@@ -1163,7 +1486,8 @@ export function RampWidget({
         return;
       }
       await client.refreshAssets().catch(() => {});
-      await handleFindRoute();
+      const { quotes: fresh, rejected: dropped } = await handleFindRoute();
+      if (fresh.length + dropped.length === 1) goOnWithRoute(fresh, dropped);
     } catch (error) {
       setErrorMsg(rampErrorMessage(error, copy.addTrustlineFailed(asset.code), copy, language));
     } finally {
@@ -1173,8 +1497,8 @@ export function RampWidget({
 
   /**
    * Runs the wallet step a dropped route asks for (create, set up or move the wallet),
-   * then quotes again. A new Turnkey wallet first gets a recovery method: it signs
-   * nothing until it has one.
+   * then quotes again and goes on like the trustline does. A new Turnkey wallet first
+   * gets a recovery method: it signs nothing until it has one.
    */
   async function handleWalletStep(walletStep: RampWalletStep, index: number, custody?: CosignCustody) {
     if (walletBusy !== null) return;
@@ -1187,7 +1511,8 @@ export function RampWidget({
         openRecoveryModal();
         return;
       }
-      await handleFindRoute();
+      const { quotes: fresh, rejected: dropped } = await handleFindRoute();
+      if (fresh.length + dropped.length === 1) goOnWithRoute(fresh, dropped);
     } catch (error) {
       const code = isPollarApiError(error) ? error.code : null;
       if (code === 'SDK_RAMPS_WALLET_NOT_READY') {
@@ -1207,7 +1532,7 @@ export function RampWidget({
 
   /** Quotes again and continues with the same route on its fresh quote, which is never resumed again. */
   async function resumeRoute(key: string) {
-    const same = (await handleFindRoute()).find((q) => routeKey(q) === key);
+    const same = (await handleFindRoute()).quotes.find((q) => routeKey(q) === key);
     if (same) handleSelectQuote(same, true);
     else setErrorMsg(copy.routeGone);
   }
@@ -1326,6 +1651,7 @@ export function RampWidget({
           language={languageProp}
           onClose={closeVerification}
           onApproved={done}
+          onVerifyAgain={(optionId) => handleVerifyRoute({ ...verifying, type: 'KYC', optionId }, verifyFromContinue.current)}
         />
       );
     if (verifying.type === 'PROVIDER_REGISTRATION')
@@ -1351,9 +1677,12 @@ export function RampWidget({
   }
 
   return (
-    <PollarOverlay onCancel={onClose}>
+    <PollarOverlay onCancel={onClose} dismissOnBackdrop={step !== 'status'}>
       <View style={styles.modalWrapper}>
         <RampWidgetTemplate
+          confirmation={confirmation}
+          network={network}
+          copyText={copyText}
           language={language}
           theme={theme}
           accentColor={accentColor}
@@ -1402,7 +1731,23 @@ export function RampWidget({
             setErrorMsg(null);
           }}
           onFindRoute={() => void handleFindRoute()}
-          onSelectQuote={(quote) => handleSelectQuote(quote)}
+          quoting={quoting}
+          routeChoice={routeChoice}
+          chosenQuote={chosenQuote}
+          held={held}
+          chosenHeld={chosenHeld}
+          onRouteChoice={setRouteChoice}
+          onContinue={() => {
+            pickedFromList.current = false;
+            if (chosenQuote) handleSelectQuote(chosenQuote);
+            else if (chosenHeld) handleVerifyRoute(chosenHeld.requirement, true);
+            else if (soleRequirement) handleVerifyRoute(soleRequirement, true);
+            else setStep('select_route');
+          }}
+          onSelectQuote={(quote) => {
+            pickedFromList.current = true;
+            handleSelectQuote(quote);
+          }}
           onVerifyRoute={handleVerifyRoute}
           trustingAsset={trustingAsset}
           onTrustAsset={(asset) => void handleTrustAsset(asset)}
@@ -1415,6 +1760,7 @@ export function RampWidget({
           onRequote={() => void handleRequote()}
           onSetUpRecovery={openRecoveryModal}
           recoveryMissing={recovery === null ? null : recoveryLocked}
+          support={rampSupportContact(client.getSupportContact(), appConfig.application?.support)}
           pollTrouble={pollTrouble}
           onFieldChange={(key, value) => setFieldValues((current) => ({ ...current, [key]: value }))}
           onContactContinue={() => {
@@ -1438,13 +1784,14 @@ export function RampWidget({
           onBack={() => {
             setErrorMsg(null);
             setAwaitingAccount(null);
-            setStep(step === 'contact' ? 'select_route' : 'input');
+            setStep(step === 'contact' && pickedFromList.current ? 'select_route' : 'input');
           }}
           onStepSelect={(target) => {
             // Only Amount and Route sit before a step the user can leave; Complete is never left this way.
             setErrorMsg(null);
             setAwaitingAccount(null);
-            setStep(target === copy.steps.route ? 'select_route' : 'input');
+            // A route Continue went into was picked on the amount screen, so that is where its step goes back to.
+            setStep(target === copy.steps.route && pickedFromList.current ? 'select_route' : 'input');
           }}
           onRetry={() => {
             setErrorMsg(null);
@@ -1585,6 +1932,23 @@ const styles = StyleSheet.create({
     fontSize: 16,
     marginBottom: 8,
   },
+  panel: { borderWidth: 1, borderRadius: 16, padding: 14, gap: 8 },
+  panelLabel: { fontSize: 12, fontWeight: '700' },
+  panelMain: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  panelAmount: { flex: 1, fontSize: 26, fontWeight: '600', padding: 0 },
+  panelFoot: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  reverse: {
+    alignSelf: 'center',
+    width: 40,
+    height: 40,
+    marginVertical: -12,
+    zIndex: 1,
+    borderRadius: 20,
+    borderWidth: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rateRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginVertical: 10 },
   instructions: {
     borderWidth: 1,
     borderRadius: 8,

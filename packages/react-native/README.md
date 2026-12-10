@@ -1,7 +1,7 @@
 # @pollar/react-native
 
 React Native bindings for [Pollar](https://pollar.xyz): a context provider, a hook and pre-built modals for
-authentication and transactions in Stellar and Solana mobile applications. Built on top of
+authentication and transactions in Stellar, Solana, Polygon and Hedera (testnet) mobile applications. Built on top of
 [`@pollar/core`](https://github.com/pollar-xyz/pollar/tree/main/packages/core).
 
 ## Installation
@@ -137,7 +137,8 @@ const {
   hasWallet, // boolean, a wallet on any chain
   createWallet, // (options?) => Promise<WalletInfo>, for an app that creates wallets on demand
   wallet, // the primary wallet, or null
-  wallets, // every wallet of the session, one per chain
+  wallets, // the session's wallets, one per chain; rail wallets are left out
+  //         (getClient().getWallets() includes them with rail: true)
   walletAddress, // string, '' when logged out
   walletType, // WalletId | null, the external wallet id when one is connected
   login, // (options: PollarLoginOptions) => void
@@ -202,7 +203,10 @@ const {
 
 `buildTx` opens the transaction modal automatically, and the user confirms from there. The context also carries the
 co-sign state (`cosign`, `openCosignModal`), the recovery state (`recovery`, `recoveryLocked`), the custody migration
-(`custodyMigration`) and the earn, distribution and session methods of `PollarClient`.
+(`custodyMigration`) and the earn, distribution and session methods of `PollarClient`. It also carries `signTx`,
+`submitTx`, `runTx`, `enabledAssets`, `sessions`, `configStatus` / `retryConfig`, `copyText`, the ramp order methods
+(`getRampOrder`, `listRampOrders`, `signRampLeg`, `setRamp`) and the enabled assets, sessions and distribution rules
+openers.
 
 ### Modal options
 
@@ -223,13 +227,14 @@ openCardModal({ panel: 'fund', amount: '50' });
 
 `RampModalOptions`
 
-| Option      | Type              | Description                                                          |
-| ----------- | ----------------- | -------------------------------------------------------------------- |
-| `direction` | `'buy' \| 'sell'` | Buy (on-ramp) or sell (off-ramp). Defaults to `'buy'`                |
-| `country`   | `string`          | ISO 3166-1 alpha-2, e.g. `'BR'`                                      |
-| `fiat`      | `string`          | Currency code, e.g. `'BRL'`. Defaults to the country's first fiat    |
-| `asset`     | `string`          | Asset code, e.g. `'USDC'`. Defaults to the first asset for that fiat |
-| `amount`    | `string`          | A plain decimal                                                      |
+| Option      | Type              | Description                                                                       |
+| ----------- | ----------------- | --------------------------------------------------------------------------------- |
+| `direction` | `'buy' \| 'sell'` | Buy (on-ramp) or sell (off-ramp). Defaults to `'buy'`                             |
+| `country`   | `string`          | ISO 3166-1 alpha-2, e.g. `'BR'`                                                   |
+| `fiat`      | `string`          | Currency code, e.g. `'BRL'`. Defaults to the country's first fiat                 |
+| `rail`      | `string`          | How the fiat is paid or received, e.g. `'PIX'`. Defaults to the fiat's first rail |
+| `asset`     | `string`          | Asset code, e.g. `'USDC'`. Defaults to the first asset for that fiat              |
+| `amount`    | `string`          | A plain decimal                                                                   |
 
 A country that does not route in the requested direction opens on the default country, in that direction, without
 the fiat, asset or amount. An order the widget keeps from before wins: the widget opens on it and the options are
@@ -237,15 +242,15 @@ dropped.
 
 `SendModalOptions`
 
-| Option        | Type                                 | Description                                                        |
-| ------------- | ------------------------------------ | ------------------------------------------------------------------ |
-| `chain`       | `WalletChain`                        | A chain the user holds a wallet on                                 |
-| `asset`       | `string`                             | Code of an asset enabled on that chain; the native asset otherwise |
-| `destination` | `string`                             | The address to send to                                             |
-| `amount`      | `string`                             | A plain decimal (base units on Solana and Polygon)                 |
-| `memo`        | `string`                             | Stellar only: the memo, validated against its type                 |
-| `memoType`    | `'text' \| 'id' \| 'hash'`           | The memo's type. Defaults to `'text'`                              |
-| `onSuccess`   | `(result: { hash: string }) => void` | Called once for each transaction the modal sends that lands        |
+| Option        | Type                                 | Description                                                                        |
+| ------------- | ------------------------------------ | ---------------------------------------------------------------------------------- |
+| `chain`       | `WalletChain`                        | A chain the user holds a wallet on                                                 |
+| `asset`       | `string`                             | Code of an asset enabled on that chain; the native asset otherwise                 |
+| `destination` | `string`                             | The address to send to                                                             |
+| `amount`      | `string`                             | A plain decimal on Stellar; an integer in base units on Solana, Polygon and Hedera |
+| `memo`        | `string`                             | Stellar only: the memo, validated against its type                                 |
+| `memoType`    | `'text' \| 'id' \| 'hash'`           | The memo's type. Defaults to `'text'`                                              |
+| `onSuccess`   | `(result: { hash: string }) => void` | Called once for each transaction the modal sends that lands                        |
 
 `ReceiveModalOptions`
 
@@ -308,7 +313,8 @@ quotes with the best price (`auto`) or one venue. On Solana it offers a destinat
 crosses chains, and a Check delivery button that follows the swap until the Polygon wallet is paid. The earn modal
 has a network picker when the app offers Earn on Stellar and Solana, deposit and withdraw tabs, and a position in words.
 The history has a network picker when the user holds wallets on more than one chain, shows ramp orders as rows with
-their fiat side, and each row opens its own chain's explorer once it has a hash.
+their fiat side, and each row opens its own chain's explorer once it has a hash. On Hedera the receive view also
+shows the account's EVM address.
 
 ### Login options
 
@@ -326,7 +332,8 @@ the same ids through `walletAdapters` in the client config.
 ## Components
 
 - `<WalletButton>`: opens the login modal when logged out; when logged in, shows the address with a menu for
-  balance, transaction history and logout.
+  balance, transaction history, recovery methods and logout; signed in without a wallet, Create wallet (with a
+  custody choice when the app leaves it to the user).
 - `<KycModal>`, `<KycStatus>`, `<RampWidget>`, `<RouteDisplay>`, `<RejectedRouteDisplay>`, `<WalletBalanceModal>`,
   `<CosignModal>`, `<RecoveryModal>`, `<CustodyMigrationModal>`, `<SendModal>`, `<ReceiveModal>`, `<SwapModal>`,
   `<EarnModal>`, `<BridgeModal>`, `<SessionsModal>`, `<EnabledAssetsModal>`, `<DistributionRulesModal>`: the modals,

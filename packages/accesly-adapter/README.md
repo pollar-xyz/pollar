@@ -17,10 +17,11 @@ Pollar's _own_ smart wallets).
 ## Install
 
 ```bash
-npm i @pollar/accesly-adapter @pollar/core
+npm i @pollar/accesly-adapter @pollar/core@^0.10.1
 ```
 
-`@pollar/core` is this adapter's only peer dependency. The Accesly SDK reaches it
+The published `0.10.1` accepts `@pollar/core@^0.10.1` only; this source declares `^0.11.2 || ^0.12.0-rc.1` for its
+next release, not yet published. `@pollar/core` is this adapter's only peer dependency. The Accesly SDK reaches it
 purely through the `signXdr` callback you inject, so nothing from `@accesly/*` is
 imported here - install `@accesly/react` / `@accesly/core` because **your own**
 code calls `useAccesly()`, not because the adapter needs them.

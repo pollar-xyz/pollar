@@ -67,6 +67,10 @@ export interface PollarPersistedWallet {
   linkedAt?: number;
   network?: string;
   deployTxHash?: string | null;
+  // True on a wallet Pollar created for a ramp route through a chain the app
+  // does not show (a Polygon wallet for a BOB route). Absent on sessions from
+  // sdk-api before v3 listed rail wallets.
+  rail?: boolean;
 }
 
 /**
@@ -142,6 +146,10 @@ export type WalletInfo =
   // Optional: `getWallet()` omits it (it is always STELLAR by definition), and
   // sessions minted before multi-chain don't carry it either. `getWallets()`
   // sets it whenever the backend reported it.
+  //
+  // `rail: true` marks a wallet Pollar created for a ramp route through a chain
+  // the app does not show: the user holds it and a ramp uses it, but it is not
+  // one of the app's chains, so a chain picker leaves it out.
   | {
       custody: 'internal';
       address: string;
@@ -150,6 +158,7 @@ export type WalletInfo =
       existsOnStellar?: boolean;
       provisioning?: WalletProvisioning;
       fundingMode?: 'IMMEDIATE' | 'DEFERRED';
+      rail?: boolean;
     }
   | {
       custody: 'smart';
@@ -159,6 +168,7 @@ export type WalletInfo =
       existsOnStellar?: boolean;
       provisioning?: WalletProvisioning;
       fundingMode?: 'IMMEDIATE' | 'DEFERRED';
+      rail?: boolean;
     }
   | {
       custody: 'external';
@@ -168,6 +178,7 @@ export type WalletInfo =
       existsOnStellar?: boolean;
       provisioning?: WalletProvisioning;
       fundingMode?: 'IMMEDIATE' | 'DEFERRED';
+      rail?: boolean;
     };
 
 /** In-memory user profile (kept on `PollarClient`, never persisted). */
@@ -182,6 +193,13 @@ export interface PollarUserProfile {
     github: { id: string } | null;
     wallet: { address: string } | null;
   };
+}
+
+/** Your app's support contact, shown where a modal asks the user to contact support. */
+export interface PollarSupportContact {
+  /** A page, chat or form (https). */
+  url?: string;
+  email?: string;
 }
 
 export interface PollarClientConfig {
@@ -292,6 +310,13 @@ export interface PollarClientConfig {
    */
   deviceLabel?: string;
   /**
+   * Where your users reach your support. A ramp order that stops with nothing
+   * they can fix tells them to contact support, links here and shows the order
+   * id to quote. When set, it wins over the contact in the dashboard
+   * (Settings > General), which is Pollar's support email when the app set none.
+   */
+  support?: PollarSupportContact;
+  /**
    * Foreground-detection signal for the silent-refresh scheduler. When the
    * app is hidden / backgrounded, scheduled refreshes are skipped (saves
    * network + sidesteps browser/RN background timer throttling); they run
@@ -387,7 +412,7 @@ export type ConfirmationPolicy = 'auto' | 'prompt' | { window: { seconds: number
 export interface ConfirmationRequest {
   id: string;
   kind: 'sign' | 'sign_and_send' | 'build_sign_submit' | 'sign_auth_entry';
-  network: 'STELLAR' | 'SOLANA' | 'POLYGON';
+  network: 'STELLAR' | 'SOLANA' | 'POLYGON' | 'HEDERA';
   /** The unsigned Stellar envelope, when the call carries one. */
   unsignedXdr?: string;
   /** `sign_auth_entry`: the unsigned Soroban authorization entry (base64 XDR). */
@@ -726,7 +751,14 @@ export type TransactionState =
   // --- Co-signed wallet: waiting for the user's device to vote --------------
   | { step: 'awaiting_cosign'; request: CosignRequest; buildData?: TxBuildContent }
   // --- Post-Horizon-ack, pre-ledger-confirm (shared) --------------------
-  | { step: 'submitted'; buildData?: TxBuildContent; hash: string; sponsored?: boolean }
+  | {
+      step: 'submitted';
+      buildData?: TxBuildContent;
+      hash: string;
+      sponsored?: boolean;
+      /** Past the confirmation window: still pending, and read on in the background until it settles. */
+      slow?: boolean;
+    }
   // --- Terminal success (shared) ----------------------------------------
   | { step: 'success'; buildData?: TxBuildContent; hash: string; sponsored?: boolean }
   // --- Terminal failure with phase context ------------------------------
@@ -830,6 +862,33 @@ export interface StellarSepApi {
 
 export type { AuthEntrySignerOptions, Sep43AuthEntrySigner };
 
+/** Solana-only calls (`client.solana`). */
+export interface SolanaApi {
+  /**
+   * Call programs the app allowed in the dashboard (Wallets > Solana programs)
+   * from the user's Solana wallet, whoever holds its key: Pollar signs and sends
+   * it for a custodial wallet, the user approves it on the device for a
+   * co-signed or self-custody one, and an external wallet signs it in the
+   * connected wallet. Same call and same outcome in every case.
+   *
+   * Pass the instructions as Anchor builds them
+   * (`await program.methods.joinPact().accounts({...}).instruction()`) or as
+   * plain objects. Pollar compiles the transaction (fee payer, compute budget,
+   * blockhash) and refuses a call to a program or instruction the app does not
+   * allow, or one whose simulation takes more from the wallet than the policy's
+   * limits. When every program called is sponsored, the app pays the fee.
+   * Drives the same transaction state machine as `sendPayment`.
+   */
+  callProgram(params: SolanaProgramCallParams, opts?: { idempotencyKey?: string }): Promise<SubmitOutcome>;
+  /**
+   * What {@link SolanaApi.callProgram} would do, without signing, recording or
+   * counting it: the fee, who pays it, and what the wallet would give
+   * (negative) and get per mint. Throws `PollarApiError` with the refusal a
+   * call would get (`SOLANA_PROGRAM_NOT_ALLOWED`, `SOLANA_PROGRAM_SPEND_EXCEEDED`...).
+   */
+  simulateProgramCall(params: SolanaProgramCallParams): Promise<SolanaProgramSimulation>;
+}
+
 /**
  * A payment, addressed per chain.
  *
@@ -863,6 +922,16 @@ export type SendPaymentParams =
       /** Integer base units: wei for POL, the token's smallest unit for an ERC-20. */
       amount: string;
       /** Omit for native POL; otherwise the ERC-20 contract to transfer (named `mint` like Solana's). */
+      mint?: string | null;
+      options?: undefined;
+    }
+  | {
+      chain: 'HEDERA';
+      /** The receiving account id, `0.0.N`. */
+      destination: string;
+      /** Integer base units: tinybars for HBAR (8 decimals), the token's smallest unit for an HTS token. */
+      amount: string;
+      /** Omit for HBAR; otherwise the HTS token id (`0.0.N`) to transfer (named `mint` like Solana's). */
       mint?: string | null;
       options?: undefined;
     };
@@ -1024,6 +1093,26 @@ export function isPollarApiError(err: unknown): err is PollarApiError {
 }
 
 /**
+ * True for an API error that says "try again later" rather than "no": a rate
+ * limit (429) or a server failure (5xx). The same request can go again.
+ */
+export function isTransientApiError(err: unknown): boolean {
+  if (!isPollarApiError(err)) return false;
+  if (err.code === 'RATE_LIMITED') return true;
+  const status = err.body.httpStatus;
+  return typeof status === 'number' && (status === 429 || status >= 500);
+}
+
+/**
+ * True for a failure the same request can simply retry later: a transient API
+ * error ({@link isTransientApiError}) or no answer at all (a timeout, or the
+ * `TypeError` fetch rejects with when the connection drops).
+ */
+export function isTransientFailure(err: unknown): boolean {
+  return isTransientApiError(err) || isPollarNetworkError(err) || err instanceof TypeError;
+}
+
+/**
  * The server's code for "this wallet's Stellar account is not on the ledger yet".
  *
  * Under asynchronous provisioning a login returns before the account exists, so
@@ -1092,7 +1181,7 @@ export interface PollarRetryConfig {
 // --- Wallet balance types -----------------------------------------------------
 
 /** A chain a wallet can live on. Mirrors the platform's WalletNetwork enum. */
-export type WalletChain = 'STELLAR' | 'POLYGON' | 'SOLANA';
+export type WalletChain = 'STELLAR' | 'POLYGON' | 'SOLANA' | 'HEDERA';
 
 /**
  * One asset the wallet holds, tagged with the chain it lives on. `chain` is
@@ -1400,6 +1489,48 @@ export type SolanaSwapVenue = SolanaSwapQuote['provider'];
 export type SolanaSwapConfigContent = Extract<AnySwapConfigContent, { venues: SolanaSwapVenue[] }>;
 
 export type SolanaSwapBuildBody = NonNullable<pollarPaths['/swap/build']['post']['requestBody']>['content']['application/json'];
+
+// --- Solana program calls ------------------------------------------------------
+
+/** POST /solana/program-calls, as the server takes it: `data` in base64. */
+export type SolanaProgramCallBody = NonNullable<
+  pollarPaths['/solana/program-calls']['post']['requestBody']
+>['content']['application/json'];
+
+/** One account of an instruction, as `@solana/web3.js` writes it: a base58 string or a `PublicKey`. */
+export interface SolanaProgramAccountMeta {
+  pubkey: string | { toBase58(): string };
+  isSigner: boolean;
+  isWritable: boolean;
+}
+
+/**
+ * One instruction for a program the app allowlisted. Takes Anchor's
+ * `program.methods.x().accounts({...}).instruction()` or a web3.js
+ * `TransactionInstruction` as they are (`keys`, `data` as bytes), or plain
+ * objects (`accounts`, `data` in base64).
+ */
+export interface SolanaProgramInstruction {
+  programId: string | { toBase58(): string };
+  /** web3.js names them `keys`. */
+  keys?: SolanaProgramAccountMeta[];
+  accounts?: SolanaProgramAccountMeta[];
+  /** Bytes, or base64. */
+  data: Uint8Array | string;
+}
+
+export interface SolanaProgramCallParams {
+  instructions: SolanaProgramInstruction[];
+  /** Address lookup tables the message may use. */
+  lookupTables?: string[];
+  /** Compute units to request; Pollar sets the budget and caps it. */
+  computeUnits?: number;
+}
+
+/** What a program call would do to the wallet, per mint, in base units; negative is what it gives. `SOL` is net of a fee it pays. */
+export type SolanaProgramSimulation = NonNullable<
+  pollarPaths['/solana/program-calls/simulate']['post']['responses'][200]['content']['application/json']['content']
+>;
 
 /** Where a Solana swap delivers: the same chain, or the user's own wallet on another one. */
 export type SwapDestinationChain = NonNullable<SolanaSwapQuoteBody['destinationChain']>;

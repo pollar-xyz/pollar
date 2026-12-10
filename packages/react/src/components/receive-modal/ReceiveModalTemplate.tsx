@@ -2,8 +2,9 @@
 
 import { useInheritedLanguage } from '../../language-context';
 import { PollarLanguage, WalletChain } from '@pollar/core';
+import { useId, useState } from 'react';
 import { QRCode } from '../../lib/qr-code';
-import { ChainSelect } from '../ChainSelect';
+import { NetworkPill } from '../ChainSelect';
 import { PollarModalFooter } from '../commons';
 import { PollarLogo } from '../PollarLogo';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
@@ -14,6 +15,7 @@ const CHAIN_NAME: Record<string, string> = {
   STELLAR: 'Stellar',
   POLYGON: 'Polygon',
   SOLANA: 'Solana',
+  HEDERA: 'Hedera',
 };
 
 export interface ReceiveModalTemplateProps {
@@ -48,6 +50,13 @@ export interface ReceiveModalTemplateProps {
   recoveryLocked?: boolean;
   onSetupRecovery?: () => void;
   onCopy: () => void;
+  /**
+   * The same account's EVM address, shown under the main one, for a chain whose
+   * addresses EVM wallets cannot read (Hedera's `0.0.N`). Null or absent shows nothing.
+   */
+  evmAddress?: string | null;
+  evmCopied?: boolean;
+  onCopyEvm?: () => void;
   onClose: () => void;
   /** Language of the modal. Defaults to the user's device; the modal passes the resolved one. */
   language?: PollarLanguage | undefined;
@@ -66,6 +75,9 @@ export function ReceiveModalTemplate({
   recoveryLocked,
   onSetupRecovery,
   onCopy,
+  evmAddress,
+  evmCopied = false,
+  onCopyEvm,
   onClose,
   language: languageProp,
 }: ReceiveModalTemplateProps) {
@@ -84,7 +96,10 @@ export function ReceiveModalTemplate({
     >
       {/* Header */}
       <div className="pollar-modal-header">
-        <h2 className="pollar-modal-title">{copy.title}</h2>
+        <div className="pollar-title-row">
+          <h2 className="pollar-modal-title">{copy.title}</h2>
+          {chains && onSelectChain && <NetworkPill value={selectedChain} options={chains} onChange={onSelectChain} />}
+        </div>
         <div className="pollar-modal-header-actions">
           <button type="button" className="pollar-modal-close" onClick={onClose} aria-label={copy.close}>
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
@@ -93,11 +108,6 @@ export function ReceiveModalTemplate({
           </button>
         </div>
       </div>
-
-      {/* Network selector - drives the address and QR below */}
-      {chains && onSelectChain && (
-        <ChainSelect label={copy.network} value={selectedChain} options={chains} onChange={onSelectChain} />
-      )}
 
       {/* QR code */}
       {recoveryLocked ? (
@@ -139,36 +149,21 @@ export function ReceiveModalTemplate({
               <span className="pollar-receive-address">{walletAddress}</span>
             </div>
             <button type="button" className="pollar-receive-copy-btn" onClick={onCopy} aria-label={copy.copyAddress}>
-              {copied ? (
-                <>
-                  <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden>
-                    <circle cx="7" cy="7" r="7" fill="currentColor" />
-                    <path
-                      d="M3.5 7l2.5 2.5 4.5-5"
-                      stroke="white"
-                      strokeWidth="1.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                  {copy.copied}
-                </>
-              ) : (
-                <>
-                  <svg width="13" height="13" viewBox="0 0 13 13" fill="none" aria-hidden>
-                    <rect x="4" y="4" width="8" height="8" rx="1.5" stroke="currentColor" strokeWidth="1.5" />
-                    <path
-                      d="M3 9H2a1 1 0 01-1-1V2a1 1 0 011-1h6a1 1 0 011 1v1"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                  {copy.copy}
-                </>
-              )}
+              <CopyLabel copied={copied} copiedText={copy.copied} copyText={copy.copy} />
             </button>
           </div>
+          {evmAddress && (
+            <div className="pollar-receive-address-actions pollar-receive-evm">
+              <div className="pollar-receive-address-row">
+                <span className="pollar-receive-evm-label">{copy.evmLabel}</span>
+                <span className="pollar-receive-address">{evmAddress}</span>
+                <InfoTip label={copy.evmHintLabel} text={copy.evmHint} />
+              </div>
+              <button type="button" className="pollar-receive-copy-btn" onClick={onCopyEvm} aria-label={copy.copyEvmAddress}>
+                <CopyLabel copied={evmCopied} copiedText={copy.copied} copyText={copy.copy} />
+              </button>
+            </div>
+          )}
           <p className="pollar-receive-warning">
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
               <circle cx="7" cy="7" r="5.5" stroke="currentColor" strokeWidth="1.25" />
@@ -183,5 +178,57 @@ export function ReceiveModalTemplate({
 
       <PollarModalFooter />
     </div>
+  );
+}
+
+function CopyLabel({ copied, copiedText, copyText }: { copied: boolean; copiedText: string; copyText: string }) {
+  return copied ? (
+    <>
+      <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden>
+        <circle cx="7" cy="7" r="7" fill="currentColor" />
+        <path d="M3.5 7l2.5 2.5 4.5-5" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      {copiedText}
+    </>
+  ) : (
+    <>
+      <svg width="13" height="13" viewBox="0 0 13 13" fill="none" aria-hidden>
+        <rect x="4" y="4" width="8" height="8" rx="1.5" stroke="currentColor" strokeWidth="1.5" />
+        <path
+          d="M3 9H2a1 1 0 01-1-1V2a1 1 0 011-1h6a1 1 0 011 1v1"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
+      </svg>
+      {copyText}
+    </>
+  );
+}
+
+/** An info mark whose text shows on hover or focus, and stays open after a click (touch screens have no hover). */
+function InfoTip({ label, text }: { label: string; text: string }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <span className="pollar-tip" data-open={open}>
+      <button
+        type="button"
+        className="pollar-tip-trigger"
+        aria-label={label}
+        aria-describedby={id}
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        onBlur={() => setOpen(false)}
+      >
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
+          <circle cx="7" cy="7" r="5.5" stroke="currentColor" strokeWidth="1.25" />
+          <path d="M7 6.25V9.25M7 4.5V4.75" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+        </svg>
+      </button>
+      <span id={id} role="tooltip" className="pollar-tip-bubble">
+        {text}
+      </span>
+    </span>
   );
 }

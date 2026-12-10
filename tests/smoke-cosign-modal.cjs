@@ -223,16 +223,21 @@ async function mount(element) {
   }
 
   // ── 3. Auto-close ───────────────────────────────────────────────
-  // An outcome that needs nothing from the user closes after 3s; a sent
-  // transaction leaves its hash on screen for 5s first.
+  // With no countdown: an outcome that needs nothing from the user, a
+  // provider's sign-in signed, or a transaction confirmed on-chain closes at
+  // once. One sent and not yet confirmed, or a signed XDR the app sends, stays up.
   const wait = (ms) => React.act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+  const sentHash = 'f'.repeat(64);
   const outcomes = [
-    ['approved, nothing signed', { ...request, status: 'APPROVED' }, 3],
-    ['approved and sent', { ...request, status: 'APPROVED', submit: { hash: 'f'.repeat(64) } }, 5],
+    ['approved, nothing signed', { ...request, status: 'APPROVED' }, true],
+    ['a provider sign-in signed', { ...request, status: 'APPROVED', operation: 'provider_sign_in', signedXdr: 'AAAA' }, true],
+    ['sent and confirmed', { ...request, status: 'APPROVED', submit: { hash: sentHash, status: 'SUCCESS' } }, true],
+    ['sent, not yet confirmed', { ...request, status: 'APPROVED', submit: { hash: sentHash, status: 'PENDING' } }, false],
+    ['signed for the app to send', { ...request, status: 'APPROVED', signedXdr: 'AAAA' }, false],
   ];
   for (const platform of ['web', 'react-native']) {
     console.log(`\n── 3. ${platform} auto-close ─────────────────────────────`);
-    for (const [name, resolved, seconds] of outcomes) {
+    for (const [name, resolved, closes] of outcomes) {
       const client = fakeClient();
       let closed = 0;
       const onClose = () => closed++;
@@ -279,13 +284,52 @@ async function mount(element) {
       await settle();
       await React.act(async () => client.resolve(resolved));
       await wait(50);
-      check(`${name}: counts down from ${seconds}s`, () =>
-        assert.match(view.container.textContent, new RegExp(`Closing in ${seconds}s`)),
-      );
-      await wait(seconds * 1000 + 100);
-      check(`${name}: closes on its own`, () => assert.equal(closed, 1));
+      check(`${name}: shows no countdown`, () => assert.doesNotMatch(view.container.textContent, /Closing in/));
+      check(closes ? `${name}: closes at once` : `${name}: stays up`, () => assert.equal(closed, closes ? 1 : 0));
       await view.unmount();
     }
+  }
+
+  // ── 3b. A flow of two approvals ─────────────────────────────────
+  // The step already signed stays on screen as a row; its hash lives in that row's details.
+  console.log('\n── 3b. web, a flow of two approvals ──────────────────────');
+  {
+    const client = fakeClient();
+    const context = { getClient: () => client, isAuthenticated: true, styles: {}, network: 'mainnet' };
+    const { CosignModal } = loader({
+      '../../context': { usePollar: () => context },
+      './context': { usePollar: () => context },
+      '../commons': {
+        CopyButton: () => null,
+        cropAddress: (s) => s,
+        PollarModalFooter: () => null,
+        explorerTxUrl: () => null,
+      },
+    })('packages/react/src/components/cosign-modal/CosignModal.tsx');
+    const first = { ...request, id: 'step-1', operation: 'change_trust', details: { code: 'USDC', asset: 'USDC:GA5Z' } };
+    const hash = 'a'.repeat(64);
+    await React.act(async () => client.arrive(first));
+    const view = await mount(React.createElement(CosignModal, { nextStep: 'Send', onClose: () => undefined }));
+    await settle();
+    await React.act(async () => client.resolve({ ...first, status: 'APPROVED', submit: { hash } }));
+    await settle();
+    check('the signed step stays in the same view, said signed and sent', () => {
+      assert.match(view.container.textContent, /Add USDC to your wallet/);
+      assert.match(view.container.textContent, /Signed and sent/);
+    });
+    check('its hash is not on screen', () => assert.doesNotMatch(view.container.textContent, new RegExp(hash)));
+    await React.act(async () => client.arrive({ ...request, id: 'step-2' }));
+    await settle();
+    const row = [...view.container.querySelectorAll('.pollar-cosign-step-head')].find((b) =>
+      /Add USDC to your wallet/.test(b.textContent),
+    );
+    check('the next request shows under a row for the step already signed', () => {
+      assert.ok(row, 'no row for the signed step');
+      assert.match(row.textContent, /Signed/);
+    });
+    await React.act(async () => row?.click());
+    check("opening the row shows that step's hash", () => assert.match(view.container.textContent, new RegExp(hash)));
+    await view.unmount();
   }
 
   // ── 4. A device that is not enrolled ────────────────────────────

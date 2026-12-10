@@ -8,6 +8,7 @@ import { walletNotReadyReason } from '../../lib/wallet-provisioning';
 import { useChains } from '../../useChains';
 import { byCode, oneOf, seededAmount, useSuccessReport } from '../../modal-options';
 import { resolveChain } from '../ChainSelect';
+import { explorerTxUrl } from '../commons';
 import '../shared.css';
 import '../transaction-modal/TransactionModal.css';
 import './SendModal.css';
@@ -15,6 +16,7 @@ import { SEND_COPY } from './send-copy';
 import { SendModalTemplate, type SendMemoType } from './SendModalTemplate';
 import { modalChrome } from '../modal-theme';
 import { PollarOverlay } from '../PollarOverlay';
+import { useDeclineOnClose, useInlineConfirmation } from '../../useInlineConfirmation';
 
 /** Where the send modal opens: a starting point the user can change. An option the wallet cannot use is left out. */
 export interface SendModalOptions {
@@ -99,6 +101,9 @@ export function SendModal({ onClose, initial }: SendModalProps) {
   const copy = SEND_COPY[language];
 
   const [step, setStep] = useState<'form' | 'create-account' | 'tx'>('form');
+  // The signature's yes is asked here, under the review, not in a prompt over the modal.
+  const confirmation = useInlineConfirmation(step === 'tx');
+  const { track, declineOnClose } = useDeclineOnClose(confirmation);
   // The destination had no Stellar account, so the tx being built creates it.
   const [createsAccount, setCreatesAccount] = useState(false);
   const [checkingDestination, setCheckingDestination] = useState(false);
@@ -124,17 +129,18 @@ export function SendModal({ onClose, initial }: SendModalProps) {
     if (selectedChain === null && chains.length > 0) setSelectedChain(oneOf(chains, initial?.chain) ?? chains[0]!);
   }, [chains, selectedChain, initial?.chain]);
 
-  const canSendOnChain = selectedChain === 'STELLAR' || selectedChain === 'SOLANA' || selectedChain === 'POLYGON';
+  const canSendOnChain =
+    selectedChain === 'STELLAR' || selectedChain === 'SOLANA' || selectedChain === 'POLYGON' || selectedChain === 'HEDERA';
   // A Stellar account still being created cannot source a payment: every
   // operation would come back `op_no_source_account`. The server refuses these
   // with SDK_WALLET_NOT_READY anyway - saying so here turns that into something
   // the user can act on (wait) instead of a failed transaction.
   const notReadyReason = walletNotReadyReason(wallet, selectedChain, language);
-  // Solana and Polygon amounts are integer base units (lamports / wei / token
-  // units), not decimals.
-  const isBaseUnitChain = selectedChain === 'SOLANA' || selectedChain === 'POLYGON';
-  // Native SOL has 9 decimals, native POL 18.
-  const nativeDecimals = selectedChain === 'POLYGON' ? 18 : 9;
+  // Solana, Polygon and Hedera amounts are integer base units (lamports / wei /
+  // tinybars / token units), not decimals.
+  const isBaseUnitChain = selectedChain === 'SOLANA' || selectedChain === 'POLYGON' || selectedChain === 'HEDERA';
+  // Native SOL has 9 decimals, native POL 18, HBAR 8.
+  const nativeDecimals = selectedChain === 'POLYGON' ? 18 : selectedChain === 'HEDERA' ? 8 : 9;
 
   useEffect(() => {
     void refreshWalletBalance();
@@ -191,7 +197,9 @@ export function SendModal({ onClose, initial }: SendModalProps) {
       ? `https://explorer.solana.com/tx/${hash}${explorerNetwork === 'testnet' ? '?cluster=devnet' : ''}`
       : selectedChain === 'POLYGON'
         ? `https://${explorerNetwork === 'testnet' ? 'amoy.' : ''}polygonscan.com/tx/${hash}`
-        : `https://stellar.expert/explorer/${explorerNetwork}/tx/${hash}`;
+        : selectedChain === 'HEDERA'
+          ? explorerTxUrl('HEDERA', hash, explorerNetwork === 'testnet' ? 'testnet' : 'mainnet')
+          : `https://stellar.expert/explorer/${explorerNetwork}/tx/${hash}`;
 
   const IN_FLIGHT_STEPS = [
     'building',
@@ -201,7 +209,10 @@ export function SendModal({ onClose, initial }: SendModalProps) {
     'signing-submitting',
     'building-signing-submitting',
   ] as const;
-  const isInProgress = (IN_FLIGHT_STEPS as readonly string[]).includes(transaction.step);
+  // A transaction past its confirmation window is read on in the background: the modal can close meanwhile.
+  const isInProgress =
+    (IN_FLIGHT_STEPS as readonly string[]).includes(transaction.step) &&
+    !(transaction.step === 'submitted' && transaction.slow);
   const showBack =
     step === 'create-account' ||
     (step === 'tx' && (transaction.step === 'error' || transaction.step === 'success') && !isInProgress);
@@ -310,15 +321,17 @@ export function SendModal({ onClose, initial }: SendModalProps) {
     setCreatesAccount(false);
     setStep('tx');
 
-    if (selectedChain === 'SOLANA' || selectedChain === 'POLYGON') {
-      await sendPayment({
-        chain: selectedChain,
-        destination: destination.trim(),
-        amount: sendAmount,
-        // A native coin carries no token id; an SPL mint or ERC-20 contract rides
-        // in `issuer`, which the guard above proved is present.
-        ...(isNativeAsset ? {} : { mint: selectedAsset.issuer }),
-      });
+    if (selectedChain === 'SOLANA' || selectedChain === 'POLYGON' || selectedChain === 'HEDERA') {
+      await track(
+        sendPayment({
+          chain: selectedChain,
+          destination: destination.trim(),
+          amount: sendAmount,
+          // A native coin carries no token id; an SPL mint or ERC-20 contract rides
+          // in `issuer`, which the guard above proved is present.
+          ...(isNativeAsset ? {} : { mint: selectedAsset.issuer }),
+        }),
+      );
       return;
     }
 
@@ -343,7 +356,7 @@ export function SendModal({ onClose, initial }: SendModalProps) {
 
   function handleSignAndSend() {
     if (transaction.step === 'built') {
-      void signAndSubmitTx(transaction.buildData.unsignedXdr);
+      void track(signAndSubmitTx(transaction.buildData.unsignedXdr));
     }
   }
 
@@ -396,8 +409,13 @@ export function SendModal({ onClose, initial }: SendModalProps) {
 
   async function handleRetry() {
     if (transaction.step === 'error' && transaction.buildData) {
-      await signAndSubmitTx(transaction.buildData.unsignedXdr);
+      await track(signAndSubmitTx(transaction.buildData.unsignedXdr));
     }
+  }
+
+  function handleClose() {
+    declineOnClose();
+    onClose();
   }
 
   function handleBack() {
@@ -408,7 +426,7 @@ export function SendModal({ onClose, initial }: SendModalProps) {
   }
 
   return (
-    <PollarOverlay style={overlayStyle} onClick={!isInProgress ? onClose : undefined}>
+    <PollarOverlay style={overlayStyle} onClick={step !== 'tx' && !isInProgress ? handleClose : undefined}>
       <SendModalTemplate
         theme={theme}
         accentColor={accentColor}
@@ -436,7 +454,7 @@ export function SendModal({ onClose, initial }: SendModalProps) {
         walletType={walletType}
         showBack={showBack}
         isInProgress={isInProgress}
-        onClose={onClose}
+        onClose={handleClose}
         onBack={handleBack}
         onRefresh={() => void refreshWalletBalance()}
         onSelectAsset={setSelectedAsset}
@@ -455,6 +473,8 @@ export function SendModal({ onClose, initial }: SendModalProps) {
         onRetry={() => void handleRetry()}
         onDone={onClose}
         language={language}
+        confirmation={confirmation}
+        network={network}
       />
     </PollarOverlay>
   );

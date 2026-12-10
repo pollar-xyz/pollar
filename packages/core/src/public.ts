@@ -7,8 +7,10 @@ export { PollarClient, isPollarClient } from './client/client';
 export * from './ramps/index';
 export * from './bridge/index';
 export { POLLAR_CORE_VERSION } from './version';
+export { SOLANA_FEE_PAYER } from './lib/solana-program';
 export { createLogger } from './lib/logger';
 export { toBaseUnits, fromBaseUnits } from './lib/units';
+export { hederaEvmAddress } from './lib/hedera';
 export { appUnavailableMessage, cosignRefusalMessage, transactionErrorMessage } from './lib/tx-error-messages';
 export { authErrorMessage } from './client/auth/errorMessages';
 export type { LogLevel, PollarLogger } from './lib/logger';
@@ -63,8 +65,11 @@ export {
   isPollarNetworkError,
   PollarApiError,
   isPollarApiError,
+  isTransientApiError,
+  isTransientFailure,
 } from './types';
 export { RampChain } from './types';
+export { startBackoffPoll } from './lib/backoff-poll';
 export { WALLET_NOT_READY_CODE, isWalletNotReady, WALLET_REQUIRED_CODE, isWalletRequired } from './types';
 export { PollarApiClient } from './api/client';
 export type { paths as pollarPaths } from './api/schema';
@@ -75,7 +80,15 @@ export { completeAuthEntryStep, isAuthEntryAdapterStep } from './adapter-steps';
 export type { StellarNetwork, StellarClientConfig, StellarBalance } from './stellar/StellarClient';
 
 // --- KYC endpoints ------------------------------------------------------------
-export { getKycStatus, getKycProviders, startKyc, resolveKyc, pollKycStatus, pollKycDecision } from './api/endpoints/kyc';
+export {
+  getKycStatus,
+  getKycProviders,
+  startKyc,
+  resolveKyc,
+  pollKycStatus,
+  pollKycDecision,
+  isKycSettled,
+} from './api/endpoints/kyc';
 export {
   getAppRequirements,
   getRequirementForm,
@@ -128,6 +141,10 @@ export {
   rampStepTitle,
   rampOrderReceive,
   rampOrderResolutionText,
+  rampFailureReason,
+  rampFailureNeedsSupport,
+  rampSupportCopy,
+  rampSupportContact,
   rampOrderStopped,
   rampLegTitle,
   rampNoRouteText,

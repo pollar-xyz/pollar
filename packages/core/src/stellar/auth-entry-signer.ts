@@ -43,7 +43,10 @@ export interface AuthEntrySignerDeps {
 }
 
 const ENVELOPE_TYPE_SOROBAN_AUTHORIZATION = 9;
+const ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS = 10;
 const SOROBAN_CREDENTIALS_ADDRESS = 1;
+// CAP-71: the same fields as ADDRESS, signed over the preimage that carries the address.
+const SOROBAN_CREDENTIALS_ADDRESS_V2 = 2;
 const SC_ADDRESS_TYPE_ACCOUNT = 0;
 const PUBLIC_KEY_TYPE_ED25519 = 0;
 const SCV_VOID = 1;
@@ -77,33 +80,53 @@ function bytesToBase64(bytes: Uint8Array): string {
   return b64 + '='.repeat((4 - (b64.length % 4)) % 4);
 }
 
-/** Whether the payload is an ENVELOPE_TYPE_SOROBAN_AUTHORIZATION preimage rather than an entry. */
+/**
+ * Whether the payload is a Soroban authorization preimage rather than an entry:
+ * ENVELOPE_TYPE_SOROBAN_AUTHORIZATION for ADDRESS credentials, or the CAP-71
+ * ..._WITH_ADDRESS one stellar-sdk builds for ADDRESS_V2.
+ */
 export function isAuthPreimage(payloadBase64: string): boolean {
   const bytes = base64ToBytes(payloadBase64);
-  // An entry starts with its credentials type (0 or 1), never 9.
-  return bytes.length > 48 && u32(bytes, 0) === ENVELOPE_TYPE_SOROBAN_AUTHORIZATION;
+  // An entry starts with its credentials type (0 to 3), never 9 or 10.
+  const type = bytes.length > 48 ? u32(bytes, 0) : -1;
+  return type === ENVELOPE_TYPE_SOROBAN_AUTHORIZATION || type === ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS;
 }
 
 /**
  * The unsigned address-credentials entry a preimage describes, for `account`,
- * with the network id it was built for and the expiration it binds.
+ * with the network id it was built for and the expiration it binds. A
+ * ..._WITH_ADDRESS preimage gives an ADDRESS_V2 entry, and the address it
+ * carries must be `account`.
  */
 export function entryFromAuthPreimage(
   preimageBase64: string,
   account: string,
 ): { entryXdr: string; networkId: Uint8Array; validUntilLedger: number } {
   const preimage = base64ToBytes(preimageBase64);
-  if (preimage.length <= 48 || u32(preimage, 0) !== ENVELOPE_TYPE_SOROBAN_AUTHORIZATION) {
+  const type = preimage.length > 48 ? u32(preimage, 0) : -1;
+  const withAddress = type === ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS;
+  if (type !== ENVELOPE_TYPE_SOROBAN_AUTHORIZATION && !withAddress) {
     throw new Error('not a Soroban authorization preimage');
   }
   const accountBytes = stellarAccountBytes(account);
   if (!accountBytes) throw new Error(`${account} is not a Stellar account address`);
   const networkId = preimage.subarray(4, 36);
-  // int64 nonce + uint32 signatureExpirationLedger, then the invocation to the end.
+  // int64 nonce + uint32 signatureExpirationLedger, then (V2) the address, then the invocation to the end.
   const nonceAndExpiration = preimage.subarray(36, 48);
-  const invocation = preimage.subarray(48);
+  let invocation = preimage.subarray(48);
+  if (withAddress) {
+    if (
+      preimage.length <= 88 ||
+      u32(preimage, 48) !== SC_ADDRESS_TYPE_ACCOUNT ||
+      u32(preimage, 52) !== PUBLIC_KEY_TYPE_ED25519 ||
+      !sameBytes(preimage.subarray(56, 88), accountBytes)
+    ) {
+      throw new Error(`the auth entry authorizes another address than ${account}`);
+    }
+    invocation = preimage.subarray(88);
+  }
   const entry = concat(
-    u32Bytes(SOROBAN_CREDENTIALS_ADDRESS),
+    u32Bytes(withAddress ? SOROBAN_CREDENTIALS_ADDRESS_V2 : SOROBAN_CREDENTIALS_ADDRESS),
     u32Bytes(SC_ADDRESS_TYPE_ACCOUNT),
     u32Bytes(PUBLIC_KEY_TYPE_ED25519),
     accountBytes,
@@ -144,7 +167,10 @@ export function signatureOfSignedEntry(signedEntryBase64: string): {
   validUntilLedger: number;
 } {
   const entry = base64ToBytes(signedEntryBase64);
-  if (u32(entry, 0) !== SOROBAN_CREDENTIALS_ADDRESS) throw new Error('the signed entry has no address credentials');
+  const credentials = u32(entry, 0);
+  if (credentials !== SOROBAN_CREDENTIALS_ADDRESS && credentials !== SOROBAN_CREDENTIALS_ADDRESS_V2) {
+    throw new Error('the signed entry has no address credentials');
+  }
   const addressType = u32(entry, 4);
   // Account: type + key type + 32 bytes. Contract: type + 32 bytes.
   let offset = addressType === SC_ADDRESS_TYPE_ACCOUNT ? 44 : 40;

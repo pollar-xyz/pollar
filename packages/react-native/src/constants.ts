@@ -6,10 +6,11 @@ export const LOGO_FREIGHTER = 'https://pollar.xyz/assets/logo_freighter.png';
 export const LOGO_ALBEDO = 'https://pollar.xyz/assets/logo_albedo.svg';
 
 /** Chain logos the approval and transaction screens draw, served from the landing site's `public/chains`. */
-export const CHAIN_LOGOS: Record<'STELLAR' | 'POLYGON' | 'SOLANA', string> = {
+export const CHAIN_LOGOS: Partial<Record<'STELLAR' | 'POLYGON' | 'SOLANA' | 'HEDERA', string>> = {
   STELLAR: 'https://www.pollar.xyz/chains/stellar.png',
   POLYGON: 'https://www.pollar.xyz/chains/polygon.png',
   SOLANA: 'https://www.pollar.xyz/chains/solana.png',
+  HEDERA: 'https://www.pollar.xyz/chains/hedera.png',
 };
 
 /**
@@ -24,4 +25,6 @@ export const TOKEN_LOGOS: Record<string, string> = {
   XLM: 'https://www.pollar.xyz/tokens/xlm.png',
   SOL: 'https://www.pollar.xyz/tokens/sol.png',
   POL: 'https://www.pollar.xyz/tokens/pol.png',
+  PYUSD: 'https://www.pollar.xyz/tokens/pyusd.png',
+  USDG: 'https://www.pollar.xyz/tokens/usdg.png',
 };

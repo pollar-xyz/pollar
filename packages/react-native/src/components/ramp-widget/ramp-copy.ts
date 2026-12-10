@@ -79,6 +79,17 @@ export interface RampCopy {
   select: string;
   starting: string;
   continue: string;
+  /** The amount screen, drawn like the swap: the route picker, the balance line and the direction switch. */
+  quick: {
+    bestPrice: string;
+    route: string;
+    balance: string;
+    max: string;
+    seeAllRoutes: string;
+    switchDirection: string;
+    needsVerification: string;
+    verifyFirst: string;
+  };
   progress: string;
   inProgress: string;
   timeLeft: (seconds: number) => string;
@@ -107,6 +118,7 @@ export interface RampCopy {
   open: string;
   providerReviewing: string;
   serverTrouble: string;
+  providerRetrying: string;
   startAnother: string;
   newQuote: string;
   keepsGoing: string;
@@ -204,6 +216,16 @@ export const RAMP_COPY: Record<PollarLanguage, RampCopy> = {
     select: 'Select…',
     starting: 'Starting…',
     continue: 'Continue',
+    quick: {
+      bestPrice: 'Best price',
+      route: 'Route',
+      balance: 'Balance',
+      max: 'Max',
+      seeAllRoutes: 'See every route',
+      needsVerification: 'needs verification',
+      verifyFirst: 'This route asks you to verify first. Continue opens the step; the price is confirmed after it.',
+      switchDirection: 'Switch between buying and selling',
+    },
     progress: 'Progress',
     inProgress: 'In progress',
     timeLeft: (seconds) =>
@@ -237,6 +259,7 @@ export const RAMP_COPY: Record<PollarLanguage, RampCopy> = {
     open: 'Open',
     providerReviewing: 'The provider is reviewing your details. This updates on its own.',
     serverTrouble: 'Having trouble reaching the server. Retrying…',
+    providerRetrying: 'The payment provider is not responding. Retrying on its own…',
     startAnother: 'Start another operation',
     newQuote: 'Get a new quote',
     keepsGoing: 'This one keeps going; you can resume it later.',
@@ -332,6 +355,16 @@ export const RAMP_COPY: Record<PollarLanguage, RampCopy> = {
     select: 'Selecciona…',
     starting: 'Iniciando…',
     continue: 'Continuar',
+    quick: {
+      bestPrice: 'Mejor precio',
+      route: 'Ruta',
+      balance: 'Saldo',
+      max: 'Máx',
+      seeAllRoutes: 'Ver todas las rutas',
+      needsVerification: 'requiere verificación',
+      verifyFirst: 'Esta ruta pide verificarte primero. Continuar abre el paso; el precio se confirma después.',
+      switchDirection: 'Cambiar entre comprar y vender',
+    },
     progress: 'Progreso',
     inProgress: 'En curso',
     timeLeft: (seconds) =>
@@ -365,6 +398,7 @@ export const RAMP_COPY: Record<PollarLanguage, RampCopy> = {
     open: 'Abrir',
     providerReviewing: 'El proveedor está revisando tus datos. Esto se actualiza solo.',
     serverTrouble: 'Hay problemas para conectar con el servidor. Reintentando…',
+    providerRetrying: 'El proveedor de pagos no responde. Se reintenta solo…',
     startAnother: 'Iniciar otra operación',
     newQuote: 'Pedir nueva cotización',
     keepsGoing: 'Esta sigue en curso; puedes retomarla más tarde.',
@@ -462,6 +496,16 @@ export const RAMP_COPY: Record<PollarLanguage, RampCopy> = {
     select: 'Selecione…',
     starting: 'Iniciando…',
     continue: 'Continuar',
+    quick: {
+      bestPrice: 'Melhor preço',
+      route: 'Rota',
+      balance: 'Saldo',
+      max: 'Máx',
+      seeAllRoutes: 'Ver todas as rotas',
+      needsVerification: 'requer verificação',
+      verifyFirst: 'Esta rota pede que você se verifique primeiro. Continuar abre a etapa; o preço é confirmado depois.',
+      switchDirection: 'Alternar entre comprar e vender',
+    },
     progress: 'Progresso',
     inProgress: 'Em andamento',
     timeLeft: (seconds) =>
@@ -496,6 +540,7 @@ export const RAMP_COPY: Record<PollarLanguage, RampCopy> = {
     open: 'Abrir',
     providerReviewing: 'O provedor está analisando seus dados. Isto se atualiza sozinho.',
     serverTrouble: 'Problemas para conectar ao servidor. Tentando de novo…',
+    providerRetrying: 'O provedor de pagamentos não responde. Tentando de novo sozinho…',
     startAnother: 'Iniciar outra operação',
     newQuote: 'Pedir nova cotação',
     keepsGoing: 'Esta continua em andamento; você pode retomá-la depois.',

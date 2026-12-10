@@ -8,7 +8,8 @@ signing, ramps, KYC, cards and the modals around them).
 Most files import the **built** packages (`packages/*/dist`), not `src/`. A few
 (`smoke-card-stage`, `smoke-registration-fix`, `smoke-form-fields`,
 `smoke-email-code-input`, `smoke-kyc-modal`, `smoke-cosign-modal`, `smoke-earn-review`,
-`smoke-rn-kyc`, `smoke-rn-ramp`) transpile the component sources on the fly with `typescript`.
+`smoke-rn-kyc`, `smoke-rn-ramp`, `smoke-rn-bridge-modal`, `smoke-rn-modal-options`) transpile the component sources on
+the fly with `typescript`.
 
 ## How to run
 
@@ -29,7 +30,7 @@ node tests/smoke-session-races.cjs
 ```
 
 `npm run test:smoke` runs, in order: `smoke-keys`, `smoke-client`, `smoke-api-v3`,
-`smoke-wallet-less`, `smoke-send-payment`, `smoke-solana-swap`, `smoke-solana-earn-swap`,
+`smoke-wallet-less`, `smoke-rail-wallets`, `smoke-send-payment`, `smoke-solana-swap`, `smoke-solana-earn-swap`,
 `smoke-earn-review`, `smoke-card-funding-solana`, `smoke-bridge`, `smoke-bridge-modal`,
 `smoke-rn-bridge-modal`, `smoke-send-create-account`, `smoke-cosign`,
 `smoke-cosign-third-party`, `smoke-cosign-modal`, `smoke-providers`, `smoke-session-races`, `smoke-resume`,
@@ -105,6 +106,11 @@ credits is reported to the developer once.
 
 A session with no wallet (an app that creates wallets on demand) and
 `PollarClient.createWallet()`.
+
+#### `smoke-rail-wallets.cjs`
+
+`getWallets()` lists the wallet the user signed in with and the rail wallets a
+ramp created (`rail: true`); `hasWallet()` leaves rail wallets out.
 
 #### `smoke-providers.cjs`
 
@@ -301,12 +307,12 @@ way back.
 
 #### `smoke-cosign.cjs`
 
-Turnkey co-signed wallets from the client's side: the device key lives apart
+co-signed wallets from the client's side: the device key lives apart
 from the DPoP key and survives a logout; the X-Stamp verifies as a DER ECDSA
 signature; the Stellar transaction hash is recomputed from the envelope without
 a parser; under `cosignManual` a 202 `SDK_COSIGN_PENDING` becomes a
 `cosign_pending` outcome and an `awaiting_cosign` tx state, approve verifies the
-payload and proposes the Turnkey request, reject closes it; by default the client
+payload and proposes the co-signing request, reject closes it; by default the client
 settles the vote itself, approves recognized setup at login and rejects a
 mismatching payload; card funding from a co-signed wallet; `confirmation: 'prompt'`
 asks before any signature.
@@ -328,7 +334,7 @@ output, so no network is needed.
 
 The co-signed wallet prompt, web and React Native: the real modals, with the
 client faked the way core behaves. A refresh of the pending list hands back new
-objects for the same requests and lands before the slower Turnkey check; the
+objects for the same requests and lands before the slower co-signing check; the
 check must survive it and enable Approve.
 
 #### `smoke-earn-review.cjs`
