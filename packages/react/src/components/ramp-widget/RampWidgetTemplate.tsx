@@ -8,6 +8,7 @@ import type {
   PollarLanguage,
   PollarSupportContact,
   RampAsset,
+  RampChain,
   RampDirection,
   RampField,
   RampFiat,
@@ -42,7 +43,7 @@ import {
 } from '@pollar/core';
 import { RAMP_COPY, type RampCopy } from './ramp-copy';
 import { RejectedRouteDisplay, RouteDisplay } from './RouteDisplay';
-import { CopyButton, PollarModalFooter } from '../commons';
+import { CopyButton, explorerTxUrl, PollarModalFooter } from '../commons';
 import { PollarSelect } from '../PollarSelect';
 import { TitleMark } from '../signing-marks';
 import '../swap-modal/SwapModal.css';
@@ -99,24 +100,21 @@ function flagEmoji(code: string): string {
   return String.fromCodePoint(base + (cc.charCodeAt(0) - 65), base + (cc.charCodeAt(1) - 65));
 }
 
-const CHAIN_NAME: Record<string, string> = { STELLAR: 'Stellar', POLYGON: 'Polygon', SOLANA: 'Solana' };
-
-/** The explorer transaction URL by chain; testnet is Solana devnet and Polygon Amoy. */
-function explorerTxUrl(chain: string, hash: string, network: StellarNetwork): string {
-  const testnet = network === 'testnet';
-  if (chain === 'SOLANA') return `https://explorer.solana.com/tx/${hash}${testnet ? '?cluster=devnet' : ''}`;
-  if (chain === 'POLYGON') return `https://${testnet ? 'amoy.' : ''}polygonscan.com/tx/${hash}`;
-  return `https://stellar.expert/explorer/${testnet ? 'testnet' : 'public'}/tx/${hash}`;
-}
+const CHAIN_NAME: Record<string, string> = {
+  STELLAR: 'Stellar',
+  POLYGON: 'Polygon',
+  SOLANA: 'Solana',
+  HEDERA: 'Hedera',
+};
 
 /** The chain a leg's on-chain transaction ran on: where its funds left from, else where they arrived. */
-function legChain(leg: RampOrder['legs'][number]): string {
+function legChain(leg: RampOrder['legs'][number]): RampChain {
   if (leg.from.kind === 'asset') return leg.from.chain;
   return leg.to.kind === 'asset' ? leg.to.chain : 'STELLAR';
 }
 
 /** The chain a step's transaction is on: a mint lands on the destination, the rest leave from the source. */
-function stepChain(kind: string, leg: RampOrder['legs'][number]): string {
+function stepChain(kind: string, leg: RampOrder['legs'][number]): RampChain {
   if (kind === 'mint' && leg.to.kind === 'asset') return leg.to.chain;
   return legChain(leg);
 }

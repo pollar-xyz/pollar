@@ -1332,6 +1332,7 @@ export const RampChain = Object.freeze({
   STELLAR: 'STELLAR',
   POLYGON: 'POLYGON',
   SOLANA: 'SOLANA',
+  HEDERA: 'HEDERA',
 } as const);
 export type RampChain = (typeof RampChain)[keyof typeof RampChain];
 

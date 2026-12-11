@@ -71,6 +71,8 @@ interface RampWidgetProps {
 /** After "I've paid", the payment is checked this often for this long, then the order goes back to the server's pace. */
 const PAYMENT_CHECK_EVERY_MS = 10_000;
 const PAYMENT_CHECK_WINDOW_MS = 2 * 60_000;
+/** The server answers a payment check at most once every 10 seconds per order. */
+const RETURN_CHECK_MIN_GAP_MS = 10_000;
 
 /** The text for a failed ramp call: an app that cannot serve it, a known code, the server's reason, or the fallback. */
 function rampErrorMessage(error: unknown, fallback: string, copy: RampCopy, language: PollarLanguage): string {
@@ -416,6 +418,30 @@ export function RampWidget({ onClose, language: languageProp, initial, inline = 
       setOrder(await client.checkRampOrder(orderId));
     }, PAYMENT_CHECK_EVERY_MS);
   }, [client, orderId, awaitingPayment, paymentCheckUntil]);
+
+  // Back from the provider's page (a popup or another tab) the user has most likely just paid, and the polling
+  // may be asleep for a while yet: ask the provider once, now. A failed check changes nothing, the polling carries on.
+  useEffect(() => {
+    if (!awaitingPayment || !orderId || typeof window === 'undefined') return;
+    let lastCheck = 0;
+    const checkOnReturn = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - lastCheck < RETURN_CHECK_MIN_GAP_MS) return;
+      lastCheck = Date.now();
+      client.checkRampOrder(orderId).then(
+        (checked) => {
+          setOrder(checked);
+          if (checked.pendingAction?.kind !== 'FIAT_PAYMENT') setPollKey((key) => key + 1);
+        },
+        () => {},
+      );
+    };
+    window.addEventListener('focus', checkOnReturn);
+    document.addEventListener('visibilitychange', checkOnReturn);
+    return () => {
+      window.removeEventListener('focus', checkOnReturn);
+      document.removeEventListener('visibilitychange', checkOnReturn);
+    };
+  }, [client, orderId, awaitingPayment]);
 
   useEffect(() => {
     if (awaitingPayment || checkErrorRef.current === null) return;

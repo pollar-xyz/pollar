@@ -107,7 +107,12 @@ function textPaymentCode(payload: string): boolean {
   return payload.startsWith('000201') && /^[\x20-\x7e]+$/.test(payload);
 }
 
-const CHAIN_NAME: Record<string, string> = { STELLAR: 'Stellar', POLYGON: 'Polygon', SOLANA: 'Solana' };
+const CHAIN_NAME: Record<string, string> = {
+  STELLAR: 'Stellar',
+  POLYGON: 'Polygon',
+  SOLANA: 'Solana',
+  HEDERA: 'Hedera',
+};
 
 const EN = {
   assetOn: (code: string, chain: string) => `${code} on ${chain}`,
