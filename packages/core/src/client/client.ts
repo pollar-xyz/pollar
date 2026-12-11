@@ -2901,8 +2901,8 @@ export class PollarClient {
     try {
       const { data, error } = await this._api.POST('/wallet/account/create/build', {});
       if (error || !data?.success || !data.content?.sponsorSignedXdr) {
-        const details = apiErrorFields(error).details ?? apiErrorFields(error).code;
-        return { status: 'error', ...(details && { details }) };
+        const { code, details } = apiErrorFields(error);
+        return { status: 'error', ...(code && { code }), ...((details ?? code) && { details: details ?? code }) };
       }
       const signed = await this._signTx(data.content.sponsorSignedXdr, undefined, true);
       if (signed.status === 'error') {
@@ -3408,8 +3408,8 @@ export class PollarClient {
       if (!error && data?.success && data.content && 'signedAuthEntry' in data.content) {
         return { status: 'signed', signedAuthEntry: data.content.signedAuthEntry };
       }
-      const details = apiErrorFields(error).details;
-      return { status: 'error', ...(details && { details }) };
+      const { code, details } = apiErrorFields(error);
+      return { status: 'error', ...(code && { code }), ...(details && { details }) };
     } catch (err) {
       const details = err instanceof Error ? err.message : undefined;
       return { status: 'error', ...(details && { details }) };
@@ -3466,8 +3466,8 @@ export class PollarClient {
           scheme: 'sep53',
         };
       }
-      const details = apiErrorFields(error).details;
-      return { status: 'error', ...(details && { details }) };
+      const { code, details } = apiErrorFields(error);
+      return { status: 'error', ...(code && { code }), ...(details && { details }) };
     } catch (err) {
       const details = err instanceof Error ? err.message : undefined;
       return { status: 'error', ...(details && { details }) };
@@ -3526,8 +3526,8 @@ export class PollarClient {
       if (!error && data?.success && data.content?.signedXdr) {
         return { status: 'signed', signedXdr: data.content.signedXdr, signerAddress: data.content.signerAddress };
       }
-      const details = apiErrorFields(error).details;
-      return { status: 'error', ...(details && { details }) };
+      const { code, details } = apiErrorFields(error);
+      return { status: 'error', ...(code && { code }), ...(details && { details }) };
     } catch (err) {
       const details = err instanceof Error ? err.message : undefined;
       return { status: 'error', ...(details && { details }) };
@@ -3921,6 +3921,7 @@ export class PollarClient {
     return {
       status: 'error',
       hash: submit.hash,
+      ...(submit.code && { code: submit.code }),
       ...(submit.resultCode && { details: submit.resultCode, resultCode: submit.resultCode }),
       ...(submit.message && { message: submit.message }),
       ...extra,
@@ -4004,6 +4005,7 @@ export class PollarClient {
         this._setTransactionState({
           step: 'error',
           phase: 'submitting',
+          ...(request.submit.code && { code: request.submit.code }),
           ...(request.submit.resultCode && { details: request.submit.resultCode }),
           ...(request.submit.message && { message: request.submit.message }),
           ...(buildData && { buildData }),
@@ -4853,9 +4855,10 @@ export class PollarClient {
       const { data, error } = await this._api.POST('/tx/build', { body });
       const built = !error && data?.success ? stellarBuildOf(data.content) : null;
       if (!built?.smart) {
+        const { code } = apiErrorFields(error);
         const details = apiErrorFields(error).details ?? 'Failed to build transaction';
-        this._setTransactionState({ step: 'error', phase: 'building', details });
-        return { status: 'error', details };
+        this._setTransactionState({ step: 'error', phase: 'building', details, ...(code && { code }) });
+        return { status: 'error', details, ...(code && { code }) };
       }
       buildData = built;
     } catch (err) {

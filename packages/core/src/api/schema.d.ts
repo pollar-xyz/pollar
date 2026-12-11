@@ -3206,6 +3206,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
@@ -3367,6 +3368,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
@@ -3525,6 +3527,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
@@ -3942,6 +3945,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
@@ -4911,6 +4915,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
@@ -8785,6 +8790,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
@@ -8904,6 +8910,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
@@ -11057,6 +11064,7 @@ export interface operations {
                                     status: "PENDING" | "SUCCESS" | "FAILED";
                                     resultCode?: string;
                                     message?: string;
+                                    code?: string;
                                     sponsored?: boolean;
                                 };
                                 txRecordId?: string;
@@ -11144,6 +11152,7 @@ export interface operations {
                                     status: "PENDING" | "SUCCESS" | "FAILED";
                                     resultCode?: string;
                                     message?: string;
+                                    code?: string;
                                     sponsored?: boolean;
                                 };
                                 txRecordId?: string;
@@ -11244,6 +11253,7 @@ export interface operations {
                                     status: "PENDING" | "SUCCESS" | "FAILED";
                                     resultCode?: string;
                                     message?: string;
+                                    code?: string;
                                     sponsored?: boolean;
                                 };
                                 txRecordId?: string;
@@ -11344,6 +11354,7 @@ export interface operations {
                                     status: "PENDING" | "SUCCESS" | "FAILED";
                                     resultCode?: string;
                                     message?: string;
+                                    code?: string;
                                     sponsored?: boolean;
                                 };
                                 txRecordId?: string;
@@ -11471,6 +11482,7 @@ export interface operations {
                                     status: "PENDING" | "SUCCESS" | "FAILED";
                                     resultCode?: string;
                                     message?: string;
+                                    code?: string;
                                     sponsored?: boolean;
                                 };
                                 txRecordId?: string;
@@ -13101,6 +13113,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
@@ -14054,6 +14067,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
@@ -19893,6 +19907,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
