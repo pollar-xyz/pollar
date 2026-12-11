@@ -831,6 +831,37 @@ async function findRoutes(ui, calls) {
     client.destroy();
   }
 
+  // --- Back on the page while the payment is awaited: the payment is asked about once, now ---
+  {
+    const paying = order({ ...qrAction, expiresAt: later(600) });
+    const checks = [];
+    const { client } = fixtureClient({
+      listRampOrders: async () => ({ orders: [paying], nextCursor: null }),
+      getRampOrder: async () => paying,
+      checkRampOrder: async (id) => {
+        checks.push(id);
+        return paying;
+      },
+    });
+    const ui = await mount(client);
+    await ui.click(ui.button('Resume purchase'));
+    assert.deepEqual(checks, [], 'nothing is checked before the user leaves and comes back');
+    // jsdom reports 'prerender' unless told the page is shown.
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    try {
+      await act(async () => {
+        window.dispatchEvent(new window.Event('focus'));
+        document.dispatchEvent(new window.Event('visibilitychange'));
+        await new Promise((r) => setTimeout(r, 10));
+      });
+    } finally {
+      delete document.visibilityState;
+    }
+    assert.deepEqual(checks, ['order-0001'], 'one check on coming back, none for a second return within 10 seconds');
+    await ui.unmount();
+    client.destroy();
+  }
+
   // --- A leg retrying on its own is in progress, not failed ---
   {
     const retryingLeg = order(null, {
