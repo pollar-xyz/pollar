@@ -4337,6 +4337,7 @@ export interface operations {
                                 deployTxHash?: string | null;
                                 /** @enum {string} */
                                 provisioning?: "READY" | "CREATING" | "FAILED" | "NONE";
+                                rail?: boolean;
                             }[];
                         };
                     };
@@ -4421,6 +4422,7 @@ export interface operations {
                                 deployTxHash?: string | null;
                                 /** @enum {string} */
                                 provisioning?: "READY" | "CREATING" | "FAILED" | "NONE";
+                                rail?: boolean;
                             };
                             wallets: {
                                 /** @enum {string} */
@@ -4439,6 +4441,7 @@ export interface operations {
                                 deployTxHash?: string | null;
                                 /** @enum {string} */
                                 provisioning?: "READY" | "CREATING" | "FAILED" | "NONE";
+                                rail?: boolean;
                             }[];
                         };
                     };
@@ -4474,6 +4477,7 @@ export interface operations {
                                 deployTxHash?: string | null;
                                 /** @enum {string} */
                                 provisioning?: "READY" | "CREATING" | "FAILED" | "NONE";
+                                rail?: boolean;
                             };
                             wallets: {
                                 /** @enum {string} */
@@ -4492,6 +4496,7 @@ export interface operations {
                                 deployTxHash?: string | null;
                                 /** @enum {string} */
                                 provisioning?: "READY" | "CREATING" | "FAILED" | "NONE";
+                                rail?: boolean;
                             }[];
                         };
                     };
@@ -5338,6 +5343,7 @@ export interface operations {
                                 deployTxHash?: string | null;
                                 /** @enum {string} */
                                 provisioning?: "READY" | "CREATING" | "FAILED" | "NONE";
+                                rail?: boolean;
                             };
                             wallets: {
                                 /** @enum {string} */
@@ -5356,6 +5362,7 @@ export interface operations {
                                 deployTxHash?: string | null;
                                 /** @enum {string} */
                                 provisioning?: "READY" | "CREATING" | "FAILED" | "NONE";
+                                rail?: boolean;
                             }[];
                             data: {
                                 mail: string;
@@ -16269,7 +16276,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 };
                                 legs: ("PROVIDER_ONRAMP" | "PROVIDER_OFFRAMP" | "SWAP" | "BRIDGE")[];
                             }[];
@@ -16331,7 +16338,7 @@ export interface operations {
                         code: string;
                         identifier: string | null;
                         /** @enum {string} */
-                        chain: "STELLAR" | "POLYGON" | "SOLANA";
+                        chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                     };
                     amount: {
                         value: string;
@@ -16370,7 +16377,7 @@ export interface operations {
                                         code: string;
                                         identifier: string | null;
                                         /** @enum {string} */
-                                        chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                        chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     } | {
                                         /** @constant */
                                         kind: "fiat";
@@ -16385,7 +16392,7 @@ export interface operations {
                                         code: string;
                                         identifier: string | null;
                                         /** @enum {string} */
-                                        chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                        chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     } | {
                                         /** @constant */
                                         kind: "fiat";
@@ -16413,7 +16420,7 @@ export interface operations {
                                     expiresAt: string | null;
                                     wallet: {
                                         /** @enum {string} */
-                                        chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                        chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                         address: string;
                                         /** @enum {string} */
                                         mode: "COSIGNED" | "EXTERNAL" | "APP_CUSTODY" | "SELF_CUSTODY" | "INTERNAL";
@@ -16449,7 +16456,7 @@ export interface operations {
                                         code: string;
                                         identifier: string | null;
                                         /** @enum {string} */
-                                        chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                        chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     } | {
                                         /** @constant */
                                         kind: "fiat";
@@ -16464,7 +16471,7 @@ export interface operations {
                                         code: string;
                                         identifier: string | null;
                                         /** @enum {string} */
-                                        chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                        chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     } | {
                                         /** @constant */
                                         kind: "fiat";
@@ -16583,7 +16590,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -16598,7 +16605,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -16714,7 +16721,7 @@ export interface operations {
                                         code: string;
                                         identifier: string | null;
                                         /** @enum {string} */
-                                        chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                        chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     } | {
                                         /** @constant */
                                         kind: "fiat";
@@ -16729,7 +16736,7 @@ export interface operations {
                                         code: string;
                                         identifier: string | null;
                                         /** @enum {string} */
-                                        chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                        chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     } | {
                                         /** @constant */
                                         kind: "fiat";
@@ -16746,7 +16753,7 @@ export interface operations {
                                     signingMode: ("COSIGNED" | "EXTERNAL" | "APP_CUSTODY" | "SELF_CUSTODY") | null;
                                     fundsLocation: {
                                         /** @enum {string} */
-                                        chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                        chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                         address: string;
                                         asset: string;
                                         amount: string;
@@ -16870,7 +16877,7 @@ export interface operations {
                                     actionId: string;
                                     legIndex: number;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     payload: {
                                         /** @enum {string} */
                                         encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -16997,7 +17004,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17012,7 +17019,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17029,7 +17036,7 @@ export interface operations {
                                 signingMode: ("COSIGNED" | "EXTERNAL" | "APP_CUSTODY" | "SELF_CUSTODY") | null;
                                 fundsLocation: {
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     address: string;
                                     asset: string;
                                     amount: string;
@@ -17153,7 +17160,7 @@ export interface operations {
                                 actionId: string;
                                 legIndex: number;
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 payload: {
                                     /** @enum {string} */
                                     encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -17279,7 +17286,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17294,7 +17301,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17404,7 +17411,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17419,7 +17426,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17436,7 +17443,7 @@ export interface operations {
                                 signingMode: ("COSIGNED" | "EXTERNAL" | "APP_CUSTODY" | "SELF_CUSTODY") | null;
                                 fundsLocation: {
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     address: string;
                                     asset: string;
                                     amount: string;
@@ -17560,7 +17567,7 @@ export interface operations {
                                 actionId: string;
                                 legIndex: number;
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 payload: {
                                     /** @enum {string} */
                                     encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -17678,7 +17685,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17693,7 +17700,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17710,7 +17717,7 @@ export interface operations {
                                 signingMode: ("COSIGNED" | "EXTERNAL" | "APP_CUSTODY" | "SELF_CUSTODY") | null;
                                 fundsLocation: {
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     address: string;
                                     asset: string;
                                     amount: string;
@@ -17834,7 +17841,7 @@ export interface operations {
                                 actionId: string;
                                 legIndex: number;
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 payload: {
                                     /** @enum {string} */
                                     encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -17960,7 +17967,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17975,7 +17982,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17992,7 +17999,7 @@ export interface operations {
                                 signingMode: ("COSIGNED" | "EXTERNAL" | "APP_CUSTODY" | "SELF_CUSTODY") | null;
                                 fundsLocation: {
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     address: string;
                                     asset: string;
                                     amount: string;
@@ -18116,7 +18123,7 @@ export interface operations {
                                 actionId: string;
                                 legIndex: number;
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 payload: {
                                     /** @enum {string} */
                                     encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -18242,7 +18249,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -18257,7 +18264,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -18367,7 +18374,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -18382,7 +18389,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -18399,7 +18406,7 @@ export interface operations {
                                 signingMode: ("COSIGNED" | "EXTERNAL" | "APP_CUSTODY" | "SELF_CUSTODY") | null;
                                 fundsLocation: {
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     address: string;
                                     asset: string;
                                     amount: string;
@@ -18523,7 +18530,7 @@ export interface operations {
                                 actionId: string;
                                 legIndex: number;
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 payload: {
                                     /** @enum {string} */
                                     encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -18656,7 +18663,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -18671,7 +18678,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -18688,7 +18695,7 @@ export interface operations {
                                 signingMode: ("COSIGNED" | "EXTERNAL" | "APP_CUSTODY" | "SELF_CUSTODY") | null;
                                 fundsLocation: {
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     address: string;
                                     asset: string;
                                     amount: string;
@@ -18812,7 +18819,7 @@ export interface operations {
                                 actionId: string;
                                 legIndex: number;
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 payload: {
                                     /** @enum {string} */
                                     encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";

@@ -21,6 +21,7 @@ const core = require('../packages/core/dist/index.js');
 let buttons = [];
 let inputs = [];
 let texts = [];
+let appStateListener = null;
 const qrCodes = [];
 const passthrough = ({ children }) => React.createElement(React.Fragment, null, children);
 const reactNative = {
@@ -42,6 +43,12 @@ const reactNative = {
   ActivityIndicator: () => null,
   StyleSheet: { create: (s) => s, absoluteFillObject: {} },
   Linking: { openURL: async () => {} },
+  AppState: {
+    addEventListener: (_event, listener) => {
+      appStateListener = listener;
+      return { remove: () => (appStateListener = null) };
+    },
+  },
   // The order's details panel is a TxReview.
   Platform: { OS: 'ios', select: (o) => o.ios ?? o.default },
   Pressable: passthrough,
@@ -328,7 +335,24 @@ const order = (pendingAction, patch = {}) => ({
   assert.deepEqual(qrCodes.slice(-1), ['000201fixture'], 'the payment code is drawn as a QR');
   assert.match(shown(), /Pay 100 BOB/);
   assert.equal(saved?.order.id, 'order-0001', 'the order is kept while the widget is closed');
+  // Back in the app from the provider's page: the payment is asked about once, now, not at the next poll.
+  client.checkRampOrder = async (id) => {
+    calls.push(['checkRampOrder', id]);
+    return order(saved.order.pendingAction);
+  };
+  assert.ok(appStateListener, 'the widget listens for the app coming back while the payment is awaited');
+  await rerender(() => {
+    appStateListener('background');
+    appStateListener('active');
+    appStateListener('active');
+  });
+  assert.deepEqual(
+    calls.filter(([name]) => name === 'checkRampOrder').map(([, id]) => id),
+    ['order-0001'],
+    'one check on coming back, none for a second return within 10 seconds',
+  );
   await unmount();
+  assert.equal(appStateListener, null, 'the listener goes with the widget');
 
   // Reopened: back on the kept order, which now waits on a signature.
   saved = { direction: 'ONRAMP', order: await client.getRampOrder('order-0001') };

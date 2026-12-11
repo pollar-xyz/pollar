@@ -659,6 +659,11 @@ SDK_WALLET_RECOVERY_REQUIRED` when a co-signed wallet without a recovery
   id the route key now includes, so two routes with the same steps through
   different providers are no longer mistaken for each other. Web and React
   Native.
+- **A CCTP approve for more than the transfer says so.** When the app
+  pre-approves USDC for Circle CCTP (Dashboard > Wallets > Settings, 1000 USDC
+  by default), the step's `flow.from` carries `maximum: true` and the review
+  reads "Allow moving up to 1000 USDC", explaining that it covers this transfer
+  and the next ones and that the USDC stays free to use. Web and React Native.
 - **The ramp's back arrow returns to where the route was picked.** From the
   details step, back goes to the amount screen when Continue chose the route,
   and to the routes screen only when it was picked there.

@@ -10,6 +10,7 @@ import {
   ScrollView,
   Linking,
   Image,
+  AppState,
 } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import { SvgXml } from 'react-native-svg';
@@ -132,6 +133,8 @@ function flagEmoji(code: string): string {
 const DECIMAL = /^\d+(\.\d+)?$/;
 /** How long the amount screen waits after the last keystroke before it quotes. */
 const QUOTE_DEBOUNCE_MS = 600;
+/** The server answers a payment check at most once every 10 seconds per order. */
+const RETURN_CHECK_MIN_GAP_MS = 10_000;
 
 /**
  * Signs a leg, lending the user's own connected wallet as the ramp signer while
@@ -176,7 +179,12 @@ async function signLegWithWallet(client: PollarClient, orderId: string, actionId
     for (const release of lent) release();
   }
 }
-const CHAIN_NAME: Record<string, string> = { STELLAR: 'Stellar', POLYGON: 'Polygon', SOLANA: 'Solana' };
+const CHAIN_NAME: Record<string, string> = {
+  STELLAR: 'Stellar',
+  POLYGON: 'Polygon',
+  SOLANA: 'Solana',
+  HEDERA: 'Hedera',
+};
 const fiatKey = (fiat: Pick<RampFiat, 'currency' | 'rail'>) => `${fiat.currency}:${fiat.rail}`;
 const assetKey = (asset: Pick<RampAsset, 'code' | 'chain' | 'identifier'>) =>
   `${asset.code}:${asset.chain}:${asset.identifier ?? ''}`;
@@ -1323,6 +1331,26 @@ export function RampWidget({
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, step, orderId, pollKey]);
+
+  // Back in the app from the provider's page (the browser) the user has most likely just paid, and the polling
+  // may be asleep for a while yet: ask the provider once, now. A failed check changes nothing, the polling carries on.
+  const awaitingPayment = step === 'status' && order?.pendingAction?.kind === 'FIAT_PAYMENT';
+  useEffect(() => {
+    if (!awaitingPayment || !orderId) return;
+    let lastCheck = 0;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active' || Date.now() - lastCheck < RETURN_CHECK_MIN_GAP_MS) return;
+      lastCheck = Date.now();
+      client.checkRampOrder(orderId).then(
+        (checked) => {
+          setOrder(checked);
+          if (checked.pendingAction?.kind !== 'FIAT_PAYMENT') setPollKey((key) => key + 1);
+        },
+        () => {},
+      );
+    });
+    return () => subscription.remove();
+  }, [client, orderId, awaitingPayment]);
 
   // A co-signed step of the order waits on the user's device: bring its request up the moment it appears.
   const approval = order?.pendingAction?.kind === 'COSIGN_APPROVAL' ? order.pendingAction.actionId : null;

@@ -8,6 +8,8 @@ export interface TxParty {
   amount?: string;
   /** The amount is a floor: a swap delivers at least it. */
   minimum?: boolean;
+  /** The amount is a ceiling: an approve allows up to it, for this step and later ones. */
+  maximum?: boolean;
   address?: string;
   label?: string;
   /** One of the user's own wallets. */
@@ -99,7 +101,9 @@ function titleOf(data: Pick<TxReviewData, 'kind' | 'from' | 'to'>, fallback: str
       return from?.amount && to?.chain ? copy.titles.bridge(withAsset(from), copy.chains[to.chain]) : fallback;
     case 'approve':
       return from?.amount
-        ? copy.titles.approveAmount(withAsset(from))
+        ? from.maximum
+          ? copy.titles.approveUpTo(withAsset(from))
+          : copy.titles.approveAmount(withAsset(from))
         : from?.asset
           ? copy.titles.approveAll(from.asset)
           : fallback;
@@ -120,10 +124,10 @@ function titleOf(data: Pick<TxReviewData, 'kind' | 'from' | 'to'>, fallback: str
   }
 }
 
-function leadOf(kind: TxReviewData['kind'], copy: TxReviewCopy): string | undefined {
-  if (kind === 'activate_wallet') return copy.leads.activateWallet;
-  if (kind === 'add_asset') return copy.leads.addAsset;
-  if (kind === 'approve') return copy.leads.approve;
+function leadOf(data: Pick<TxReviewData, 'kind' | 'from'>, copy: TxReviewCopy): string | undefined {
+  if (data.kind === 'activate_wallet') return copy.leads.activateWallet;
+  if (data.kind === 'add_asset') return copy.leads.addAsset;
+  if (data.kind === 'approve') return data.from?.maximum ? copy.leads.approveUpTo : copy.leads.approve;
   return undefined;
 }
 
@@ -144,6 +148,7 @@ function rampFlow(details: Record<string, unknown>) {
       if (value) out[key] = value;
     }
     if (p.minimum === true) out.minimum = true;
+    if (p.maximum === true) out.maximum = true;
     return out;
   };
   const from = { ...party(flow.from), self: true };
@@ -466,7 +471,7 @@ export function reviewFromRequest(parts: SigningRequestParts, copy: TxReviewCopy
   rows.push(...(parts.extraRows ?? []));
   // The account's reserve and the fee both on the app: nothing at all comes out of the user's wallet.
   const free = data.kind === 'activate_wallet' || (data.kind === 'add_asset' && details.sponsored === true) ? true : undefined;
-  const lead = leadOf(data.kind, copy);
+  const lead = leadOf(data, copy);
 
   return {
     ...data,
