@@ -3199,6 +3199,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -3361,6 +3362,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -3520,6 +3522,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -3938,6 +3941,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -4908,6 +4912,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -8783,6 +8788,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -8903,6 +8909,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -11057,6 +11064,7 @@ export interface operations {
                                 stepKey?: string;
                                 signedXdr?: string;
                                 signedAuthEntry?: string;
+                                signature?: string;
                                 appPaysFee: boolean;
                                 submit?: {
                                     hash: string;
@@ -11145,6 +11153,7 @@ export interface operations {
                                 stepKey?: string;
                                 signedXdr?: string;
                                 signedAuthEntry?: string;
+                                signature?: string;
                                 appPaysFee: boolean;
                                 submit?: {
                                     hash: string;
@@ -11246,6 +11255,7 @@ export interface operations {
                                 stepKey?: string;
                                 signedXdr?: string;
                                 signedAuthEntry?: string;
+                                signature?: string;
                                 appPaysFee: boolean;
                                 submit?: {
                                     hash: string;
@@ -11347,6 +11357,7 @@ export interface operations {
                                 stepKey?: string;
                                 signedXdr?: string;
                                 signedAuthEntry?: string;
+                                signature?: string;
                                 appPaysFee: boolean;
                                 submit?: {
                                     hash: string;
@@ -11475,6 +11486,7 @@ export interface operations {
                                 stepKey?: string;
                                 signedXdr?: string;
                                 signedAuthEntry?: string;
+                                signature?: string;
                                 appPaysFee: boolean;
                                 submit?: {
                                     hash: string;
@@ -13109,6 +13121,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -14063,6 +14076,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -19903,6 +19917,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;

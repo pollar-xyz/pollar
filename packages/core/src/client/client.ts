@@ -3458,6 +3458,14 @@ export class PollarClient {
     // Embedded: backend signs with the user's key (SEP-53 prefix enforced there).
     try {
       const { data, error } = await this._api.POST('/stellar/sep53/sign', { body: { address, message } });
+      const pendingRequest = this._cosignPendingOf(data);
+      if (pendingRequest) {
+        return this._settleCosignProof(pendingRequest, (approved) =>
+          approved.signature
+            ? { status: 'signed', signature: approved.signature, signerAddress: approved.signWith, scheme: 'sep53' }
+            : { status: 'error', code: 'SDK_COSIGN_NO_SIGNATURE', details: 'the approved request carries no signature' },
+        );
+      }
       if (!error && data?.success && data.content?.signature) {
         return {
           status: 'signed',
@@ -3523,6 +3531,14 @@ export class PollarClient {
           ...(params.webAuthDomain !== undefined ? { webAuthDomain: params.webAuthDomain } : {}),
         },
       });
+      const pendingRequest = this._cosignPendingOf(data);
+      if (pendingRequest) {
+        return this._settleCosignProof(pendingRequest, (approved) =>
+          approved.signedXdr
+            ? { status: 'signed', signedXdr: approved.signedXdr, signerAddress: approved.account ?? approved.signWith }
+            : { status: 'error', code: 'SDK_COSIGN_NO_SIGNATURE', details: 'the approved request carries no signature' },
+        );
+      }
       if (!error && data?.success && data.content?.signedXdr) {
         return { status: 'signed', signedXdr: data.content.signedXdr, signerAddress: data.content.signerAddress };
       }
@@ -3881,6 +3897,53 @@ export class PollarClient {
       }
       await this.cosign.reject(request).catch((rejectErr) => {
         this._log.warn('[PollarClient] could not reject a co-sign request after a failed auth-entry signing', rejectErr);
+      });
+      if (code === 'SDK_COSIGN_DEVICE_NOT_ENROLLED') this._emitDeviceNotEnrolled();
+      return { status: 'error', ...(details && { details }), ...(code && { code }) };
+    } finally {
+      this._autoHandling.delete(request.id);
+    }
+  }
+
+  /**
+   * Vote a co-sign request for an ownership proof (SEP-10, SEP-53) on this device
+   * and read what Turnkey signed; `outcomeOf` reads the proof off the approved request.
+   */
+  private async _settleCosignProof<T extends { status: string }>(
+    request: CosignRequest,
+    outcomeOf: (approved: CosignRequest) => T,
+  ): Promise<T | { status: 'cosign_pending'; request: CosignRequest } | { status: 'error'; details?: string; code?: string }> {
+    if (this._cosignManual) return { status: 'cosign_pending', request };
+    const read = (resolved: CosignRequest) => {
+      if (resolved.status === 'PENDING') return { status: 'cosign_pending' as const, request: resolved };
+      if (resolved.status !== 'APPROVED') {
+        return {
+          status: 'error' as const,
+          code: `SDK_COSIGN_${resolved.status}`,
+          details: resolved.failureReason ?? `co-sign request ${resolved.status.toLowerCase()}`,
+        };
+      }
+      return outcomeOf(resolved);
+    };
+    this._autoHandling.add(request.id);
+    try {
+      await this._assertDeviceEnrolled();
+      return read(await this.cosign.settle(await this.cosign.approve(request)));
+    } catch (err) {
+      if (isRetryableTransportError(err)) {
+        try {
+          return read(await this.cosign.settle(await this.cosign.get(request.id, { sync: true })));
+        } catch {
+          return { status: 'cosign_pending', request };
+        }
+      }
+      const code = err instanceof PollarApiError ? err.code : undefined;
+      let details = err instanceof Error ? err.message : undefined;
+      if (err instanceof PollarApiError && code === 'SDK_COSIGN_VERIFICATION_FAILED') {
+        details = stringField(err.body.verification, 'reason') ?? details;
+      }
+      await this.cosign.reject(request).catch((rejectErr) => {
+        this._log.warn('[PollarClient] could not reject a co-sign request after a failed proof signing', rejectErr);
       });
       if (code === 'SDK_COSIGN_DEVICE_NOT_ENROLLED') this._emitDeviceNotEnrolled();
       return { status: 'error', ...(details && { details }), ...(code && { code }) };
