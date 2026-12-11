@@ -3466,7 +3466,7 @@ export class PollarClient {
             : { status: 'error', code: 'SDK_COSIGN_NO_SIGNATURE', details: 'the approved request carries no signature' },
         );
       }
-      if (!error && data?.success && data.content?.signature) {
+      if (!error && data?.success && data.content && 'signature' in data.content) {
         return {
           status: 'signed',
           signature: data.content.signature,
@@ -3539,7 +3539,7 @@ export class PollarClient {
             : { status: 'error', code: 'SDK_COSIGN_NO_SIGNATURE', details: 'the approved request carries no signature' },
         );
       }
-      if (!error && data?.success && data.content?.signedXdr) {
+      if (!error && data?.success && data.content && 'signedXdr' in data.content) {
         return { status: 'signed', signedXdr: data.content.signedXdr, signerAddress: data.content.signerAddress };
       }
       const { code, details } = apiErrorFields(error);

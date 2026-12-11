@@ -849,7 +849,7 @@ export interface paths {
         put?: never;
         /**
          * Sign a message (SEP-53 ownership proof, embedded)
-         * @description Signs a plaintext message with the user's embedded wallet using the SEP-53 "Stellar Signed Message" framing. Returns the base64 signature and signer address. Only for a wallet whose key Pollar holds; any other wallet answers 422 SDK_STELLAR_SERVER_CANNOT_SIGN and signs client-side or on the device.
+         * @description Signs a plaintext message with the user's embedded wallet using the SEP-53 "Stellar Signed Message" framing. Returns the base64 signature and signer address. A co-signed wallet answers 202 SDK_COSIGN_PENDING with a request the user's device approves; the approved request carries the signature. An external or contract wallet answers 422 SDK_STELLAR_SERVER_CANNOT_SIGN and signs client-side.
          */
         post: operations["postStellarSep53Sign"];
         delete?: never;
@@ -869,7 +869,7 @@ export interface paths {
         put?: never;
         /**
          * Sign a SEP-10 web-auth challenge (ownership proof, embedded)
-         * @description Signs a verifier-issued SEP-10 challenge transaction with the user's embedded wallet. wallet-service validates the challenge is a harmless, un-submittable SEP-10 tx before signing. Only for a wallet whose key Pollar holds; any other wallet answers 422 SDK_STELLAR_SERVER_CANNOT_SIGN and signs client-side or on the device.
+         * @description Signs a verifier-issued SEP-10 challenge transaction with the user's embedded wallet. wallet-service validates the challenge is a harmless, un-submittable SEP-10 tx before signing. A co-signed wallet answers 202 SDK_COSIGN_PENDING with a request the user's device approves (only a challenge for this wallet, and for the webAuthDomain given); the approved request carries the signed XDR. An external or contract wallet answers 422 SDK_STELLAR_SERVER_CANNOT_SIGN and signs client-side.
          */
         post: operations["postStellarSep10Sign"];
         delete?: never;
@@ -8086,6 +8086,69 @@ export interface operations {
                     };
                 };
             };
+            /** @description Co-signed wallet: the request the user approves on their device */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "SDK_COSIGN_PENDING";
+                        /** @constant */
+                        success: true;
+                        content: {
+                            pendingSignature: {
+                                /** @constant */
+                                kind: "cosign";
+                                request: {
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
+                                    /** @enum {string} */
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                    /** @enum {string} */
+                                    status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
+                                    subOrgId: string;
+                                    activityId: string | null;
+                                    fingerprint: string | null;
+                                    signWith: string;
+                                    account?: string;
+                                    unsignedPayload: string;
+                                    payloadHash: string;
+                                    refreshable: boolean;
+                                    /** @enum {string} */
+                                    intent: "sign" | "sign_and_send" | "account_create" | "add_accounts";
+                                    operation?: string;
+                                    summary?: string;
+                                    details?: {
+                                        [key: string]: unknown;
+                                    };
+                                    stepKey?: string;
+                                    signedXdr?: string;
+                                    signedAuthEntry?: string;
+                                    signature?: string;
+                                    appPaysFee: boolean;
+                                    submit?: {
+                                        hash: string;
+                                        /** @enum {string} */
+                                        status: "PENDING" | "SUCCESS" | "FAILED";
+                                        resultCode?: string;
+                                        message?: string;
+                                        code?: string;
+                                        sponsored?: boolean;
+                                    };
+                                    txRecordId?: string;
+                                    failureReason?: string;
+                                    expiresAt: string;
+                                    createdAt: string;
+                                    resolvedAt: string | null;
+                                };
+                            };
+                        };
+                    };
+                };
+            };
             /** @description Validation error */
             400: {
                 headers: {
@@ -8146,7 +8209,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description SDK_STELLAR_SERVER_CANNOT_SIGN: the wallet's key is not Pollar's (co-signed, external or contract wallet) */
+            /** @description SDK_STELLAR_SERVER_CANNOT_SIGN: the wallet is external or a contract wallet, whose key neither Pollar nor Turnkey holds */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -8214,6 +8277,69 @@ export interface operations {
                     };
                 };
             };
+            /** @description Co-signed wallet: the request the user approves on their device */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "SDK_COSIGN_PENDING";
+                        /** @constant */
+                        success: true;
+                        content: {
+                            pendingSignature: {
+                                /** @constant */
+                                kind: "cosign";
+                                request: {
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
+                                    /** @enum {string} */
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                    /** @enum {string} */
+                                    status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
+                                    subOrgId: string;
+                                    activityId: string | null;
+                                    fingerprint: string | null;
+                                    signWith: string;
+                                    account?: string;
+                                    unsignedPayload: string;
+                                    payloadHash: string;
+                                    refreshable: boolean;
+                                    /** @enum {string} */
+                                    intent: "sign" | "sign_and_send" | "account_create" | "add_accounts";
+                                    operation?: string;
+                                    summary?: string;
+                                    details?: {
+                                        [key: string]: unknown;
+                                    };
+                                    stepKey?: string;
+                                    signedXdr?: string;
+                                    signedAuthEntry?: string;
+                                    signature?: string;
+                                    appPaysFee: boolean;
+                                    submit?: {
+                                        hash: string;
+                                        /** @enum {string} */
+                                        status: "PENDING" | "SUCCESS" | "FAILED";
+                                        resultCode?: string;
+                                        message?: string;
+                                        code?: string;
+                                        sponsored?: boolean;
+                                    };
+                                    txRecordId?: string;
+                                    failureReason?: string;
+                                    expiresAt: string;
+                                    createdAt: string;
+                                    resolvedAt: string | null;
+                                };
+                            };
+                        };
+                    };
+                };
+            };
             /** @description Validation error */
             400: {
                 headers: {
@@ -8274,7 +8400,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description SDK_STELLAR_SERVER_CANNOT_SIGN: the wallet's key is not Pollar's (co-signed, external or contract wallet) */
+            /** @description SDK_STELLAR_SERVER_CANNOT_SIGN: the wallet is external or a contract wallet, whose key neither Pollar nor Turnkey holds */
             422: {
                 headers: {
                     [name: string]: unknown;
