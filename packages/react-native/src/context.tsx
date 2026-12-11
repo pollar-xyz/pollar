@@ -408,6 +408,21 @@ function ClientProvider({
     };
   }, [client, signedIn, recoveryWallet, recoveryTick]);
   const recoveryLocked = !!recovery && recovery.required && !recovery.configured;
+
+  // A wallet without a way back in is opened its recovery methods once per
+  // session, at sign-in, before it is asked to hold funds: the user adds one
+  // in the same step instead of finding out when a send is refused.
+  const recoveryPrompted = useRef(false);
+  useEffect(() => {
+    if (!signedIn) {
+      recoveryPrompted.current = false;
+      return;
+    }
+    if (recoveryLocked && !recoveryPrompted.current) {
+      recoveryPrompted.current = true;
+      setRecoveryModalOpen(true);
+    }
+  }, [signedIn, recoveryLocked]);
   const [custodyMigration, setCustodyMigration] = useState<CustodyMigrationState | null>(null);
   const [custodyMigrationTick, setCustodyMigrationTick] = useState(0);
   const refreshCustodyMigration = useCallback(() => setCustodyMigrationTick((t) => t + 1), []);

@@ -12223,6 +12223,8 @@ export interface operations {
                                 credentialId: string;
                                 name: string;
                                 createdAt: string;
+                                provider: string | null;
+                                synced: boolean | null;
                             }[];
                             devices: {
                                 apiKeyId: string;
@@ -12230,6 +12232,7 @@ export interface operations {
                                 publicKey: string;
                                 createdAt: string;
                             }[];
+                            onlyDeviceBound: boolean;
                         };
                     };
                 };
