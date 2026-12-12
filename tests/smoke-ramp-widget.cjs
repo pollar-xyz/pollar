@@ -1208,11 +1208,13 @@ async function findRoutes(ui, calls) {
   {
     const brl = { kind: 'fiat', currency: 'BRL', rail: 'PIX', country: 'BR' };
     const xlm = { kind: 'asset', code: 'XLM', identifier: null, chain: 'STELLAR' };
+    const usdcPolygon = { kind: 'asset', code: 'USDC', identifier: '0xpolygon', chain: 'POLYGON' };
     const routesFor = {
       ONRAMP: [
         { fiat: bob, asset: usdc, legs: ['PROVIDER_ONRAMP'] },
         { fiat: brl, asset: xlm, legs: ['PROVIDER_ONRAMP'] },
         { fiat: brl, asset: usdc, legs: ['PROVIDER_ONRAMP'] },
+        { fiat: brl, asset: usdcPolygon, legs: ['PROVIDER_ONRAMP'] },
       ],
       // Brazil does not sell.
       OFFRAMP: [{ fiat: bob, asset: usdc, legs: ['PROVIDER_OFFRAMP'] }],
@@ -1238,7 +1240,10 @@ async function findRoutes(ui, calls) {
       root.render(
         h(
           PollarProvider,
-          { client, appConfig: { application: { name: 'Fixture', network: 'mainnet', chains: ['STELLAR'] }, styles: {} } },
+          {
+            client,
+            appConfig: { application: { name: 'Fixture', network: 'mainnet', chains: ['STELLAR', 'POLYGON'] }, styles: {} },
+          },
           h(Host),
         ),
       );
@@ -1260,6 +1265,14 @@ async function findRoutes(ui, calls) {
     assert.equal(value('#pollar-ramp-asset'), 'USDC:STELLAR:GA5Z', 'the seeded asset, not the country first one');
     assert.equal(value('#pollar-ramp-amount'), '50');
     assert.deepEqual(calls.at(-1), ['getRampRoutes', 'ONRAMP']);
+
+    // `chain` picks the asset's network; one the country does not offer it on falls back to its first.
+    await open({ country: 'BR', asset: 'USDC', chain: 'polygon' });
+    assert.equal(value('#pollar-ramp-asset'), 'USDC:POLYGON:0xpolygon', 'the seeded network');
+    await open({ country: 'BR', asset: 'USDC', chain: 'SOLANA' });
+    assert.equal(value('#pollar-ramp-asset'), 'USDC:STELLAR:GA5Z', 'a network not offered: the asset on its first one');
+    await open({ country: 'BR', chain: 'POLYGON' });
+    assert.equal(value('#pollar-ramp-asset'), 'USDC:POLYGON:0xpolygon', 'the network alone picks its asset');
 
     await open({ country: 'BR', direction: 'sell' });
     assert.deepEqual(calls.at(-1), ['getRampRoutes', 'OFFRAMP'], 'the reopen keeps the requested direction');

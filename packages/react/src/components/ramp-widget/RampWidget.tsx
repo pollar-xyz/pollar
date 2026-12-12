@@ -55,6 +55,8 @@ export interface RampModalOptions {
   rail?: string;
   /** e.g. 'USDC'. */
   asset?: string;
+  /** The network the asset is received or sold on, e.g. 'POLYGON'; the asset's first network when left out or not offered there. */
+  chain?: string;
   amount?: string;
 }
 
@@ -115,13 +117,18 @@ function seededSelection(
     country.fiats.find((f) => f.currency === wantedFiat) ??
     null;
   const resolvedFiat = fiat ?? country.fiats[0];
-  const asset = routes.find(
-    (r) =>
-      r.fiat.country === country.country &&
-      resolvedFiat !== undefined &&
-      fiatKey(r.fiat) === fiatKey(resolvedFiat) &&
-      r.asset.code.toUpperCase() === seed.asset?.trim().toUpperCase(),
-  )?.asset;
+  const wantedAsset = seed.asset?.trim().toUpperCase();
+  const wantedChain = seed.chain?.trim().toUpperCase();
+  const onFiat = routes.filter(
+    (r) => r.fiat.country === country.country && resolvedFiat !== undefined && fiatKey(r.fiat) === fiatKey(resolvedFiat),
+  );
+  const asset =
+    wantedAsset || wantedChain
+      ? (onFiat.find(
+          (r) =>
+            (!wantedAsset || r.asset.code.toUpperCase() === wantedAsset) && (!wantedChain || r.asset.chain === wantedChain),
+        )?.asset ?? (wantedAsset ? onFiat.find((r) => r.asset.code.toUpperCase() === wantedAsset)?.asset : undefined))
+      : undefined;
   const amount = seed.amount?.trim() ?? '';
   return {
     country: country.country,

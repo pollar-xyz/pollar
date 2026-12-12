@@ -693,6 +693,10 @@ SDK_WALLET_RECOVERY_REQUIRED` when a co-signed wallet without a recovery
   Web and React Native.
 - The ramp widget's back arrow sits beside the step's title; it overlapped the
   title on the routes screen.
+- **The ramp's options take `chain`.** `openRampModal({ asset: 'USDC', chain:
+'POLYGON' })` and `<RampWidget initial>` open on the asset on that network;
+  `chain` alone picks the first asset on it, and a network the country does not
+  offer the asset on opens on its first one. Web and React Native.
 - **The ramp's options take `rail`.** `openRampModal({ fiat: 'USD', rail:
 'BANK_TRANSFER' })` and `<RampWidget initial>` open on that way to pay or be
   paid when the country offers it, and on the fiat's first rail otherwise. Web
