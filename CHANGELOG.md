@@ -17,6 +17,21 @@
 > Solana Wallet Standard adapters stay at `0.12.0`; their `^0.12.0` core range
 > accepts 0.12.1.
 
+- **New: `config.fetch`.** The `fetch` every request of the client goes out
+  through: the Pollar API, the login status polling and the co-signing
+  recovery. It defaults to the global `fetch`. Expo SDK 58 replaces the global
+  `fetch` with `expo/fetch`, whose responses are not the global `Response`, and
+  the SDK's HTTP layer refused every answer with "onResponse: must return new
+  Response()"; pass React Native's own `whatwg-fetch` there. A value that is not
+  a function is refused when the client is built.
+- **A card provider registration waits up to 60s.** It runs the provider's
+  sign-up and KYC in one call, and 30s cut registrations the server went on to
+  finish. Sending it again after a cut is safe: it answers `registered`.
+- **The KYC modal says why a verification could not start.** sdk-api answers a
+  refused `POST /kyc/start` with a `reason` (`country_required`,
+  `country_not_supported`, `level_not_supported`) and the field in `details`;
+  the web and React Native modals show a text for each, in English, Spanish and
+  Portuguese, in place of the generic one.
 - **`getWallets()` always lists the wallet the user signed in with, and the
   rail wallets.** On an app with no chains on, an external-wallet login left
   `getWallets()` empty while `getWallet()` returned that wallet. With sdk-api's
