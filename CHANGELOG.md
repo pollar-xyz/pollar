@@ -674,6 +674,11 @@ SDK_WALLET_RECOVERY_REQUIRED` when a co-signed wallet without a recovery
   id the route key now includes, so two routes with the same steps through
   different providers are no longer mistaken for each other. Web and React
   Native.
+- **The co-sign prompt waits for a Polygon or Solana transfer to confirm,
+  then closes.** A transaction sent and not yet confirmed is read again
+  (`client.cosign.get(id, { sync: true })`, which asks sdk-api to check the
+  chain) every few seconds; the prompt closes as soon as it is confirmed. A
+  Stellar send is confirmed when it is sent. Web and React Native.
 - **A CCTP approve for more than the transfer says so.** When the app
   pre-approves USDC for Circle CCTP (Dashboard > Wallets > Settings, 1000 USDC
   by default), the step's `flow.from` carries `maximum: true` and the review

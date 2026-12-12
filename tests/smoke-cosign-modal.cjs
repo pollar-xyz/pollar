@@ -108,8 +108,19 @@ function fakeClient({ quorum = { ok: true } } = {}) {
         await new Promise((resolve) => setTimeout(resolve, 40));
         return { ok: true };
       },
+      // A re-read of the resolved request: with `confirmed` set, the chain has answered since.
+      get: async () => {
+        client.calls.get++;
+        if (client.confirmed) {
+          state = { pending: [], lastResolved: client.confirmed };
+          emit();
+          return client.confirmed;
+        }
+        return state.lastResolved;
+      },
     },
-    calls: { pending: 0, inspectQuorum: 0, verify: 0 },
+    confirmed: null,
+    calls: { pending: 0, inspectQuorum: 0, verify: 0, get: 0 },
   };
   return client;
 }
@@ -234,10 +245,17 @@ async function mount(element) {
     ['sent and confirmed', { ...request, status: 'APPROVED', submit: { hash: sentHash, status: 'SUCCESS' } }, true],
     ['sent, not yet confirmed', { ...request, status: 'APPROVED', submit: { hash: sentHash, status: 'PENDING' } }, false],
     ['signed for the app to send', { ...request, status: 'APPROVED', signedXdr: 'AAAA' }, false],
+    // Sent and unconfirmed, then the chain answers: the prompt reads it again and closes once it is confirmed.
+    [
+      'sent, then confirmed on a re-read',
+      { ...request, status: 'APPROVED', submit: { hash: sentHash, status: 'PENDING' } },
+      false,
+      { ...request, status: 'APPROVED', submit: { hash: sentHash, status: 'SUCCESS' } },
+    ],
   ];
   for (const platform of ['web', 'react-native']) {
     console.log(`\n── 3. ${platform} auto-close ─────────────────────────────`);
-    for (const [name, resolved, closes] of outcomes) {
+    for (const [name, resolved, closes, confirmedLater] of outcomes) {
       const client = fakeClient();
       let closed = 0;
       const onClose = () => closed++;
@@ -286,6 +304,12 @@ async function mount(element) {
       await wait(50);
       check(`${name}: shows no countdown`, () => assert.doesNotMatch(view.container.textContent, /Closing in/));
       check(closes ? `${name}: closes at once` : `${name}: stays up`, () => assert.equal(closed, closes ? 1 : 0));
+      if (confirmedLater) {
+        client.confirmed = confirmedLater;
+        await wait(3_800);
+        check(`${name}: reads the request again`, () => assert.ok(client.calls.get >= 1));
+        check(`${name}: closes once confirmed`, () => assert.equal(closed, 1));
+      }
       await view.unmount();
     }
   }

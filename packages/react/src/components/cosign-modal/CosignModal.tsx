@@ -24,6 +24,8 @@ import { PollarOverlay } from '../PollarOverlay';
 
 /** How often the prompt looks for the next request while a flow says one is coming. */
 const NEXT_REQUEST_EVERY_MS = 2_000;
+/** How often the prompt reads a sent transaction again while its chain has not confirmed it. */
+const CONFIRMATION_EVERY_MS = 3_000;
 /** How often a device that is not linked yet looks whether it has been added. */
 const LINK_CHECK_EVERY_MS = 3_000;
 
@@ -174,6 +176,13 @@ export function CosignPrompt({ nextStep = null, onClose, inline = false }: Cosig
   // A flow with another approval coming keeps the prompt up and shows that request when it arrives.
   const awaitingNext = sent && !!nextStep;
   const closeNow = !awaitingNext && (confirmed || silent);
+  // A transaction sent and not yet confirmed: read the request again until its chain answers, then close on success.
+  const confirming = !!done && done.submit?.status === 'PENDING' && !nextStep;
+  const doneId = done?.id;
+  useEffect(() => {
+    if (!confirming || !doneId) return;
+    return startBackoffPoll(() => getClient().cosign.get(doneId, { sync: true }), CONFIRMATION_EVERY_MS);
+  }, [confirming, doneId, getClient]);
   useEffect(() => {
     if (!awaitingNext) return;
     return startBackoffPoll(refresh, NEXT_REQUEST_EVERY_MS);
