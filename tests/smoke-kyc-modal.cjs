@@ -43,6 +43,21 @@ const { KycModalTemplate } = load('packages/react/src/components/kyc-modal/KycMo
     assert.match(kycErrorMessage(credits, 'start', 'es'), /temporalmente/, pkg);
     const disabled = new PollarApiError('SDK_KYC_NOT_CONFIGURED', { code: 'SDK_KYC_NOT_CONFIGURED', reason: 'kyc_disabled' });
     assert.match(kycErrorMessage(disabled, 'start', 'en'), /not available for this app yet/, pkg);
+
+    // A refused start names what to change, in every language, on web and React Native alike.
+    const refused = (reason) =>
+      new PollarApiError('VALIDATION_ERROR', { code: 'VALIDATION_ERROR', success: false, ...(reason ? { reason } : {}) });
+    for (const language of ['en', 'es', 'pt']) {
+      const generic = kycErrorMessage(refused(), 'start', language);
+      const texts = ['country_required', 'country_not_supported', 'level_not_supported'].map((reason) =>
+        kycErrorMessage(refused(reason), 'start', language),
+      );
+      for (const text of texts) assert.notEqual(text, generic, `${pkg} ${language}: a reason gets its own text`);
+      assert.equal(new Set(texts).size, texts.length, `${pkg} ${language}: each reason reads differently`);
+      assert.equal(kycErrorMessage(refused('something_new'), 'start', language), generic, `${pkg} ${language}`);
+    }
+    assert.match(kycErrorMessage(refused('country_required'), 'start', 'es'), /país/, pkg);
+    assert.match(kycErrorMessage(refused('country_not_supported'), 'start', 'pt'), /país/, pkg);
   }
 }
 const props = {

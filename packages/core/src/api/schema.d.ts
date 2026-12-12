@@ -1879,7 +1879,7 @@ export interface paths {
         put?: never;
         /**
          * Start a KYC session
-         * @description Creates a session through a configured KYC adapter. Returns the local sessionId and verification URL. Expiry comes from the provider. Supply country for global/multi-country providers and reuse idempotencyKey for retries. Unconfigured providers return 503.
+         * @description Creates a session through a configured KYC adapter. Returns the local sessionId and verification URL. Expiry comes from the provider. Supply country for global/multi-country providers and reuse idempotencyKey for retries. Unconfigured providers return 503. A 400 `VALIDATION_ERROR` with a `reason` names what to change: `country_required` (the option serves more than one country and none was sent), `country_not_supported` or `level_not_supported`; `details` points at the field.
          */
         post: operations["postKycStart"];
         delete?: never;

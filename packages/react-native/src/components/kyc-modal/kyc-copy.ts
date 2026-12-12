@@ -62,6 +62,12 @@ export const KYC_COPY: Record<PollarLanguage, KycCopy> = {
       SDK_KYC_PROVIDER_NOT_ENABLED: 'This verification option is no longer available. Refresh to see the current options.',
       SDK_RAMPS_PROVIDER_NOT_CONFIGURED: 'This route is not set up for identity verification yet.',
       VALIDATION_ERROR: 'This verification option could not be started. Please try again or choose another option.',
+      'VALIDATION_ERROR:country_required':
+        "This verification needs your country, and the app did not send it. Please contact the app's support.",
+      'VALIDATION_ERROR:country_not_supported':
+        'This verification option is not available in your country. Please choose another option.',
+      'VALIDATION_ERROR:level_not_supported':
+        "This verification option is not set up for this app yet. Please contact the app's support.",
     },
     loadFailed: 'Could not load verification options. Please refresh to try again.',
     startFailed: 'Could not start verification. Please try again.',
@@ -133,6 +139,11 @@ export const KYC_COPY: Record<PollarLanguage, KycCopy> = {
         'Esta opción de verificación ya no está disponible. Actualiza para ver las opciones actuales.',
       SDK_RAMPS_PROVIDER_NOT_CONFIGURED: 'Esta ruta todavía no está configurada para la verificación de identidad.',
       VALIDATION_ERROR: 'No se pudo iniciar esta opción de verificación. Intenta de nuevo o elige otra opción.',
+      'VALIDATION_ERROR:country_required':
+        'Esta verificación necesita tu país y la app no lo envió. Contacta al soporte de la app.',
+      'VALIDATION_ERROR:country_not_supported': 'Esta opción de verificación no está disponible en tu país. Elige otra opción.',
+      'VALIDATION_ERROR:level_not_supported':
+        'Esta opción de verificación todavía no está configurada para esta app. Contacta al soporte de la app.',
     },
     loadFailed: 'No se pudieron cargar las opciones de verificación. Actualiza para intentar de nuevo.',
     startFailed: 'No se pudo iniciar la verificación. Intenta de nuevo.',
@@ -203,6 +214,12 @@ export const KYC_COPY: Record<PollarLanguage, KycCopy> = {
       SDK_KYC_PROVIDER_NOT_ENABLED: 'Esta opção de verificação não está mais disponível. Atualize para ver as opções atuais.',
       SDK_RAMPS_PROVIDER_NOT_CONFIGURED: 'Esta rota ainda não está configurada para a verificação de identidade.',
       VALIDATION_ERROR: 'Não foi possível iniciar esta opção de verificação. Tente de novo ou escolha outra opção.',
+      'VALIDATION_ERROR:country_required':
+        'Esta verificação precisa do seu país, e o app não o enviou. Entre em contato com o suporte do app.',
+      'VALIDATION_ERROR:country_not_supported':
+        'Esta opção de verificação não está disponível no seu país. Escolha outra opção.',
+      'VALIDATION_ERROR:level_not_supported':
+        'Esta opção de verificação ainda não está configurada para este app. Entre em contato com o suporte do app.',
     },
     loadFailed: 'Não foi possível carregar as opções de verificação. Atualize para tentar de novo.',
     startFailed: 'Não foi possível iniciar a verificação. Tente de novo.',
