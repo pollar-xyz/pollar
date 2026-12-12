@@ -6923,12 +6923,14 @@ export class PollarClient {
     // A co-signed wallet may have setup waiting for the user's vote (its
     // account creation, a trustline the app enabled): read the list once the
     // session is in place so the store, and the UI, show it. Custodial wallets
-    // get an empty list back.
+    // get an empty list back. A user who signed in with their own wallet holds
+    // their Turnkey wallets in `wallets[]` only, and the request that adds a
+    // chain to them waits there too.
+    const holdsPlatformWallet = (w: PollarPersistedWallet | undefined) => w?.type === 'internal' && !!w.address;
     if (
       !wasAuthenticated &&
       next.step === 'authenticated' &&
-      next.session?.wallet?.type === 'internal' &&
-      next.session.wallet.address &&
+      (holdsPlatformWallet(next.session?.wallet) || (next.session?.wallets ?? []).some(holdsPlatformWallet)) &&
       !this._cosignManual
     ) {
       void this.cosign.pending().catch((err) => {
