@@ -94,3 +94,27 @@ test('a refusal without an IPv4 host, or another error, is not retried', async (
   await assert.rejects(submitCardProviderRegistration(createApiClient(API, { retry: { attempts: 1 } }), 'prov'));
   assert.equal(again.length, 1);
 });
+
+test('a registration gets its own time budget, past the client default, and the budget header stays local', async () => {
+  const delayed = (ms: number, body: () => Response) =>
+    new Promise<Response>((resolve) => setTimeout(() => resolve(body()), ms));
+  const sent: Array<string | null> = [];
+  globalThis.fetch = (async (input: Request) => {
+    sent.push(input.headers.get('x-pollar-timeout-ms'));
+    return delayed(150, () =>
+      json(200, {
+        code: 'SDK_REQUIREMENT_CARD_REGISTRATION_SUBMITTED',
+        success: true,
+        content: { cardProviderId: 'prov', status: 'registered' },
+      }),
+    );
+  }) as typeof fetch;
+  // A client default far below the provider's answer time: the registration still waits for it.
+  const api = createApiClient(API, { timeoutMs: 50, retry: { attempts: 1 } });
+  assert.deepEqual(await submitCardProviderRegistration(api, 'prov'), { cardProviderId: 'prov', status: 'registered' });
+  assert.deepEqual(sent, [null]);
+  // The same answer time on a call with no budget of its own is cut at the default.
+  await assert.rejects(
+    api.GET('/requirements/card-registration/{cardProviderId}', { params: { path: { cardProviderId: 'prov' } } }),
+  );
+});
