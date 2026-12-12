@@ -532,6 +532,8 @@ export class PollarClient {
   private readonly _submitTimeoutMs: number;
   /** Per-request budget for `POST /auth/login` (PollarClientConfig.loginTimeoutMs). */
   private readonly _loginTimeoutMs: number;
+  /** PollarClientConfig.fetch; undefined sends through the global `fetch`. */
+  private readonly _fetch: typeof fetch | undefined;
   /** Updated by the request middleware. Read by the silent-refresh scheduler
    *  to skip proactive refreshes after `maxIdleMs` of no HTTP activity. */
   private _lastRequestAt: number = Date.now();
@@ -717,6 +719,10 @@ export class PollarClient {
     this._requestTimeoutMs = config.requestTimeoutMs ?? 10_000;
     this._submitTimeoutMs = config.submitTimeoutMs ?? 30_000;
     this._loginTimeoutMs = config.loginTimeoutMs ?? 45_000;
+    if (config.fetch !== undefined && typeof config.fetch !== 'function') {
+      throw new TypeError('[PollarClient] config.fetch must be a function');
+    }
+    this._fetch = config.fetch;
     this._openAuthUrl = config.openAuthUrl ?? defaultWebOAuthOpener;
     // `window.location` can be absent even when `isBrowser` is true (some
     // webview/SSR shims expose a partial `window`); read it defensively so the
@@ -758,6 +764,7 @@ export class PollarClient {
       // the cloned request's header - it hands each new attempt back here to be
       // signed afresh. See `_resignForRetry`.
       resignRetry: (request) => this._resignForRetry(request),
+      fetch: this._fetch,
     });
     this._wireMiddlewares();
 
@@ -772,6 +779,7 @@ export class PollarClient {
       networkPassphrase: () => this._networkPassphrase(),
       onRequest: (request) => this._noteCosignRequest(request),
       ...(config.recoveryPasskey ? { recoveryPasskey: config.recoveryPasskey } : {}),
+      ...(this._fetch ? { fetch: this._fetch } : {}),
     });
 
     // Stellar SEP ownership-proof namespace. Thin object over the private
@@ -1458,7 +1466,7 @@ export class PollarClient {
     // back to the 10s default and could cut a submit that is actually working.
     // KYC session creation waits on the vendor and gets the same budget.
     const isSubmit = /\/(tx\/(submit|sign-and-send|build-sign-submit)|kyc\/start)(\?|$)/.test(originalRequest.url);
-    return fetchWithTimeout(retried, isSubmit ? this._submitTimeoutMs : this._requestTimeoutMs);
+    return fetchWithTimeout(retried, isSubmit ? this._submitTimeoutMs : this._requestTimeoutMs, this._fetch);
   }
 
   // --- Refresh (race-safe singleton) ---------------------------------------
@@ -6244,6 +6252,7 @@ export class PollarClient {
       // status endpoint instead. `isBrowser` is false in RN and SSR alike.
       useStreaming: isBrowser,
       loginTimeoutMs: this._loginTimeoutMs,
+      fetch: this._fetch,
       signal,
       // Suppress terminal writes from a flow that was CANCELLED or SUPERSEDED
       // (its `signal` is aborted) so a late-resolving loser can't clobber the

@@ -53,7 +53,7 @@ export interface CosignRecoveryDeps {
   ) => Promise<CosignRelayContent>;
   devices: () => Promise<CosignDevicesContent>;
   passkey?: RecoveryPasskeyCeremony;
-  /** Overridable for tests. */
+  /** PollarClientConfig.fetch; the global `fetch` when unset. */
   fetch?: typeof fetch;
   /** Turnkey's crypto helpers, loaded on first use; overridable for tests. */
   turnkeyCrypto?: () => Promise<TurnkeyCrypto>;

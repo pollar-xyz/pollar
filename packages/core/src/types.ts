@@ -270,6 +270,17 @@ export interface PollarClientConfig {
    */
   retry?: PollarRetryConfig;
   /**
+   * The `fetch` every request of this client goes out through: the Pollar API,
+   * the login status polling and the co-signing recovery. Defaults to the
+   * global `fetch`, looked up on each request.
+   *
+   * Its responses must be instances of the global `Response`, which the SDK's
+   * HTTP layer checks. Expo replaces the global `fetch` with `expo/fetch`,
+   * whose responses are not: on Expo, pass one whose responses are, such as
+   * React Native's own `whatwg-fetch` implementation.
+   */
+  fetch?: typeof fetch;
+  /**
    * Pluggable DPoP key manager. Defaults to `defaultKeyManager(storage,
    * apiKey)`: WebCrypto in browsers, `@noble/curves` in RN.
    */

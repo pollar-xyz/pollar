@@ -7,7 +7,7 @@ import { authErrorMessage, extractErrorCode, resolveAuthError } from './errorMes
 import { logApiError } from './logging';
 
 export async function authenticate(clientSessionId: string, deps: FlowDeps, expectedWallet?: string): Promise<void> {
-  const { api, logger, basePath, useStreaming, signal, setAuthState, storeSession, clearSession, loginTimeoutMs } = deps;
+  const { api, logger, basePath, useStreaming, signal, setAuthState, storeSession, clearSession, loginTimeoutMs, fetch } = deps;
 
   setAuthState({ step: 'authenticating' });
 
@@ -20,6 +20,7 @@ export async function authenticate(clientSessionId: string, deps: FlowDeps, expe
       useStreaming,
       signal,
       logger,
+      fetch,
     });
   } catch (err) {
     // Terminal session-status condition (invalid / expired). Reset to an error

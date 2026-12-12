@@ -58,6 +58,8 @@ export interface CosignManagerDeps {
   onRequest: (request: CosignRequest) => void;
   /** The passkey ceremony recovery uses; injected by the runtime layer. */
   recoveryPasskey?: RecoveryPasskeyCeremony;
+  /** PollarClientConfig.fetch, for the recovery calls that go out without the API client. */
+  fetch?: typeof fetch;
 }
 
 const SCHEME = 'SIGNATURE_SCHEME_TK_API_P256';
@@ -120,6 +122,7 @@ export class CosignManager {
       relayStamped: (path, body, stamp, stampHeader) => this.relayStamped(path, body, stamp, stampHeader),
       devices: () => this.devices(),
       ...(deps.recoveryPasskey ? { passkey: deps.recoveryPasskey } : {}),
+      ...(deps.fetch ? { fetch: deps.fetch } : {}),
     });
   }
 

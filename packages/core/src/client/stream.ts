@@ -176,6 +176,7 @@ export async function pollUntilFound(
   intervalMs = 500,
   signal?: AbortSignal,
   logger: PollarLogger = console,
+  fetchImpl: typeof fetch = (input, init) => fetch(input, init),
 ): Promise<Record<string, unknown>> {
   const url = `${baseUrl}/auth/session/status/${encodeURIComponent(clientSessionId)}/poll`;
   let backoff = intervalMs;
@@ -192,7 +193,7 @@ export async function pollUntilFound(
     let httpStatus = 0;
     let retryAfterMs: number | null = null;
     try {
-      const response = await fetch(url, { headers: { accept: 'application/json' }, signal: signal ?? null });
+      const response = await fetchImpl(url, { headers: { accept: 'application/json' }, signal: signal ?? null });
       httpStatus = response.status;
       retryAfterMs = parseRetryAfterMs(response.headers.get('Retry-After'));
       envelope = (await response.json().catch(() => null)) as StatusPollEnvelope | null;
@@ -242,6 +243,7 @@ export function waitForSessionReady(args: {
   signal?: AbortSignal;
   logger?: PollarLogger;
   timeoutMs?: number;
+  fetch?: typeof fetch | undefined;
 }): Promise<Record<string, unknown>> {
   const { api, baseUrl, clientSessionId, check, useStreaming, retryDelayMs, signal, logger = console } = args;
   const timeoutMs = args.timeoutMs ?? LOGIN_FLOW_TIMEOUT_MS;
@@ -266,7 +268,7 @@ export function waitForSessionReady(args: {
 
   const run = useStreaming
     ? streamUntilFound(api, clientSessionId, check, retryDelayMs ?? 200, controller.signal, logger)
-    : pollUntilFound(baseUrl, clientSessionId, check, retryDelayMs ?? 500, controller.signal, logger);
+    : pollUntilFound(baseUrl, clientSessionId, check, retryDelayMs ?? 500, controller.signal, logger, args.fetch);
 
   return run
     .catch((err: unknown) => {

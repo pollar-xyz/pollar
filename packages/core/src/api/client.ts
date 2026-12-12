@@ -26,6 +26,8 @@ export interface ApiClientOptions {
    * never has to carry a body across.
    */
   resignRetry?: ((request: Request) => Promise<Request | null>) | undefined;
+  /** The fetch every request goes out through. Defaults to the global `fetch`, looked up on each call. */
+  fetch?: typeof fetch | undefined;
 }
 
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -61,14 +63,18 @@ function backoffDelay(attempt: number, baseDelayMs: number): number {
  * and calls `fetch` directly, bypassing openapi-fetch's configured fetch) gets
  * the same timeout protection.
  */
-export async function fetchWithTimeout(request: Request, timeoutMs: number): Promise<Response> {
-  if (!timeoutMs || timeoutMs <= 0) return fetch(request);
+export async function fetchWithTimeout(
+  request: Request,
+  timeoutMs: number,
+  fetchImpl: typeof fetch = (input, init) => fetch(input, init),
+): Promise<Response> {
+  if (!timeoutMs || timeoutMs <= 0) return fetchImpl(request);
 
   const timeout = timeoutController(timeoutMs);
   // Abort the underlying fetch when the timeout (or the caller) fires so a
   // well-behaved runtime frees the socket instead of leaking it.
   const combined = anySignal([request.signal, timeout.signal]);
-  const fetchPromise = fetch(request, { signal: combined.signal });
+  const fetchPromise = fetchImpl(request, { signal: combined.signal });
 
   try {
     // Race the fetch against the timeout. The abort above is the clean path, but
@@ -125,6 +131,7 @@ function makeRetryingFetch(
   timeoutMs: number,
   retry: Required<PollarRetryConfig>,
   resignRetry?: ApiClientOptions['resignRetry'],
+  fetchImpl?: typeof fetch,
 ) {
   const attempts = Math.max(1, retry.attempts);
   return async function retryingFetch(request: Request): Promise<Response> {
@@ -162,7 +169,7 @@ function makeRetryingFetch(
         attemptReq = resigned;
       }
       try {
-        return await fetchWithTimeout(attemptReq, effectiveTimeoutMs);
+        return await fetchWithTimeout(attemptReq, effectiveTimeoutMs, fetchImpl);
       } catch (err) {
         lastErr = err;
         // The CALLER aborted (cancellation / destroy) - never retry, propagate.
@@ -183,5 +190,5 @@ export function createApiClient(baseUrl: string, options: ApiClientOptions = {})
     attempts: options.retry?.attempts ?? DEFAULT_ATTEMPTS,
     baseDelayMs: options.retry?.baseDelayMs ?? DEFAULT_BASE_DELAY_MS,
   };
-  return createClient<paths>({ baseUrl, fetch: makeRetryingFetch(timeoutMs, retry, options.resignRetry) });
+  return createClient<paths>({ baseUrl, fetch: makeRetryingFetch(timeoutMs, retry, options.resignRetry, options.fetch) });
 }

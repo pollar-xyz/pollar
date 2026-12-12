@@ -35,6 +35,8 @@ export type FlowDeps = {
    * every other request would cut a login that is actually succeeding.
    */
   loginTimeoutMs: number;
+  /** PollarClientConfig.fetch, for the status polling that goes out without the API client. */
+  fetch?: typeof fetch | undefined;
   signal: AbortSignal;
   setAuthState: (state: AuthState) => void;
   /**
