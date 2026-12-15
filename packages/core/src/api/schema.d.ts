@@ -15636,7 +15636,7 @@ export interface operations {
                             corrections?: {
                                 keys: string[];
                                 codes: {
-                                    [key: string]: "invalid_cpf" | "invalid_postal_code" | "invalid_state" | "invalid_country" | "refused" | "review";
+                                    [key: string]: "invalid_cpf" | "invalid_postal_code" | "invalid_state" | "invalid_country" | "refused" | "review" | "in_use";
                                 };
                                 note: string | null;
                             } | null;

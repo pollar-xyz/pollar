@@ -47,6 +47,11 @@ for (const pkg of ['packages/react', 'packages/react-native']) {
     'Este CPF não é válido. Confira os dígitos.',
     `${pkg}: in each language`,
   );
+  assert.equal(
+    fieldErrorMessage('in_use', 'es'),
+    'Ya está en uso en el servicio de pagos. Usa otro.',
+    `${pkg}: a value the provider keeps on another customer asks for another one`,
+  );
   assert.deepEqual(
     JSON.parse(JSON.stringify(localFieldErrors([code, amount], { phone_country_code: '+591', amount: '5' }))),
     { phone_country_code: 'pattern' },

@@ -657,6 +657,10 @@ SDK_WALLET_RECOVERY_REQUIRED` when a co-signed wallet without a recovery
   place in the page, with a back arrow and a Back button to the amount instead
   of a close button; `KycModal`, `RequirementFormModal`, `RegistryCheckModal`
   and `ProviderRegistrationModal` take `inline` and `onBack` for it.
+- **A form answer the provider has on another customer says so.** The form
+  correction code `in_use` (an email or a phone the payment provider keeps
+  unique) opens the field marked "Already in use on the payment service. Use
+  another one.", in English, Spanish and Portuguese. Web and React Native.
 - **One route held back by a step opens the step.** When the amount has no
   quote and its only route waits on a verification step the user can take (a
   form, KYC, a registry check, a registration), Continue opens that step
