@@ -1063,6 +1063,62 @@ async function findRoutes(ui, calls) {
     client.destroy();
   }
 
+  // --- The user answers the order's approval: the order is read now; onSuccess hears it complete, once ---
+  {
+    const approval = order(
+      { kind: 'COSIGN_APPROVAL', actionId: 'approve-1', legIndex: 0, cosignRequestId: 'req-9', summary: 'Swap' },
+      { state: 'processing' },
+    );
+    let polls = 0;
+    let update = null;
+    const succeeded = [];
+    const { client } = fixtureClient({
+      listRampOrders: async () => ({ orders: [approval], nextCursor: null }),
+      getRampOrder: async () => approval,
+      pollRampOrder: async (_id, opts) => {
+        polls++;
+        update = opts.onUpdate;
+        return new Promise(() => {});
+      },
+    });
+    const listeners = new Set();
+    let cosignState = { pending: [] };
+    client.getCosignState = () => cosignState;
+    client.onCosignStateChange = (cb) => {
+      listeners.add(cb);
+      cb(cosignState);
+      return () => listeners.delete(cb);
+    };
+    const emit = async (next) => {
+      await act(async () => {
+        cosignState = next;
+        listeners.forEach((cb) => cb(next));
+        await new Promise((r) => setTimeout(r, 30));
+      });
+    };
+    client.cosign.pending = async () => [];
+    const ui = await mount(client, {}, { initial: { onSuccess: (o) => succeeded.push(o.id) } });
+    await ui.click(ui.button('Resume purchase'));
+    const following = polls;
+    assert.ok(following > 0, 'the resumed order is followed');
+    await emit({ pending: [], lastResolved: { id: 'other-request', status: 'APPROVED' } });
+    assert.equal(polls, following, 'another request does not touch the order');
+    await emit({ pending: [], lastResolved: { id: 'req-9', status: 'APPROVED' } });
+    assert.equal(polls, following + 1, 'the answered approval reads the order now');
+    const completed = order(null, { state: 'completed', nextPollAfter: null });
+    await act(async () => {
+      update(completed);
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    await act(async () => {
+      update({ ...completed });
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    assert.deepEqual(succeeded, ['order-0001'], 'heard once, with the order');
+    await ui.unmount();
+    client.destroy();
+  }
+
   // --- A route whose Polygon account waits on the device: no error, then the same route on a new quote ---
   {
     const polygonUsdt = { kind: 'asset', code: 'USDT', identifier: '0xusdt', chain: 'POLYGON' };

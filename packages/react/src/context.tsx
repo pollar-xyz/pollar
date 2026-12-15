@@ -278,7 +278,7 @@ interface PollarContextValue {
     onApproved?: () => void;
   }) => void;
   // ramps
-  /** Opens the ramp widget, on the direction, country, fiat, asset and amount given; without options, on its defaults. */
+  /** Opens the ramp widget, on the direction, country, fiat, asset and amount given; without options, on its defaults. `onSuccess` hears the order complete. */
   openRampModal: (options?: RampModalOptions) => void;
   // tx history
   txHistory: TxHistoryState;

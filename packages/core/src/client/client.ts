@@ -5220,8 +5220,9 @@ export class PollarClient {
 
   /**
    * Reads the order at the pace the server suggests until it settles (or `until`
-   * holds). A failed read goes to `onError` and is read again; only an order that
-   * no longer exists for this user ends it.
+   * holds), slower once it has waited on the user unchanged for 10 minutes. A failed
+   * read goes to `onError` and is read again; only an order that no longer exists
+   * for this user ends it.
    */
   pollRampOrder(
     id: string,

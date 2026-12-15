@@ -189,7 +189,7 @@ const fiatKey = (fiat: Pick<RampFiat, 'currency' | 'rail'>) => `${fiat.currency}
 const assetKey = (asset: Pick<RampAsset, 'code' | 'chain' | 'identifier'>) =>
   `${asset.code}:${asset.chain}:${asset.identifier ?? ''}`;
 
-/** Where the ramp widget opens: a starting point the user can change, never a lock. */
+/** Where the ramp widget opens, a starting point the user can change and never a lock, and what it reports back. */
 export interface RampModalOptions {
   direction?: 'buy' | 'sell';
   /** ISO 3166-1 alpha-2, e.g. 'BR'. */
@@ -203,6 +203,8 @@ export interface RampModalOptions {
   /** The network the asset is received or sold on, e.g. 'POLYGON'; the asset's first network when left out or not offered there. */
   chain?: string;
   amount?: string;
+  /** Hears an order the widget followed complete, once per order: not one that was already complete when it opened. */
+  onSuccess?: (order: RampOrder) => void;
 }
 
 /**
@@ -1424,6 +1426,19 @@ export function RampWidget({
     void resumeRoute(awaitingAccount.routeKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [awaitingAccount, resolvedRequest]);
+
+  // The user just answered the order's approval: read the order now, not at the pace of an order left waiting.
+  useEffect(() => {
+    if (approvalRequest && resolvedRequest?.id === approvalRequest) setPollKey((key) => key + 1);
+  }, [approvalRequest, resolvedRequest]);
+
+  const unfinishedOrders = useRef(new Set<string>());
+  const onSuccess = initial?.onSuccess;
+  useEffect(() => {
+    if (!order) return;
+    if (order.state !== 'completed') unfinishedOrders.current.add(order.id);
+    else if (unfinishedOrders.current.delete(order.id)) onSuccess?.(order);
+  }, [order, onSuccess]);
 
   /** Quotes the entered amount and shows the routes; the routes found and the ones held back, none when it failed. */
   async function handleFindRoute(): Promise<{ quotes: RampQuote[]; rejected: RampQuoteRejection[] }> {

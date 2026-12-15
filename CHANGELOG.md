@@ -693,6 +693,16 @@ SDK_WALLET_RECOVERY_REQUIRED` when a co-signed wallet without a recovery
   Web and React Native.
 - The ramp widget's back arrow sits beside the step's title; it overlapped the
   title on the routes screen.
+- **New: the ramp's options take `onSuccess`.** `openRampModal({ onSuccess:
+(order) => ... })` and `<RampWidget initial>` hear an order the widget
+  followed complete, once per order; an order already complete when the widget
+  opened is not reported. Web and React Native.
+- **`pollRampOrder` reads an order left waiting on the user less often.** An
+  order with a `pendingAction` that has not changed for 10 minutes is read at
+  most every 30 seconds, and after an hour every minute; any change goes back
+  to the server's pace (`nextPollAfter`). An order the engine is moving keeps
+  that pace. The ramp widget reads the order as soon as the user answers its
+  co-sign approval, so the slower pace never delays what follows.
 - **The ramp's options take `chain`.** `openRampModal({ asset: 'USDC', chain:
 'POLYGON' })` and `<RampWidget initial>` open on the asset on that network;
   `chain` alone picks the first asset on it, and a network the country does not
