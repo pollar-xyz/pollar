@@ -152,6 +152,7 @@ export {
   rampRailLabel,
   rampRequirementCopy,
   rampResolutionText,
+  rampRouteRejectionText,
   rampTrustlineAsset,
   rampTrustlineErrorText,
   rampWalletStep,

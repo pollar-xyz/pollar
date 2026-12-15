@@ -18,6 +18,7 @@ import {
   rampOrderResolutionText,
   rampOrderStopped,
   rampResolutionText,
+  rampRouteRejectionText,
   rampWalletStep,
 } from '../src/ramps/workflow';
 
@@ -256,6 +257,32 @@ test('no route the app must fix never sends the user to support with an order id
     assert.match(text, /not available/);
     assert.doesNotMatch(text, /support|order id/);
   }
+});
+
+// The Brazil on-ramp of 2026-12-04: the provider answered 525 for weeks, and every route
+// said it was retrying on its own while nothing retried.
+test('a route dropped because its provider is down says it is unavailable, never that it retries', () => {
+  const down = { code: 'PROVIDER_UNAVAILABLE', resolutionAction: 'automatic_retry' };
+  const trustline = { code: 'WALLET_TRUSTLINE_MISSING', resolutionAction: 'add_trustline' };
+  const unavailable = 'This route is not available right now. Try again later or choose another route.';
+
+  assert.equal(rampRouteRejectionText(down), unavailable);
+  assert.equal(
+    rampRouteRejectionText(down, 'es'),
+    'Esta ruta no está disponible en este momento. Intenta más tarde o elige otra ruta.',
+  );
+  // An order that failed keeps the retry text: there, the engine does retry.
+  assert.equal(rampResolutionText(down), 'Retrying on its own. You do not need to do anything.');
+  assert.equal(rampRouteRejectionText(trustline), rampResolutionText(trustline));
+
+  assert.equal(
+    rampNoRouteText([{ failure: down }, { failure: down }] as never),
+    'Payments with this method are not available right now. Try again later.',
+  );
+  assert.equal(
+    rampNoRouteText([{ failure: down }, { failure: trustline }] as never),
+    'No route is available right now. Check what each route needs, or try again later.',
+  );
 });
 
 test('an amount out of a route limits names the bound; without one the user is only asked for another amount', () => {

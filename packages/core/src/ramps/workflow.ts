@@ -175,6 +175,9 @@ const EN = {
   noRouteUnderReview: 'Your verification is under review. You do not need to do anything; refresh later to check again.',
   noRouteForPair: 'There is no route for this currency and asset right now. Choose another one.',
   noRouteForAmount: 'No route can take this amount right now. Try another amount.',
+  noRouteUnavailable: 'Payments with this method are not available right now. Try again later.',
+  noRouteRightNow: 'No route is available right now. Check what each route needs, or try again later.',
+  routeUnavailable: 'This route is not available right now. Try again later or choose another route.',
   processing: 'Processing',
   completed: 'Transfer completed',
   failed: 'Transfer did not go through',
@@ -263,6 +266,9 @@ const COPY: Record<PollarLanguage, typeof EN> = {
     noRouteUnderReview: 'Tu verificación está en revisión. No necesitas hacer nada; actualiza más tarde para volver a revisar.',
     noRouteForPair: 'No hay ninguna ruta para esta moneda y este activo en este momento. Elige otra.',
     noRouteForAmount: 'Ninguna ruta acepta este monto en este momento. Prueba con otro monto.',
+    noRouteUnavailable: 'Los pagos con este método no están disponibles en este momento. Intenta más tarde.',
+    noRouteRightNow: 'No hay ninguna ruta disponible en este momento. Revisa qué necesita cada ruta o intenta más tarde.',
+    routeUnavailable: 'Esta ruta no está disponible en este momento. Intenta más tarde o elige otra ruta.',
     processing: 'Procesando',
     completed: 'Transferencia completada',
     failed: 'La transferencia no se completó',
@@ -348,6 +354,9 @@ const COPY: Record<PollarLanguage, typeof EN> = {
       'Sua verificação está em análise. Você não precisa fazer nada; atualize mais tarde para conferir de novo.',
     noRouteForPair: 'Não há rota para esta moeda e este ativo no momento. Escolha outra.',
     noRouteForAmount: 'Nenhuma rota aceita este valor no momento. Tente outro valor.',
+    noRouteUnavailable: 'Os pagamentos com este método não estão disponíveis no momento. Tente mais tarde.',
+    noRouteRightNow: 'Nenhuma rota está disponível no momento. Veja o que cada rota precisa ou tente mais tarde.',
+    routeUnavailable: 'Esta rota não está disponível no momento. Tente mais tarde ou escolha outra rota.',
     processing: 'Processando',
     completed: 'Transferência concluída',
     failed: 'A transferência não foi concluída',
@@ -893,8 +902,24 @@ export function rampNoRouteText(
   }
   // Nothing was even tried: no rail joins this currency and asset, whatever the amount.
   if (!rejected.length) return copy.noRouteForPair;
-  const texts = [...new Set(rejected.map((r) => rampResolutionText(r.failure, language)))];
-  return texts.length === 1 ? texts[0]! : copy.noRouteForAmount;
+  if (rejected.every((r) => r.failure.resolutionAction === 'automatic_retry')) return copy.noRouteUnavailable;
+  const texts = [...new Set(rejected.map((r) => rampRouteRejectionText(r.failure, language)))];
+  if (texts.length === 1) return texts[0]!;
+  return rejected.some((r) => r.failure.resolutionAction === 'change_amount') ? copy.noRouteForAmount : copy.noRouteRightNow;
+}
+
+/**
+ * The text for a route dropped while quoting. Like `rampResolutionText`, except that
+ * `automatic_retry` says the route is unavailable: a quote has no order behind it,
+ * so nothing retries on the user's behalf, and a provider that is down can stay down
+ * for days.
+ */
+export function rampRouteRejectionText(
+  failure: Parameters<typeof rampResolutionText>[0],
+  language: PollarLanguage = 'en',
+): string {
+  if (failure.resolutionAction === 'automatic_retry') return COPY[language].routeUnavailable;
+  return rampResolutionText(failure, language);
 }
 
 /** What the provider says to do for the verification steps still on the user, joined; null when none says. */

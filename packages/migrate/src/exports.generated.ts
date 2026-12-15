@@ -418,6 +418,7 @@ export const TARGET_EXPORTS: Record<string, readonly string[]> = {
     'rampRailLabel',
     'rampRequirementCopy',
     'rampResolutionText',
+    'rampRouteRejectionText',
     'rampStepStatusText',
     'rampStepTitle',
     'rampSupportContact',
