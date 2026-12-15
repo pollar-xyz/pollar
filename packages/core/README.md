@@ -126,7 +126,7 @@ import 'react-native-polyfill-globals/auto'; // TextEncoder/TextDecoder + URL
 import { PollarClient } from '@pollar/core';
 import { createSecureStoreAdapter } from '@pollar/core/adapters/expo';
 
-// `await`: SecureStore is loaded via dynamic import.
+// The factory is async, like every storage factory.
 const storage = await createSecureStoreAdapter({
   // Default: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY
   // Prevents iCloud Keychain from carrying the key to another device.

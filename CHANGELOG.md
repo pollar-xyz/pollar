@@ -24,6 +24,14 @@
   the SDK's HTTP layer refused every answer with "onResponse: must return new
   Response()"; pass React Native's own `whatwg-fetch` there. A value that is not
   a function is refused when the client is built.
+- **The React Native adapters import their peers statically.**
+  `@pollar/core/adapters/expo`, `adapters/react-native-keychain` and
+  `adapters/react-native-appstate` loaded `expo-secure-store`,
+  `react-native-keychain` and `react-native` with `import()`. Metro bundled
+  that apart with a second copy of React Native, and the app crashed with "new
+  NativeEventEmitter() requires a non-null argument". The factories stay async
+  and behave the same; a missing peer now fails when the bundler resolves the
+  adapter instead of when the factory runs.
 - **A card provider registration waits up to 60s.** It runs the provider's
   sign-up and KYC in one call, and 30s cut registrations the server went on to
   finish. Sending it again after a cut is safe: it answers `registered`.

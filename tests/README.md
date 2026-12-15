@@ -37,7 +37,7 @@ node tests/smoke-session-races.cjs
 `smoke-lifecycle` (with `--expose-gc`), `smoke-invariants`, `smoke-cross-document`,
 `smoke-react`, `smoke-card-secrets`, `smoke-card-stage`, `smoke-registration-fix`,
 `smoke-form-fields`, `smoke-kyc`, `smoke-kyc-modal`, `smoke-email-code-input`,
-`smoke-rn-kyc`, `smoke-rn-ramp`, `smoke-rn-modal-options`, `smoke-ramp-chain-types`,
+`smoke-rn-kyc`, `smoke-rn-adapters`, `smoke-rn-ramp`, `smoke-rn-modal-options`, `smoke-ramp-chain-types`,
 `smoke-ramp-client`, `smoke-ramp-stellar-signing`, `smoke-ramp-widget`,
 `smoke-modal-options`, `smoke-host-modal-portal`, `smoke-custom-ramp`, the
 `test:custom-ramp-example` type check, `smoke-migrate` and `check-comment-ascii`.
@@ -414,6 +414,16 @@ expiry.
 The React Native KycModal with `react-native` mocked as plain components: the
 hosted KYC page goes to the system browser and the status is checked on return
 to the app.
+
+#### `smoke-rn-adapters.cjs`
+
+The React Native storage and visibility adapters as built (`dist`, CJS and ESM),
+loaded next to fake `expo-secure-store`, `react-native-keychain` and
+`react-native` packages: each imports its peer statically, never through
+`import()`, which Metro bundles apart with a second copy of React Native; the
+web and main entries reach none of them; storage reads, writes, key
+sanitizing, size limits and the device-only default; AppState transitions; and
+a missing peer fails naming it.
 
 #### `smoke-registration-fix.cjs`
 
