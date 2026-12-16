@@ -16925,6 +16925,22 @@ export interface operations {
                                         /** @enum {string} */
                                         resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                         detail: string | null;
+                                        /** @description On an order that failed for a step of the user's (`complete_verification`): the step its
+                                         *     rail still waits on, as a quote names it. Open it, then quote again. */
+                                        requirement?: {
+                                            corridorId: string;
+                                            position: number;
+                                            completed: number;
+                                            total: number;
+                                            /** @enum {string} */
+                                            type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                            optionId: string;
+                                            /** @enum {string} */
+                                            status: "none" | "pending" | "rejected" | "expired";
+                                            reviewReason?: string;
+                                            /** @enum {string} */
+                                            purpose?: "TIER_UPGRADE";
+                                        };
                                     } | null;
                                     steps: {
                                         /** @enum {string} */
@@ -17072,6 +17088,22 @@ export interface operations {
                                     /** @enum {string} */
                                     resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                     detail: string | null;
+                                    /** @description On an order that failed for a step of the user's (`complete_verification`): the step its
+                                     *     rail still waits on, as a quote names it. Open it, then quote again. */
+                                    requirement?: {
+                                        corridorId: string;
+                                        position: number;
+                                        completed: number;
+                                        total: number;
+                                        /** @enum {string} */
+                                        type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                        optionId: string;
+                                        /** @enum {string} */
+                                        status: "none" | "pending" | "rejected" | "expired";
+                                        reviewReason?: string;
+                                        /** @enum {string} */
+                                        purpose?: "TIER_UPGRADE";
+                                    };
                                 } | null;
                                 nextPollAfter: string | null;
                             }[];
@@ -17208,6 +17240,22 @@ export interface operations {
                                     /** @enum {string} */
                                     resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                     detail: string | null;
+                                    /** @description On an order that failed for a step of the user's (`complete_verification`): the step its
+                                     *     rail still waits on, as a quote names it. Open it, then quote again. */
+                                    requirement?: {
+                                        corridorId: string;
+                                        position: number;
+                                        completed: number;
+                                        total: number;
+                                        /** @enum {string} */
+                                        type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                        optionId: string;
+                                        /** @enum {string} */
+                                        status: "none" | "pending" | "rejected" | "expired";
+                                        reviewReason?: string;
+                                        /** @enum {string} */
+                                        purpose?: "TIER_UPGRADE";
+                                    };
                                 } | null;
                                 steps: {
                                     /** @enum {string} */
@@ -17355,6 +17403,22 @@ export interface operations {
                                 /** @enum {string} */
                                 resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                 detail: string | null;
+                                /** @description On an order that failed for a step of the user's (`complete_verification`): the step its
+                                 *     rail still waits on, as a quote names it. Open it, then quote again. */
+                                requirement?: {
+                                    corridorId: string;
+                                    position: number;
+                                    completed: number;
+                                    total: number;
+                                    /** @enum {string} */
+                                    type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                    optionId: string;
+                                    /** @enum {string} */
+                                    status: "none" | "pending" | "rejected" | "expired";
+                                    reviewReason?: string;
+                                    /** @enum {string} */
+                                    purpose?: "TIER_UPGRADE";
+                                };
                             } | null;
                             nextPollAfter: string | null;
                         };
@@ -17615,6 +17679,22 @@ export interface operations {
                                     /** @enum {string} */
                                     resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                     detail: string | null;
+                                    /** @description On an order that failed for a step of the user's (`complete_verification`): the step its
+                                     *     rail still waits on, as a quote names it. Open it, then quote again. */
+                                    requirement?: {
+                                        corridorId: string;
+                                        position: number;
+                                        completed: number;
+                                        total: number;
+                                        /** @enum {string} */
+                                        type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                        optionId: string;
+                                        /** @enum {string} */
+                                        status: "none" | "pending" | "rejected" | "expired";
+                                        reviewReason?: string;
+                                        /** @enum {string} */
+                                        purpose?: "TIER_UPGRADE";
+                                    };
                                 } | null;
                                 steps: {
                                     /** @enum {string} */
@@ -17762,6 +17842,22 @@ export interface operations {
                                 /** @enum {string} */
                                 resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                 detail: string | null;
+                                /** @description On an order that failed for a step of the user's (`complete_verification`): the step its
+                                 *     rail still waits on, as a quote names it. Open it, then quote again. */
+                                requirement?: {
+                                    corridorId: string;
+                                    position: number;
+                                    completed: number;
+                                    total: number;
+                                    /** @enum {string} */
+                                    type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                    optionId: string;
+                                    /** @enum {string} */
+                                    status: "none" | "pending" | "rejected" | "expired";
+                                    reviewReason?: string;
+                                    /** @enum {string} */
+                                    purpose?: "TIER_UPGRADE";
+                                };
                             } | null;
                             nextPollAfter: string | null;
                         };
@@ -17889,6 +17985,22 @@ export interface operations {
                                     /** @enum {string} */
                                     resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                     detail: string | null;
+                                    /** @description On an order that failed for a step of the user's (`complete_verification`): the step its
+                                     *     rail still waits on, as a quote names it. Open it, then quote again. */
+                                    requirement?: {
+                                        corridorId: string;
+                                        position: number;
+                                        completed: number;
+                                        total: number;
+                                        /** @enum {string} */
+                                        type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                        optionId: string;
+                                        /** @enum {string} */
+                                        status: "none" | "pending" | "rejected" | "expired";
+                                        reviewReason?: string;
+                                        /** @enum {string} */
+                                        purpose?: "TIER_UPGRADE";
+                                    };
                                 } | null;
                                 steps: {
                                     /** @enum {string} */
@@ -18036,6 +18148,22 @@ export interface operations {
                                 /** @enum {string} */
                                 resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                 detail: string | null;
+                                /** @description On an order that failed for a step of the user's (`complete_verification`): the step its
+                                 *     rail still waits on, as a quote names it. Open it, then quote again. */
+                                requirement?: {
+                                    corridorId: string;
+                                    position: number;
+                                    completed: number;
+                                    total: number;
+                                    /** @enum {string} */
+                                    type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                    optionId: string;
+                                    /** @enum {string} */
+                                    status: "none" | "pending" | "rejected" | "expired";
+                                    reviewReason?: string;
+                                    /** @enum {string} */
+                                    purpose?: "TIER_UPGRADE";
+                                };
                             } | null;
                             nextPollAfter: string | null;
                         };
@@ -18171,6 +18299,22 @@ export interface operations {
                                     /** @enum {string} */
                                     resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                     detail: string | null;
+                                    /** @description On an order that failed for a step of the user's (`complete_verification`): the step its
+                                     *     rail still waits on, as a quote names it. Open it, then quote again. */
+                                    requirement?: {
+                                        corridorId: string;
+                                        position: number;
+                                        completed: number;
+                                        total: number;
+                                        /** @enum {string} */
+                                        type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                        optionId: string;
+                                        /** @enum {string} */
+                                        status: "none" | "pending" | "rejected" | "expired";
+                                        reviewReason?: string;
+                                        /** @enum {string} */
+                                        purpose?: "TIER_UPGRADE";
+                                    };
                                 } | null;
                                 steps: {
                                     /** @enum {string} */
@@ -18318,6 +18462,22 @@ export interface operations {
                                 /** @enum {string} */
                                 resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                 detail: string | null;
+                                /** @description On an order that failed for a step of the user's (`complete_verification`): the step its
+                                 *     rail still waits on, as a quote names it. Open it, then quote again. */
+                                requirement?: {
+                                    corridorId: string;
+                                    position: number;
+                                    completed: number;
+                                    total: number;
+                                    /** @enum {string} */
+                                    type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                    optionId: string;
+                                    /** @enum {string} */
+                                    status: "none" | "pending" | "rejected" | "expired";
+                                    reviewReason?: string;
+                                    /** @enum {string} */
+                                    purpose?: "TIER_UPGRADE";
+                                };
                             } | null;
                             nextPollAfter: string | null;
                         };
@@ -18578,6 +18738,22 @@ export interface operations {
                                     /** @enum {string} */
                                     resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                     detail: string | null;
+                                    /** @description On an order that failed for a step of the user's (`complete_verification`): the step its
+                                     *     rail still waits on, as a quote names it. Open it, then quote again. */
+                                    requirement?: {
+                                        corridorId: string;
+                                        position: number;
+                                        completed: number;
+                                        total: number;
+                                        /** @enum {string} */
+                                        type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                        optionId: string;
+                                        /** @enum {string} */
+                                        status: "none" | "pending" | "rejected" | "expired";
+                                        reviewReason?: string;
+                                        /** @enum {string} */
+                                        purpose?: "TIER_UPGRADE";
+                                    };
                                 } | null;
                                 steps: {
                                     /** @enum {string} */
@@ -18725,6 +18901,22 @@ export interface operations {
                                 /** @enum {string} */
                                 resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                 detail: string | null;
+                                /** @description On an order that failed for a step of the user's (`complete_verification`): the step its
+                                 *     rail still waits on, as a quote names it. Open it, then quote again. */
+                                requirement?: {
+                                    corridorId: string;
+                                    position: number;
+                                    completed: number;
+                                    total: number;
+                                    /** @enum {string} */
+                                    type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                    optionId: string;
+                                    /** @enum {string} */
+                                    status: "none" | "pending" | "rejected" | "expired";
+                                    reviewReason?: string;
+                                    /** @enum {string} */
+                                    purpose?: "TIER_UPGRADE";
+                                };
                             } | null;
                             nextPollAfter: string | null;
                         };
@@ -18867,6 +19059,22 @@ export interface operations {
                                     /** @enum {string} */
                                     resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                     detail: string | null;
+                                    /** @description On an order that failed for a step of the user's (`complete_verification`): the step its
+                                     *     rail still waits on, as a quote names it. Open it, then quote again. */
+                                    requirement?: {
+                                        corridorId: string;
+                                        position: number;
+                                        completed: number;
+                                        total: number;
+                                        /** @enum {string} */
+                                        type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                        optionId: string;
+                                        /** @enum {string} */
+                                        status: "none" | "pending" | "rejected" | "expired";
+                                        reviewReason?: string;
+                                        /** @enum {string} */
+                                        purpose?: "TIER_UPGRADE";
+                                    };
                                 } | null;
                                 steps: {
                                     /** @enum {string} */
@@ -19014,6 +19222,22 @@ export interface operations {
                                 /** @enum {string} */
                                 resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                 detail: string | null;
+                                /** @description On an order that failed for a step of the user's (`complete_verification`): the step its
+                                 *     rail still waits on, as a quote names it. Open it, then quote again. */
+                                requirement?: {
+                                    corridorId: string;
+                                    position: number;
+                                    completed: number;
+                                    total: number;
+                                    /** @enum {string} */
+                                    type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                    optionId: string;
+                                    /** @enum {string} */
+                                    status: "none" | "pending" | "rejected" | "expired";
+                                    reviewReason?: string;
+                                    /** @enum {string} */
+                                    purpose?: "TIER_UPGRADE";
+                                };
                             } | null;
                             nextPollAfter: string | null;
                         };

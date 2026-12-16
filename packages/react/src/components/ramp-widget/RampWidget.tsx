@@ -255,6 +255,8 @@ export function RampWidget({ onClose, language: languageProp, initial, inline = 
   // The step opened last: a modal that reports after it was closed or replaced is ignored.
   const verifyAttempt = useRef<RampQuoteRequirement | null>(null);
   const verifyFromContinue = useRef(false);
+  // The step was opened from a failed order: done, the user starts again from the amount, now fixed.
+  const verifyFromOrder = useRef(false);
   // Whether the route on the way to the order was picked on the routes screen rather than by Continue.
   const pickedFromList = useRef(false);
 
@@ -569,15 +571,17 @@ export function RampWidget({ onClose, language: languageProp, initial, inline = 
   }
 
   /** `fromContinue`: the step was opened by Continue on the amount, not picked from the routes screen. */
-  function handleVerifyRoute(requirement: RampQuoteRequirement, fromContinue = false) {
+  function handleVerifyRoute(requirement: RampQuoteRequirement, fromContinue = false, fromOrder = false) {
     setErrorMsg(null);
     verifyAttempt.current = requirement;
     verifyFromContinue.current = fromContinue;
+    verifyFromOrder.current = fromOrder;
     setVerifying(requirement);
   }
 
   function closeVerification() {
     verifyAttempt.current = null;
+    verifyFromOrder.current = false;
     setVerifying(null);
   }
 
@@ -589,7 +593,12 @@ export function RampWidget({ onClose, language: languageProp, initial, inline = 
   function verificationDone(requirement: RampQuoteRequirement) {
     if (verifyAttempt.current !== requirement) return;
     const fromContinue = verifyFromContinue.current;
+    const fromOrder = verifyFromOrder.current;
     closeVerification();
+    if (fromOrder) {
+      handleNewOrder();
+      return;
+    }
     void handleFindRoute().then(({ quotes: fresh, rejected: dropped }) => {
       if (fromContinue) goOnWithRoute(fresh, dropped);
     });
@@ -1014,6 +1023,7 @@ export function RampWidget({ onClose, language: languageProp, initial, inline = 
           handleSelectQuote(quote);
         }}
         onVerifyRoute={handleVerifyRoute}
+        onOrderRequirement={(requirement) => handleVerifyRoute(requirement, false, true)}
         trustingAsset={trustingAsset}
         onTrustAsset={(asset) => void handleTrustAsset(asset)}
         walletBusy={walletBusy}

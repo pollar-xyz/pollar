@@ -15,6 +15,7 @@ import {
   rampStepTitle,
   rampNoRouteText,
   rampOrderReceive,
+  rampOrderRequirement,
   rampOrderResolutionText,
   rampOrderStopped,
   rampResolutionText,
@@ -417,4 +418,40 @@ test("the client's support contact wins whole; without one, the dashboard's, whi
     url: 'https://help.app',
   });
   assert.equal(rampSupportContact(null, undefined), null);
+});
+
+test('a failed order that waits on a step of the user offers to open it; a form reads as details to correct', () => {
+  const failure = {
+    legIndex: 0,
+    code: 'PROVIDER_VERIFICATION_REQUIRED',
+    retryable: false,
+    resolutionOwner: 'END_USER',
+    resolutionAction: 'complete_verification',
+    detail: '409 EMAIL_TAKEN',
+  };
+  const form = {
+    corridorId: 'c',
+    position: 1,
+    completed: 0,
+    total: 1,
+    type: 'FORM',
+    optionId: 'f',
+    status: 'none',
+  };
+  const order = (requirement?: unknown) =>
+    ({ failure: { ...failure, ...(requirement ? { requirement } : {}) }, legs: [] }) as never;
+
+  const fix = rampOrderRequirement(order(form), 'es');
+  assert.deepEqual([fix?.action, fix?.requirement.optionId], ['Corregir mis datos', 'f']);
+  assert.equal(
+    rampOrderResolutionText(order(form), 'es'),
+    'Algunos de tus datos no fueron aceptados. Corrígelos y vuelve a intentarlo.',
+  );
+  // A KYC reads as on a route: verify, or nothing to do while it is under review.
+  const kyc = rampOrderRequirement(order({ ...form, type: 'KYC', status: 'none' }), 'en');
+  assert.ok(kyc?.action);
+  assert.equal(rampOrderRequirement(order({ ...form, type: 'KYC', status: 'rejected' }), 'en')?.action, null);
+  // Without a step the order keeps its resolution text and offers nothing to open.
+  assert.equal(rampOrderRequirement(order(), 'en'), null);
+  assert.equal(rampOrderResolutionText(order(), 'es'), 'Completa la verificación de identidad para continuar.');
 });

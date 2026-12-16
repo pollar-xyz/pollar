@@ -661,6 +661,14 @@ SDK_WALLET_RECOVERY_REQUIRED` when a co-signed wallet without a recovery
   correction code `in_use` (an email or a phone the payment provider keeps
   unique) opens the field marked "Already in use on the payment service. Use
   another one.", in English, Spanish and Portuguese. Web and React Native.
+- **An order that failed on a step of the user's opens the step.** When an order
+  fails because the provider refused something the user fixes (an email or phone
+  it has on another customer, a KYC the rail still needs), the order's
+  `failure.requirement` names the step, and the widget offers "Correct my
+  details" (a form) or the step's own button instead of only "Start another
+  operation". Once the step is done the user starts again from the amount.
+  `rampOrderRequirement` reads it; `rampOrderResolutionText` says what to
+  correct. Web and React Native.
 - **A ramp verification step says why beside its link.** The provider's
   instruction (a second check of one document, "Verify your Argentine DNI to
   continue.") shows above the Complete verification button; it showed only when

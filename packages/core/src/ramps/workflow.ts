@@ -152,6 +152,8 @@ const EN = {
   heldStartAgain:
     'The provider order expired before the payment reached it. Your funds are safe in your wallet: try again to place a new order at the current price.',
   requirementForm: 'Answer a few questions to see this route',
+  orderFixDetails: 'Some of your details were not accepted. Correct them and try again.',
+  actionFixDetails: 'Correct my details',
   requirementRegistration: 'Register with the provider to see this route',
   requirementRegistryPending: 'Your details are under review',
   requirementRegistry: 'Confirm your details to see this route',
@@ -243,6 +245,8 @@ const COPY: Record<PollarLanguage, typeof EN> = {
     heldStartAgain:
       'La orden del proveedor venció antes de que le llegara el pago. Tus fondos están seguros en tu billetera: intenta de nuevo para crear una orden nueva al precio actual.',
     requirementForm: 'Responde unas preguntas para ver esta ruta',
+    orderFixDetails: 'Algunos de tus datos no fueron aceptados. Corrígelos y vuelve a intentarlo.',
+    actionFixDetails: 'Corregir mis datos',
     requirementRegistration: 'Regístrate con el proveedor para ver esta ruta',
     requirementRegistryPending: 'Tus datos están en revisión',
     requirementRegistry: 'Confirma tus datos para ver esta ruta',
@@ -330,6 +334,8 @@ const COPY: Record<PollarLanguage, typeof EN> = {
     heldStartAgain:
       'A ordem do provedor expirou antes de o pagamento chegar. Seus fundos estão seguros na sua carteira: tente novamente para criar uma nova ordem pelo preço atual.',
     requirementForm: 'Responda algumas perguntas para ver esta rota',
+    orderFixDetails: 'Alguns dos seus dados não foram aceitos. Corrija-os e tente de novo.',
+    actionFixDetails: 'Corrigir meus dados',
     requirementRegistration: 'Cadastre-se no provedor para ver esta rota',
     requirementRegistryPending: 'Seus dados estão em análise',
     requirementRegistry: 'Confirme seus dados para ver esta rota',
@@ -819,11 +825,31 @@ export function rampOrderResolutionText(
   language: PollarLanguage = 'en',
 ): string | null {
   if (!order.failure) return null;
+  const step = rampOrderRequirement(order, language);
+  if (step) return step.message;
   const held = order.legs.some((leg) => leg.status === 'HELD');
   return (
     (held ? HELD_RESOLUTION(language)[order.failure.resolutionAction] : undefined) ??
     rampResolutionText(order.failure, language)
   );
+}
+
+/**
+ * The step an order that failed on the user waits on (`failure.requirement`): what it says and
+ * the button that opens it, null when the order names none. A form is a refused answer to
+ * correct (an email the provider has on another customer); any other step reads as on a route.
+ */
+export function rampOrderRequirement(
+  order: Pick<RampOrder, 'failure'>,
+  language: PollarLanguage = 'en',
+): { requirement: RampQuoteRequirement; message: string; action: string | null } | null {
+  const requirement = order.failure?.requirement;
+  if (!requirement) return null;
+  if (requirement.type === 'FORM') {
+    const copy = COPY[language];
+    return { requirement, message: copy.orderFixDetails, action: copy.actionFixDetails };
+  }
+  return { requirement, ...rampRequirementCopy(requirement, language) };
 }
 
 /**

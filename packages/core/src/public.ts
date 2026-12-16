@@ -140,6 +140,7 @@ export {
   rampStepStatusText,
   rampStepTitle,
   rampOrderReceive,
+  rampOrderRequirement,
   rampOrderResolutionText,
   rampFailureReason,
   rampFailureNeedsSupport,

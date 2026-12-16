@@ -56,6 +56,7 @@ import {
   rampOrderStopped,
   rampQuoteFields,
   rampRailLabel,
+  rampOrderRequirement,
   rampOrderResolutionText,
   rampFailureReason,
   rampFailureNeedsSupport,
@@ -304,6 +305,8 @@ export interface RampWidgetTemplateProps {
   onSelectQuote: (quote: RampQuote) => void;
   /** Opens the verification step a dropped route waits on. */
   onVerifyRoute?: (requirement: RampQuoteRequirement) => void;
+  /** Opens the step a failed order waits on (`failure.requirement`): a form answer to correct, a KYC. */
+  onOrderRequirement?: (requirement: RampQuoteRequirement) => void;
   /** The Stellar asset whose trustline is being added, as `code:issuer`; null when none is. */
   trustingAsset?: string | null;
   /** Adds the trustline a dropped route needs, then quotes again. */
@@ -416,6 +419,7 @@ export function RampWidgetTemplate({
   onContinue,
   onSelectQuote,
   onVerifyRoute,
+  onOrderRequirement,
   trustingAsset = null,
   onTrustAsset,
   walletBusy = null,
@@ -979,6 +983,13 @@ export function RampWidgetTemplate({
             {order.failure && (
               <>
                 <Text style={[styles.note, { color: colors.text }]}>{rampOrderResolutionText(order, language)}</Text>
+                {(() => {
+                  // A failed order that waits on a step of the user's opens it: never only "start another operation".
+                  const step = rampOrderRequirement(order, language);
+                  return step?.action && onOrderRequirement
+                    ? primary(step.action, () => onOrderRequirement(step.requirement))
+                    : null;
+                })()}
                 {rampFailureNeedsSupport(order.failure) &&
                   (() => {
                     const supportCopy = rampSupportCopy(language);
@@ -1168,6 +1179,8 @@ export function RampWidget({
   // The step opened last: a modal that reports after it was closed or replaced is ignored.
   const verifyAttempt = useRef<RampQuoteRequirement | null>(null);
   const verifyFromContinue = useRef(false);
+  // The step was opened from a failed order: done, the user starts again from the amount, now fixed.
+  const verifyFromOrder = useRef(false);
   // Whether the route on the way to the order was picked on the routes screen rather than by Continue.
   const pickedFromList = useRef(false);
 
@@ -1478,16 +1491,28 @@ export function RampWidget({
   }
 
   /** `fromContinue`: the step was opened by Continue on the amount, not picked from the routes screen. */
-  function handleVerifyRoute(requirement: RampQuoteRequirement, fromContinue = false) {
+  function handleVerifyRoute(requirement: RampQuoteRequirement, fromContinue = false, fromOrder = false) {
     setErrorMsg(null);
     verifyAttempt.current = requirement;
     verifyFromContinue.current = fromContinue;
+    verifyFromOrder.current = fromOrder;
     setVerifying(requirement);
   }
 
   function closeVerification() {
     verifyAttempt.current = null;
+    verifyFromOrder.current = false;
     setVerifying(null);
+  }
+
+  function handleNewOrder() {
+    setAwaitingAccount(null);
+    setOrder(null);
+    setSelected(null);
+    setQuotes([]);
+    setRejected([]);
+    setErrorMsg(null);
+    setStep('input');
   }
 
   /**
@@ -1498,7 +1523,12 @@ export function RampWidget({
   function verificationDone(requirement: RampQuoteRequirement) {
     if (verifyAttempt.current !== requirement) return;
     const fromContinue = verifyFromContinue.current;
+    const fromOrder = verifyFromOrder.current;
     closeVerification();
+    if (fromOrder) {
+      handleNewOrder();
+      return;
+    }
     void handleFindRoute().then(({ quotes: fresh, rejected: dropped }) => {
       if (fromContinue) goOnWithRoute(fresh, dropped);
     });
@@ -1801,6 +1831,7 @@ export function RampWidget({
             handleSelectQuote(quote);
           }}
           onVerifyRoute={handleVerifyRoute}
+          onOrderRequirement={(requirement) => handleVerifyRoute(requirement, false, true)}
           trustingAsset={trustingAsset}
           onTrustAsset={(asset) => void handleTrustAsset(asset)}
           walletBusy={walletBusy}
@@ -1824,15 +1855,7 @@ export function RampWidget({
             void copyText(text).catch((error: unknown) => setErrorMsg(rampErrorMessage(error, copy.copyFailed, copy, language)))
           }
           onResumeOrder={(id) => void handleResumeOrder(id)}
-          onNewOrder={() => {
-            setAwaitingAccount(null);
-            setOrder(null);
-            setSelected(null);
-            setQuotes([]);
-            setRejected([]);
-            setErrorMsg(null);
-            setStep('input');
-          }}
+          onNewOrder={handleNewOrder}
           onBack={() => {
             setErrorMsg(null);
             setAwaitingAccount(null);

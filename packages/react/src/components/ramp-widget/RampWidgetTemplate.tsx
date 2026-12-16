@@ -35,6 +35,7 @@ import {
   rampOrderReceive,
   rampOrderStopped,
   rampRailLabel,
+  rampOrderRequirement,
   rampOrderResolutionText,
   rampFailureReason,
   rampFailureNeedsSupport,
@@ -197,6 +198,8 @@ interface RampWidgetTemplateProps {
   onSelectQuote: (quote: RampQuote) => void;
   /** Opens the verification step a dropped route waits on. */
   onVerifyRoute?: (requirement: RampQuoteRequirement) => void;
+  /** Opens the step a failed order waits on (`failure.requirement`): a form answer to correct, a KYC. */
+  onOrderRequirement?: (requirement: RampQuoteRequirement) => void;
   /** The Stellar asset whose trustline is being added, as `code:issuer`; null when none is. */
   trustingAsset?: string | null;
   /** Adds the trustline a dropped route needs, then quotes again. */
@@ -317,6 +320,7 @@ export function RampWidgetTemplate({
   onContinue,
   onSelectQuote,
   onVerifyRoute,
+  onOrderRequirement,
   trustingAsset = null,
   onTrustAsset,
   walletBusy = null,
@@ -497,6 +501,8 @@ export function RampWidgetTemplate({
       !['FIAT_PAYMENT', 'NONE'].includes(order.pendingAction.kind));
   const firstLeg = order?.legs[0];
   const payment = order?.pendingAction?.kind === 'FIAT_PAYMENT' ? order.pendingAction.instructions : null;
+  // A failed order that waits on a step of the user's opens it: never only "start another operation".
+  const orderStep = order ? rampOrderRequirement(order, language) : null;
   // What the user finds it by in their gallery: what to pay, and the order's tail.
   const qrFileName = [copy.screens.qrFile, payment?.amount, payment?.currency, order?.id.slice(-8)].filter(Boolean).join('-');
   const orderSummary =
@@ -1239,6 +1245,15 @@ export function RampWidgetTemplate({
                 <div className="pollar-ramp-payment-field">
                   <span className="pollar-ramp-payment-label">{copy.whatToDo}</span>
                   <p className="pollar-ramp-payment-note">{rampOrderResolutionText(order, language)}</p>
+                  {orderStep?.action && onOrderRequirement && (
+                    <button
+                      type="button"
+                      className="pollar-btn-primary"
+                      onClick={() => onOrderRequirement(orderStep.requirement)}
+                    >
+                      {orderStep.action}
+                    </button>
+                  )}
                   {rampFailureNeedsSupport(order.failure) && (
                     <SupportContact support={support} orderId={order.id} language={language} />
                   )}

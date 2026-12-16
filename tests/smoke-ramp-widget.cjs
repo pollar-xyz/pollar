@@ -946,6 +946,67 @@ async function findRoutes(ui, calls) {
     second.client.destroy();
   }
 
+  // --- An order that failed on a refused form answer opens the form, then starts again from the amount ---
+  {
+    const failure = {
+      legIndex: 0,
+      code: 'PROVIDER_VERIFICATION_REQUIRED',
+      retryable: false,
+      resolutionOwner: 'END_USER',
+      resolutionAction: 'complete_verification',
+      detail: '409 EMAIL_TAKEN',
+      requirement: {
+        corridorId: 'corridor-ars',
+        position: 1,
+        completed: 0,
+        total: 1,
+        type: 'FORM',
+        optionId: 'form-ars',
+        status: 'none',
+      },
+    };
+    const failed = order(null, {
+      state: 'failed',
+      failure,
+      nextPollAfter: null,
+      legs: [{ ...order(null).legs[0], status: 'FAILED', failure }],
+    });
+    const { client, calls } = fixtureClient({
+      listRampOrders: async () => ({ orders: [failed], nextCursor: null }),
+      getRampOrder: async () => failed,
+      getRequirementForm: async (formId) => ({
+        id: formId,
+        formId,
+        name: 'Datos',
+        description: null,
+        fields: [{ key: 'email', type: 'email', label: { en: 'Email' }, required: true }],
+        answers: { email: 'taken@example.com' },
+        corrections: { keys: ['email'], codes: { email: 'in_use' }, note: null },
+      }),
+      submitRequirementForm: async (formId, answers) => {
+        calls.push(['submitRequirementForm', formId, answers]);
+        return { ok: true };
+      },
+    });
+    const ui = await mount(client);
+    await ui.click(ui.button('Resume purchase'));
+    assert.match(ui.container.textContent, /Some of your details were not accepted\. Correct them and try again\./);
+    await ui.click(ui.button('Correct my details'));
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    const form = document.body.querySelector('.pollar-form-modal');
+    assert.ok(form, 'the form opens');
+    assert.match(form.textContent, /already in use/, 'the refused answer is marked');
+    const input = form.querySelector('#pollar-form-email');
+    await ui.type(input, 'other+pollar@example.com');
+    await ui.click(ui.button('Continue'));
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    assert.deepEqual(calls.find(([name]) => name === 'submitRequirementForm')?.[2], { email: 'other+pollar@example.com' });
+    assert.equal(document.body.querySelector('.pollar-form-modal'), null, 'the form closes');
+    assert.ok(ui.container.querySelector('#pollar-ramp-amount'), 'and the user starts again from the amount');
+    await ui.unmount();
+    client.destroy();
+  }
+
   // --- A QR payment whose code did not arrive rendered says so; a provider JPEG is drawn as a JPEG ---
   {
     const jpeg = '/9j/4AAQSkZJRgABAgAAAQABAAD';
