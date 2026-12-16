@@ -1062,6 +1062,9 @@ export function RampWidgetTemplate({
               <Text style={[styles.note, { color: colors.muted }]}>{copy.preparingSignature}</Text>
             )}
             {!settled && view.canApprove && primary(copy.approveOnDevice, onApprove)}
+            {!settled && order.pendingAction?.kind === 'KYC' && view.link && view.note && (
+              <Text style={[styles.note, { color: colors.muted }]}>{view.note}</Text>
+            )}
             {!settled && view.link && primary(view.linkLabel ?? copy.open, () => void Linking.openURL(view.link!))}
             {!settled && order.pendingAction?.kind === 'KYC' && !view.link && (
               <Text style={[styles.note, { color: colors.muted }]}>{view.note ?? copy.providerReviewing}</Text>
@@ -1080,7 +1083,6 @@ export function RampWidgetTemplate({
           <>
             {errorLine}
             {primary(copy.tryAgain, onRetry)}
-            {secondary(copy.close, onClose)}
           </>
         )}
       </ScrollView>

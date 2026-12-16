@@ -496,6 +496,34 @@ const order = (pendingAction, patch = {}) => ({
     saved = null;
   }
 
+  // A second check of one document: the provider's reason shows beside the link that opens it.
+  {
+    saved = {
+      direction: 'ONRAMP',
+      order: order({
+        kind: 'KYC',
+        actionId: 'kyc-dni',
+        legIndex: 0,
+        url: 'https://verify.example/dni',
+        steps: [
+          {
+            stepId: 'ramp-verification',
+            status: 'required',
+            url: 'https://verify.example/dni',
+            instructions: 'Verify your Argentine DNI to continue.',
+          },
+        ],
+      }),
+    };
+    client.pollRampOrder = async () => new Promise(() => {});
+    texts = [];
+    unmount = await render(React.createElement(RampWidget, { onClose() {} }));
+    assert.match(shown(), /Verify your Argentine DNI to continue\./);
+    assert.match(shown(), /Complete verification/);
+    await unmount();
+    saved = null;
+  }
+
   // A QR payment whose code did not arrive rendered says so instead of an empty screen.
   {
     saved = {

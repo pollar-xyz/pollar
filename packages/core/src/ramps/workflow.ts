@@ -1061,7 +1061,8 @@ export function describeRampAction(
         title: !link && kycAwaitingProvider(action.steps) ? copy.kycReviewing : copy.kycTitle,
         link,
         linkLabel: link ? copy.kycLink : null,
-        note: link ? null : kycNote(action.steps),
+        // Beside a link too: why the provider asks (a second check of one document) is the user's only clue.
+        note: kycNote(action.steps),
       };
     }
     default:

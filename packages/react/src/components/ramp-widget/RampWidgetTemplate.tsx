@@ -1396,6 +1396,9 @@ export function RampWidgetTemplate({
                   {copy.approveOnDevice}
                 </button>
               )}
+              {!settled && order.pendingAction?.kind === 'KYC' && view.link && view.note && (
+                <p className="pollar-ramp-payment-note">{view.note}</p>
+              )}
               {!settled && view.link && !view.simulated && (
                 <a
                   className="pollar-btn-primary pollar-ramp-hosted-link"
@@ -1428,10 +1431,8 @@ export function RampWidgetTemplate({
       {step === 'error' && (
         <>
           <div className="pollar-modal-error">{errorMsg ?? copy.somethingWrong}</div>
+          {/* The header's close button closes a modal; an inline widget has nothing to close. */}
           <div className="pollar-modal-actions">
-            <button type="button" className="pollar-btn-secondary" onClick={onClose}>
-              {copy.close}
-            </button>
             <button type="button" className="pollar-btn-primary" onClick={onRetry}>
               {copy.tryAgain}
             </button>

@@ -661,6 +661,14 @@ SDK_WALLET_RECOVERY_REQUIRED` when a co-signed wallet without a recovery
   correction code `in_use` (an email or a phone the payment provider keeps
   unique) opens the field marked "Already in use on the payment service. Use
   another one.", in English, Spanish and Portuguese. Web and React Native.
+- **A ramp verification step says why beside its link.** The provider's
+  instruction (a second check of one document, "Verify your Argentine DNI to
+  continue.") shows above the Complete verification button; it showed only when
+  there was nothing to open. `describeRampAction` returns it as `note` in both
+  cases. Web and React Native.
+- **The ramp widget's error step has one way out.** Try again goes back to the
+  amount; the second Close button, beside the header's close, is gone. Web and
+  React Native.
 - **One route held back by a step opens the step.** When the amount has no
   quote and its only route waits on a verification step the user can take (a
   form, KYC, a registry check, a registration), Continue opens that step

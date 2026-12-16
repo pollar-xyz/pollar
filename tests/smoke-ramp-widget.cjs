@@ -993,6 +993,21 @@ async function findRoutes(ui, calls) {
         { stepId: 'abroad-kyc', status: 'required', url: null, instructions: 'Complete verification directly with Abroad.' },
       ],
     };
+    // A second check of one document: the provider's reason shows beside the link, or the user cannot tell why.
+    const dniKyc = {
+      kind: 'KYC',
+      actionId: 'kyc-dni',
+      legIndex: 0,
+      url: 'https://verify.example/dni',
+      steps: [
+        {
+          stepId: 'ramp-verification',
+          status: 'required',
+          url: 'https://verify.example/dni',
+          instructions: 'Verify your Argentine DNI to continue.',
+        },
+      ],
+    };
     const closedQr = { ...qrAction, expiresAt: later(-60) };
     const hosted = {
       kind: 'FIAT_PAYMENT',
@@ -1001,7 +1016,7 @@ async function findRoutes(ui, calls) {
       expiresAt: later(600),
       instructions: { kind: 'hosted', url: 'https://pay.example/o/1', amount: '18', currency: 'BOB' },
     };
-    for (const action of [abroadKyc, closedQr, hosted]) {
+    for (const action of [abroadKyc, dniKyc, closedQr, hosted]) {
       const { client } = fixtureClient({
         listRampOrders: async () => ({ orders: [order(action)], nextCursor: null }),
         getRampOrder: async () => order(action),
@@ -1012,6 +1027,11 @@ async function findRoutes(ui, calls) {
       if (action === abroadKyc) {
         assert.match(text, /Complete verification directly with Abroad\./);
         assert.doesNotMatch(text, /reviewing your details/);
+      } else if (action === dniKyc) {
+        assert.match(text, /Verify your Argentine DNI to continue\./);
+        const link = ui.container.querySelector('a.pollar-ramp-hosted-link');
+        assert.equal(link?.getAttribute('href'), 'https://verify.example/dni');
+        assert.equal(link?.textContent.trim(), 'Complete verification');
       } else if (action === closedQr) {
         assert.match(text, /payment window has closed/);
         assert.equal(ui.container.querySelector('#fixture-qr'), null, 'a closed window shows no QR');
@@ -1059,6 +1079,40 @@ async function findRoutes(ui, calls) {
     await findRoutes(ui, typeof calls === 'undefined' ? undefined : calls);
     assert.match(ui.container.textContent, /contact this app's support/);
     assert.doesNotMatch(ui.container.textContent, /credit/i);
+    await ui.unmount();
+    client.destroy();
+  }
+
+  // --- The error step offers Try again; the modal's header closes it, with no Close button repeating it ---
+  {
+    const held = {
+      legs: [{ index: 0, kind: 'PROVIDER_ONRAMP', from: bob, to: usdc }],
+      failure: {
+        code: 'PROVIDER_UNAVAILABLE',
+        legIndex: 0,
+        retryable: true,
+        resolutionOwner: 'PROVIDER',
+        resolutionAction: 'automatic_retry',
+      },
+    };
+    let quotes = 0;
+    const { client } = fixtureClient({
+      quoteRamp: async () => {
+        quotes++;
+        // The live quote holds the route back; asking for every route then fails outright.
+        if (quotes === 1) throw new PollarApiError('SDK_RAMPS_NO_ROUTE', { code: 'SDK_RAMPS_NO_ROUTE', rejected: [held] });
+        throw new PollarApiError('SDK_CREDITS_INSUFFICIENT', { code: 'SDK_CREDITS_INSUFFICIENT' });
+      },
+    });
+    const ui = await mount(client);
+    await ui.type(ui.container.querySelector('#pollar-ramp-amount'), '100');
+    await act(async () => new Promise((r) => setTimeout(r, 700)));
+    await ui.click(ui.button('See every route'));
+    assert.ok(ui.container.querySelector('.pollar-modal-error'), 'the error step');
+    assert.ok(ui.button('Try again'));
+    assert.equal(ui.button('Close'), undefined, 'no Close button beside the header close');
+    await ui.click(ui.button('Try again'));
+    assert.ok(ui.container.querySelector('#pollar-ramp-amount'), 'Try again goes back to the amount');
     await ui.unmount();
     client.destroy();
   }
