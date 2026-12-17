@@ -45,6 +45,8 @@ import {
   rampLegStatus,
   rampLegNote,
   rampLegTimeLeft,
+  rampPaymentTimeLeft,
+  rampCountdown,
   rampLegTitle,
   rampNextApproval,
   rampStepStatusText,
@@ -497,7 +499,11 @@ export function RampWidgetTemplate({
     : [];
   // A leg running on its own (not waiting on the user) counts down its quoted time.
   const running = order?.legs.find((leg) => rampLegStatus(leg) === 'active' && order.pendingAction?.legIndex !== leg.index);
-  const now = useNowEverySecond(step === 'status' && !settled && !!running && running.etaSeconds !== null);
+  const payBy = view?.action?.kind === 'FIAT_PAYMENT' ? (view.expiresAt ?? null) : null;
+  const now = useNowEverySecond(
+    step === 'status' && !settled && ((!!running && running.etaSeconds !== null) || (rampPaymentTimeLeft(payBy) ?? 0) > 0),
+  );
+  const payLeft = rampPaymentTimeLeft(payBy, now);
   const nextApproval = order && !settled ? rampNextApproval(order, language) : null;
   // Held (no next read) or final: the order no longer moves on its own.
   const stopped = order ? rampOrderStopped(order) : false;
@@ -1032,11 +1038,9 @@ export function RampWidgetTemplate({
                   )}
               </>
             )}
-            {!settled && view.action?.kind === 'FIAT_PAYMENT' && view.expiresAt && (
-              <Text style={[styles.note, { color: colors.muted }]}>
-                {Date.parse(view.expiresAt) > Date.now()
-                  ? copy.payBefore(new Date(view.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))
-                  : copy.windowClosed}
+            {!settled && payLeft !== null && (
+              <Text style={[styles.note, { color: colors.muted }]} accessibilityRole="timer">
+                {payLeft > 0 ? copy.payWithin(rampCountdown(payLeft)) : copy.windowClosed}
               </Text>
             )}
 

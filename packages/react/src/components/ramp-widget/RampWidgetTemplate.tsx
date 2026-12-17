@@ -26,6 +26,8 @@ import {
   rampLegStatus,
   rampLegNote,
   rampLegTimeLeft,
+  rampPaymentTimeLeft,
+  rampCountdown,
   rampLegTitle,
   rampStepStatusText,
   rampStepTitle,
@@ -449,7 +451,11 @@ export function RampWidgetTemplate({
     : [];
   // A leg running on its own (not waiting on the user) counts down its quoted time.
   const running = order?.legs.find((leg) => rampLegStatus(leg) === 'active' && order.pendingAction?.legIndex !== leg.index);
-  const now = useNowEverySecond(step === 'status' && !settled && !!running && running.etaSeconds !== null);
+  const payBy = view?.action?.kind === 'FIAT_PAYMENT' ? (view.expiresAt ?? null) : null;
+  const now = useNowEverySecond(
+    step === 'status' && !settled && ((!!running && running.etaSeconds !== null) || (rampPaymentTimeLeft(payBy) ?? 0) > 0),
+  );
+  const payLeft = rampPaymentTimeLeft(payBy, now);
   // Held (no next read) or final: the order no longer moves on its own.
   const stopped = order ? rampOrderStopped(order) : false;
   const receive = order ? rampOrderReceive(order) : null;
@@ -457,7 +463,6 @@ export function RampWidgetTemplate({
   const waitsOnRecovery = order?.failure?.resolutionAction === 'set_up_recovery';
   // The price changed before anything moved: the same order would be refused again, so the amount is quoted anew.
   const asksNewQuote = order?.failure?.resolutionAction === 'accept_new_quote';
-  const payBy = view?.action?.kind === 'FIAT_PAYMENT' && view.expiresAt ? Date.parse(view.expiresAt) : null;
   // In the sandbox the primary action is simulating the transfer; "I've paid" only speeds up the check after it.
   const paidButton = view?.action?.kind === 'FIAT_PAYMENT' && onCheckPayment && (
     <button
@@ -1302,11 +1307,9 @@ export function RampWidgetTemplate({
                   {paidButton}
                 </div>
               )}
-              {!settled && payBy !== null && (
-                <p className="pollar-ramp-payment-note">
-                  {payBy > Date.now()
-                    ? copy.payBefore(new Date(payBy).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))
-                    : copy.windowClosed}
+              {!settled && payLeft !== null && (
+                <p className="pollar-ramp-payment-note" role="timer">
+                  {payLeft > 0 ? copy.payWithin(rampCountdown(payLeft)) : copy.windowClosed}
                 </p>
               )}
               {!settled && view.scannable && (

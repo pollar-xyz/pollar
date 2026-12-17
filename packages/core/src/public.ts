@@ -136,6 +136,8 @@ export {
   rampLegNote,
   rampLegStatus,
   rampLegTimeLeft,
+  rampPaymentTimeLeft,
+  rampCountdown,
   rampNextApproval,
   rampStepStatusText,
   rampStepTitle,

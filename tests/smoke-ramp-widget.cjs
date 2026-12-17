@@ -825,7 +825,7 @@ async function findRoutes(ui, calls) {
     const ui = await mount(client);
     assert.deepEqual(listQueries[0], { open: 'true', limit: 5 }, 'resume lists every order not final yet');
     await ui.click(ui.button('Resume purchase'));
-    assert.match(ui.container.textContent, /Pay before/);
+    assert.match(ui.container.textContent, /Time left to pay: (10|09) min \d\d s/);
     assert.match(ui.container.textContent, /100 BOB → ~14\.2 USDC/);
     await ui.unmount();
     client.destroy();

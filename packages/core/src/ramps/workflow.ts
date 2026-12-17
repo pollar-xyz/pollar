@@ -489,6 +489,24 @@ export function rampNextApproval(order: Pick<RampOrder, 'legs'>, language: Polla
  * Seconds the running leg should still take by its quote, or null without an
  * estimate; 0 once it is late (the caller says it takes longer than usual).
  */
+/** Seconds left to pay before `expiresAt`, 0 once it passed; null when the provider set no deadline. */
+export function rampPaymentTimeLeft(expiresAt: string | null | undefined, now = Date.now()): number | null {
+  const at = expiresAt ? Date.parse(expiresAt) : NaN;
+  if (Number.isNaN(at)) return null;
+  return Math.max(0, Math.ceil((at - now) / 1000));
+}
+
+/** `47 h 05 min 09 s`, `05 min 09 s` or `09 s`: zero-padded, so a countdown keeps its width while it ticks. */
+export function rampCountdown(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (h > 0) return `${h} h ${pad(m)} min ${pad(s % 60)} s`;
+  if (m > 0) return `${pad(m)} min ${pad(s % 60)} s`;
+  return `${pad(s)} s`;
+}
+
 export function rampLegTimeLeft(leg: Pick<RampOrderLeg, 'etaSeconds' | 'startedAt'>, now = Date.now()): number | null {
   if (leg.etaSeconds === null || !leg.startedAt) return null;
   const elapsed = (now - Date.parse(leg.startedAt)) / 1000;

@@ -106,7 +106,7 @@ export interface RampCopy {
   copyOrderId: string;
   copy: string;
   copyLabel: (label: string) => string;
-  payBefore: (time: string) => string;
+  payWithin: (countdown: string) => string;
   windowClosed: string;
   paymentQr: string;
   codeMissing: string;
@@ -283,7 +283,7 @@ export const RAMP_COPY: Record<PollarLanguage, RampCopy> = {
     copyOrderId: 'Copy order id',
     copy: 'Copy',
     copyLabel: (label) => `Copy ${label}`,
-    payBefore: (time) => `Pay before ${time}.`,
+    payWithin: (countdown) => `Time left to pay: ${countdown}`,
     windowClosed: 'This payment window has closed. If you have not paid, start a new operation.',
     paymentQr: 'Payment QR',
     codeMissing: "The payment code could not be shown. Refresh; if it still does not appear, contact this app's support.",
@@ -462,7 +462,7 @@ export const RAMP_COPY: Record<PollarLanguage, RampCopy> = {
     copyOrderId: 'Copiar ID de la orden',
     copy: 'Copiar',
     copyLabel: (label) => `Copiar ${label}`,
-    payBefore: (time) => `Paga antes de las ${time}.`,
+    payWithin: (countdown) => `Tiempo para pagar: ${countdown}`,
     windowClosed: 'El plazo para pagar terminó. Si no pagaste, inicia una nueva operación.',
     paymentQr: 'QR de pago',
     codeMissing: 'No se pudo mostrar el código de pago. Actualiza; si sigue sin aparecer, contacta al soporte de esta app.',
@@ -643,7 +643,7 @@ export const RAMP_COPY: Record<PollarLanguage, RampCopy> = {
     copyOrderId: 'Copiar ID da ordem',
     copy: 'Copiar',
     copyLabel: (label) => `Copiar ${label}`,
-    payBefore: (time) => `Pague antes das ${time}.`,
+    payWithin: (countdown) => `Tempo para pagar: ${countdown}`,
     windowClosed: 'O prazo para pagar terminou. Se você não pagou, inicie uma nova operação.',
     paymentQr: 'QR de pagamento',
     codeMissing:

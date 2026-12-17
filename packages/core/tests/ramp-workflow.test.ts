@@ -10,6 +10,8 @@ import {
   rampLegNote,
   rampLegStatus,
   rampLegTimeLeft,
+  rampPaymentTimeLeft,
+  rampCountdown,
   rampNextApproval,
   rampStepStatusText,
   rampStepTitle,
@@ -454,4 +456,16 @@ test('a failed order that waits on a step of the user offers to open it; a form 
   // Without a step the order keeps its resolution text and offers nothing to open.
   assert.equal(rampOrderRequirement(order(), 'en'), null);
   assert.equal(rampOrderResolutionText(order(), 'es'), 'Completa la verificación de identidad para continuar.');
+});
+
+test('a payment deadline two days out counts down in hours, never as a bare time of day', () => {
+  // Coral's deposit window: created 2026-12-17 15:36:56 UTC, open until the 19th at the same time.
+  const now = Date.parse('2026-12-17T15:37:00Z');
+  const left = rampPaymentTimeLeft('2026-12-19T15:36:56.648+00:00', now)!;
+  assert.equal(rampCountdown(left), '47 h 59 min 57 s');
+  assert.equal(rampCountdown(rampPaymentTimeLeft('2026-12-19T15:36:56.648+00:00', now + 1000)!), '47 h 59 min 56 s');
+  assert.equal(rampCountdown(65), '01 min 05 s');
+  assert.equal(rampCountdown(9), '09 s');
+  assert.equal(rampPaymentTimeLeft('2026-12-17T15:00:00Z', now), 0);
+  assert.equal(rampPaymentTimeLeft(null, now), null);
 });
