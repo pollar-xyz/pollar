@@ -34,6 +34,7 @@ const AUTH_PROXY_URL = 'https://authproxy.turnkey.com';
  */
 export const RECOVERY_CODE_COOLDOWN_MS = 60_000;
 const OTP_CAP_MESSAGE = /max number of otps/i;
+const OTP_INVALID_MESSAGE = /invalid otp code/i;
 const API_KEY_CURVE = 'API_KEY_CURVE_P256';
 const SCHEME = 'SIGNATURE_SCHEME_TK_API_P256';
 
@@ -266,9 +267,11 @@ export class CosignRecovery {
       const message = stringField(json, 'message') ?? `Turnkey's Auth Proxy answered ${res.status}`;
       const code = OTP_CAP_MESSAGE.test(message)
         ? 'SDK_COSIGN_OTP_RATE_LIMITED'
-        : res.status === 429
-          ? 'RATE_LIMITED'
-          : 'SDK_COSIGN_TURNKEY_REJECTED';
+        : OTP_INVALID_MESSAGE.test(message)
+          ? 'SDK_COSIGN_OTP_INVALID'
+          : res.status === 429
+            ? 'RATE_LIMITED'
+            : 'SDK_COSIGN_TURNKEY_REJECTED';
       throw new PollarApiError(code, { turnkeyStatus: res.status, message });
     }
     return json as T;
