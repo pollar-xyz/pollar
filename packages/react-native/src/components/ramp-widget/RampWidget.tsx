@@ -1085,6 +1085,9 @@ export function RampWidgetTemplate({
               <Text style={[styles.note, { color: colors.muted }]}>{view.note ?? copy.providerReviewing}</Text>
             )}
             {pollTrouble && !settled && <Text style={[styles.note, { color: colors.muted }]}>{copy.serverTrouble}</Text>}
+            {!settled && !order.pendingAction && (order.state === 'processing' || order.state === 'settling_onchain') && (
+              <Text style={[styles.note, { color: colors.muted }]}>{copy.processingNote}</Text>
+            )}
             {!settled &&
               order.legs.some(
                 (leg) => leg.failure?.code === 'PROVIDER_UNAVAILABLE' && leg.failure.resolutionAction === 'automatic_retry',

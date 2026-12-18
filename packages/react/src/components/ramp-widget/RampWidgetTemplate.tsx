@@ -1431,6 +1431,9 @@ export function RampWidgetTemplate({
                 <p className="pollar-ramp-payment-note">{view.note ?? copy.providerReviewing}</p>
               )}
               {pollTrouble && !settled && <p className="pollar-ramp-payment-note">{copy.serverTrouble}</p>}
+              {!settled && !order.pendingAction && (order.state === 'processing' || order.state === 'settling_onchain') && (
+                <p className="pollar-ramp-payment-note">{copy.processingNote}</p>
+              )}
               {!settled &&
                 order.legs.some(
                   (leg) => leg.failure?.code === 'PROVIDER_UNAVAILABLE' && leg.failure.resolutionAction === 'automatic_retry',
