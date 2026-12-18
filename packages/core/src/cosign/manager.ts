@@ -21,6 +21,10 @@ import { checkEvmAuthorizationRequest, checkEvmRequest, polygonChainIdFor } from
 import { checkSolanaRequest } from './solana';
 import { stellarAuthEntryHashHex } from './stellar-auth-entry';
 import { stellarTransactionHashHex } from './stellar-hash';
+import { sha256 } from '../lib/sha256';
+
+/** SEP-53 domain-separation prefix: part of the standard. */
+const SEP53_MESSAGE_PREFIX = 'Stellar Signed Message:\n';
 import { isRecord, stringField } from '../api/error-fields';
 
 const REQUEST_VOTE_TIMEOUT_MS = 60_000;
@@ -54,6 +58,8 @@ export interface CosignManagerDeps {
   onRequest: (request: CosignRequest) => void;
   /** The passkey ceremony recovery uses; injected by the runtime layer. */
   recoveryPasskey?: RecoveryPasskeyCeremony;
+  /** PollarClientConfig.fetch, for the recovery calls that go out without the API client. */
+  fetch?: typeof fetch;
 }
 
 const SCHEME = 'SIGNATURE_SCHEME_TK_API_P256';
@@ -116,6 +122,7 @@ export class CosignManager {
       relayStamped: (path, body, stamp, stampHeader) => this.relayStamped(path, body, stamp, stampHeader),
       devices: () => this.devices(),
       ...(deps.recoveryPasskey ? { passkey: deps.recoveryPasskey } : {}),
+      ...(deps.fetch ? { fetch: deps.fetch } : {}),
     });
   }
 
@@ -326,7 +333,9 @@ export class CosignManager {
     if (request.network === 'STELLAR') {
       // An AUTH_ENTRY payload is a Soroban authorization entry, signed the same
       // way as a transaction: ed25519 over the hash recomputed here.
-      const what = request.kind === 'AUTH_ENTRY' ? 'auth entry' : 'transaction';
+      // A SEP53 payload is the message itself: the digest is recomputed here
+      // with the SEP-53 prefix, so the request can never be a transaction hash.
+      const what = request.kind === 'AUTH_ENTRY' ? 'auth entry' : request.kind === 'SEP53' ? 'message' : 'transaction';
       let localHash: string;
       try {
         localHash =
@@ -336,7 +345,9 @@ export class CosignManager {
                 this.deps.networkPassphrase(),
                 request.account ?? request.signWith,
               )
-            : await stellarTransactionHashHex(request.unsignedPayload, this.deps.networkPassphrase());
+            : request.kind === 'SEP53'
+              ? bytesToHex(await sha256(new TextEncoder().encode(`${SEP53_MESSAGE_PREFIX}${request.unsignedPayload}`)))
+              : await stellarTransactionHashHex(request.unsignedPayload, this.deps.networkPassphrase());
       } catch (err) {
         return { ok: false, reason: `could not hash the ${what}: ${err instanceof Error ? err.message : String(err)}` };
       }

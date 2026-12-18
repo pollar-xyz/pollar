@@ -50,6 +50,7 @@ const MESSAGES: Record<PollarLanguage, Record<string, string>> = {
     SDK_COSIGN_TURNKEY_REJECTED: 'The wallet provider refused the request. Please try again in a moment.',
     SDK_COSIGN_OTP_RATE_LIMITED:
       'Too many codes were requested for this email. Wait a few minutes, and check your inbox and spam folder for a code that already arrived.',
+    SDK_COSIGN_OTP_INVALID: "That code isn't right. Copy the code from the latest email, or send a new one.",
     SDK_COSIGN_GAS_PENDING:
       'The network fee for this step is still on its way to your wallet. Please try again in a few seconds.',
     SDK_COSIGN_CUSTODY_SWITCH_PENDING: 'Finish or cancel the pending approvals before changing how this wallet is secured.',
@@ -90,6 +91,7 @@ const MESSAGES: Record<PollarLanguage, Record<string, string>> = {
     SDK_COSIGN_TURNKEY_REJECTED: 'El proveedor de la billetera rechazó la solicitud. Intenta de nuevo en un momento.',
     SDK_COSIGN_OTP_RATE_LIMITED:
       'Se pidieron demasiados códigos para este correo. Espera unos minutos y revisa tu bandeja de entrada y spam por si ya te llegó uno.',
+    SDK_COSIGN_OTP_INVALID: 'El código no es correcto. Copia el código del último correo o envía otro.',
     SDK_COSIGN_GAS_PENDING:
       'La comisión de la red para este paso todavía está llegando a tu billetera. Intenta de nuevo en unos segundos.',
     SDK_COSIGN_CUSTODY_SWITCH_PENDING:
@@ -130,6 +132,7 @@ const MESSAGES: Record<PollarLanguage, Record<string, string>> = {
     SDK_COSIGN_TURNKEY_REJECTED: 'O provedor da carteira recusou a solicitação. Tente novamente em instantes.',
     SDK_COSIGN_OTP_RATE_LIMITED:
       'Foram pedidos códigos demais para este email. Aguarde alguns minutos e confira sua caixa de entrada e o spam, caso um já tenha chegado.',
+    SDK_COSIGN_OTP_INVALID: 'O código não está correto. Copie o código do último email ou envie outro.',
     SDK_COSIGN_GAS_PENDING:
       'A taxa da rede desta etapa ainda está a caminho da sua carteira. Tente novamente em alguns segundos.',
     SDK_COSIGN_CUSTODY_SWITCH_PENDING:

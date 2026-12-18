@@ -227,14 +227,16 @@ openCardModal({ panel: 'fund', amount: '50' });
 
 `RampModalOptions`
 
-| Option      | Type              | Description                                                                       |
-| ----------- | ----------------- | --------------------------------------------------------------------------------- |
-| `direction` | `'buy' \| 'sell'` | Buy (on-ramp) or sell (off-ramp). Defaults to `'buy'`                             |
-| `country`   | `string`          | ISO 3166-1 alpha-2, e.g. `'BR'`                                                   |
-| `fiat`      | `string`          | Currency code, e.g. `'BRL'`. Defaults to the country's first fiat                 |
-| `rail`      | `string`          | How the fiat is paid or received, e.g. `'PIX'`. Defaults to the fiat's first rail |
-| `asset`     | `string`          | Asset code, e.g. `'USDC'`. Defaults to the first asset for that fiat              |
-| `amount`    | `string`          | A plain decimal                                                                   |
+| Option      | Type                         | Description                                                                       |
+| ----------- | ---------------------------- | --------------------------------------------------------------------------------- |
+| `direction` | `'buy' \| 'sell'`            | Buy (on-ramp) or sell (off-ramp). Defaults to `'buy'`                             |
+| `country`   | `string`                     | ISO 3166-1 alpha-2, e.g. `'BR'`                                                   |
+| `fiat`      | `string`                     | Currency code, e.g. `'BRL'`. Defaults to the country's first fiat                 |
+| `rail`      | `string`                     | How the fiat is paid or received, e.g. `'PIX'`. Defaults to the fiat's first rail |
+| `asset`     | `string`                     | Asset code, e.g. `'USDC'`. Defaults to the first asset for that fiat              |
+| `chain`     | `string`                     | The asset's network, e.g. `'POLYGON'`. Defaults to the asset's first network      |
+| `amount`    | `string`                     | A plain decimal                                                                   |
+| `onSuccess` | `(order: RampOrder) => void` | Hears an order the widget followed complete, once per order                       |
 
 A country that does not route in the requested direction opens on the default country, in that direction, without
 the fiat, asset or amount. An order the widget keeps from before wins: the widget opens on it and the options are

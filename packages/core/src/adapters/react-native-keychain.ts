@@ -1,3 +1,5 @@
+// @ts-expect-error -- optional peer dep, not installed where the SDK is built; the app's bundler resolves it.
+import * as RNKeychain from 'react-native-keychain';
 import type { Storage } from '../storage/types';
 
 /**
@@ -8,8 +10,10 @@ import type { Storage } from '../storage/types';
  * React Native project with `npm i react-native-keychain` (and follow its
  * iOS pod-install / Android linking instructions).
  *
- * The module is loaded lazily via dynamic `import('react-native-keychain')`
- * so web bundlers strip the dependency from web builds entirely.
+ * Imported statically, and only from this entry, which web code never imports.
+ * Do not load it with `import()`: Metro bundles a dynamic import apart, with a
+ * second copy of React Native, and the app crashes with "new
+ * NativeEventEmitter() requires a non-null argument".
  *
  * Storage model: one Keychain `service` per logical key. Each `Storage.set(k, v)`
  * call writes a separate Keychain entry under `service = k`; this keeps the
@@ -56,21 +60,6 @@ export interface KeychainAdapterOptions {
   accessible?: string;
 }
 
-async function loadKeychain(): Promise<KeychainApi> {
-  try {
-    // @ts-expect-error -- optional peer dep; not present when the SDK is built or
-    // when the SDK runs on web. Resolved at runtime in React Native apps.
-    const mod = await import('react-native-keychain');
-    return mod as unknown as KeychainApi;
-  } catch (error) {
-    const message =
-      `[PollarClient:storage] Failed to load 'react-native-keychain'. ` +
-      `Install it in your React Native app: \`npm i react-native-keychain\` ` +
-      `(plus iOS pod install). Original error: ${error instanceof Error ? error.message : String(error)}`;
-    throw new Error(message, { cause: error });
-  }
-}
-
 function utf8ByteLength(value: string): number {
   if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(value).length;
   let bytes = 0;
@@ -89,11 +78,11 @@ function utf8ByteLength(value: string): number {
 /**
  * Create a `Storage` adapter backed by `react-native-keychain`.
  *
- * Throws (via the returned Promise) at construction time if the package
- * cannot be loaded.
+ * Async so it reads like the other storage factories; a missing
+ * `react-native-keychain` already fails when the bundler resolves this entry.
  */
 export async function createKeychainAdapter(options: KeychainAdapterOptions = {}): Promise<Storage> {
-  const Keychain = await loadKeychain();
+  const Keychain = RNKeychain as unknown as KeychainApi;
 
   const accessible: string | undefined =
     options.accessible !== undefined ? options.accessible : Keychain.ACCESSIBLE?.['WHEN_UNLOCKED_THIS_DEVICE_ONLY'];

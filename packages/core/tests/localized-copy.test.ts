@@ -168,3 +168,13 @@ test('the pending action screen reads in each language', () => {
   assert.deepEqual(es.details, [{ label: 'Referencia (obligatoria)', value: 'R1' }]);
   assert.equal(describeRampAction({ state: 'completed', pendingAction: null } as never, 'pt').title, 'Transferência concluída');
 });
+
+test("a wrong code reads as a wrong code, never as the provider's raw text", () => {
+  const error = { code: 'SDK_COSIGN_OTP_INVALID', body: { message: 'turnkey: Invalid OTP code (status=400)' } };
+  assert.equal(cosignRefusalMessage(error, 'es'), null);
+  for (const language of ['en', 'es', 'pt'] as const) {
+    const text = transactionErrorMessage('SDK_COSIGN_OTP_INVALID', null, language);
+    assert.doesNotMatch(text, /turnkey|otp|status/i);
+  }
+  assert.match(transactionErrorMessage('SDK_COSIGN_OTP_INVALID', null, 'es'), /^El código no es correcto/);
+});

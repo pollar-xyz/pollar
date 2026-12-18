@@ -29,8 +29,13 @@ export interface EncryptedCardSecrets {
   encryptedCvc: { iv: string; data: string };
 }
 
-/** Registering runs the provider's sign-up and KYC in one call; longer than the default client timeout. */
-const REGISTRATION_TIMEOUT_MS = 30_000;
+/**
+ * Registering runs the provider's sign-up and KYC in one call: two provider
+ * requests the server waits on for up to 20 s each, plus its own reads. A
+ * budget under that cuts a registration the server goes on to finish; sending
+ * it again is safe, it answers `registered`.
+ */
+const REGISTRATION_TIMEOUT_MS = 60_000;
 
 function cardsApiError(error: unknown, fallback: string): PollarApiError {
   const body = isRecord(error) ? error : {};

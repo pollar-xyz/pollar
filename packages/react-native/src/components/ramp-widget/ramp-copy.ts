@@ -105,7 +105,7 @@ export interface RampCopy {
   copyOrderId: string;
   copy: string;
   copyLabel: (label: string) => string;
-  payBefore: (time: string) => string;
+  payWithin: (countdown: string) => string;
   windowClosed: string;
   paymentQr: string;
   codeMissing: string;
@@ -117,6 +117,8 @@ export interface RampCopy {
   approveOnDevice: string;
   open: string;
   providerReviewing: string;
+  /** Shown while a transfer is in progress and nothing is asked of the user. */
+  processingNote: string;
   serverTrouble: string;
   providerRetrying: string;
   startAnother: string;
@@ -246,7 +248,7 @@ export const RAMP_COPY: Record<PollarLanguage, RampCopy> = {
     copyOrderId: 'Copy order id',
     copy: 'Copy',
     copyLabel: (label) => `Copy ${label}`,
-    payBefore: (time) => `Pay before ${time}.`,
+    payWithin: (countdown) => `Time left to pay: ${countdown}`,
     windowClosed: 'This payment window has closed. If you have not paid, start a new operation.',
     paymentQr: 'Payment QR',
     codeMissing: "The payment code could not be shown. Refresh; if it still does not appear, contact this app's support.",
@@ -258,6 +260,7 @@ export const RAMP_COPY: Record<PollarLanguage, RampCopy> = {
     approveOnDevice: 'Approve on this device',
     open: 'Open',
     providerReviewing: 'The provider is reviewing your details. This updates on its own.',
+    processingNote: 'Your transfer is in progress. It can take a few minutes; this updates on its own.',
     serverTrouble: 'Having trouble reaching the server. Retrying…',
     providerRetrying: 'The payment provider is not responding. Retrying on its own…',
     startAnother: 'Start another operation',
@@ -385,7 +388,7 @@ export const RAMP_COPY: Record<PollarLanguage, RampCopy> = {
     copyOrderId: 'Copiar ID de la orden',
     copy: 'Copiar',
     copyLabel: (label) => `Copiar ${label}`,
-    payBefore: (time) => `Paga antes de las ${time}.`,
+    payWithin: (countdown) => `Tiempo para pagar: ${countdown}`,
     windowClosed: 'El plazo para pagar terminó. Si no pagaste, inicia una nueva operación.',
     paymentQr: 'QR de pago',
     codeMissing: 'No se pudo mostrar el código de pago. Actualiza; si sigue sin aparecer, contacta al soporte de esta app.',
@@ -397,6 +400,7 @@ export const RAMP_COPY: Record<PollarLanguage, RampCopy> = {
     approveOnDevice: 'Aprobar en este dispositivo',
     open: 'Abrir',
     providerReviewing: 'El proveedor está revisando tus datos. Esto se actualiza solo.',
+    processingNote: 'Tu transferencia está en curso. Puede tardar unos minutos; esto se actualiza solo.',
     serverTrouble: 'Hay problemas para conectar con el servidor. Reintentando…',
     providerRetrying: 'El proveedor de pagos no responde. Se reintenta solo…',
     startAnother: 'Iniciar otra operación',
@@ -526,7 +530,7 @@ export const RAMP_COPY: Record<PollarLanguage, RampCopy> = {
     copyOrderId: 'Copiar ID da ordem',
     copy: 'Copiar',
     copyLabel: (label) => `Copiar ${label}`,
-    payBefore: (time) => `Pague antes das ${time}.`,
+    payWithin: (countdown) => `Tempo para pagar: ${countdown}`,
     windowClosed: 'O prazo para pagar terminou. Se você não pagou, inicie uma nova operação.',
     paymentQr: 'QR de pagamento',
     codeMissing:
@@ -539,6 +543,7 @@ export const RAMP_COPY: Record<PollarLanguage, RampCopy> = {
     approveOnDevice: 'Aprovar neste dispositivo',
     open: 'Abrir',
     providerReviewing: 'O provedor está analisando seus dados. Isto se atualiza sozinho.',
+    processingNote: 'Sua transferência está em andamento. Pode levar alguns minutos; isto se atualiza sozinho.',
     serverTrouble: 'Problemas para conectar ao servidor. Tentando de novo…',
     providerRetrying: 'O provedor de pagamentos não responde. Tentando de novo sozinho…',
     startAnother: 'Iniciar outra operação',

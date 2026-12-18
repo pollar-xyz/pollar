@@ -34,6 +34,10 @@ export const RECOVERY_COPY: Record<
     showPhrase: string;
     locked: (withPasskey: boolean) => string;
     recoverable: string;
+    /** The only recovery method is a passkey that lives on one device; `provider` names it when known. */
+    onlyDeviceBound: (provider: string | null) => string;
+    /** Next to a passkey that lives on one device. */
+    deviceBound: string;
     passkeys: string;
     noPasskey: string;
     remove: string;
@@ -97,6 +101,9 @@ export const RECOVERY_COPY: Record<
     locked: (withPasskey) =>
       `Your wallet is locked until you add a way to recover it. Without one, losing this device means losing the funds, and nobody can get them back, not the app and not Pollar. Add ${withPasskey ? 'a passkey, ' : ''}a second device or your email.`,
     recoverable: 'Your wallet can be recovered if you lose this device.',
+    onlyDeviceBound: (provider) =>
+      `Your only way to recover this wallet is a passkey that lives on one device${provider ? ` (${provider})` : ''}. If you lose that device, you lose the wallet too. Add your email, or a passkey that syncs across your devices (Google Password Manager, iCloud Keychain or a password manager).`,
+    deviceBound: 'only on one device',
     passkeys: 'Passkeys',
     noPasskey: 'No passkey yet.',
     remove: 'Remove',
@@ -160,6 +167,9 @@ export const RECOVERY_COPY: Record<
     locked: (withPasskey) =>
       `Tu billetera está bloqueada hasta que agregues una forma de recuperarla. Sin una, perder este dispositivo significa perder los fondos, y nadie podrá recuperarlos: ni la app ni Pollar. Agrega ${withPasskey ? 'una passkey, ' : ''}un segundo dispositivo o tu correo.`,
     recoverable: 'Tu billetera se puede recuperar si pierdes este dispositivo.',
+    onlyDeviceBound: (provider) =>
+      `Tu única forma de recuperar esta billetera es una passkey que vive en un solo dispositivo${provider ? ` (${provider})` : ''}. Si pierdes ese dispositivo, pierdes también la billetera. Agrega tu correo, o una passkey que se sincronice entre tus dispositivos (Gestor de contraseñas de Google, Llavero de iCloud o un gestor de contraseñas).`,
+    deviceBound: 'solo en un dispositivo',
     passkeys: 'Passkeys',
     noPasskey: 'Todavía no hay passkeys.',
     remove: 'Quitar',
@@ -223,6 +233,9 @@ export const RECOVERY_COPY: Record<
     locked: (withPasskey) =>
       `Sua carteira está bloqueada até você adicionar uma forma de recuperá-la. Sem uma, perder este dispositivo significa perder os fundos, e ninguém poderá recuperá-los: nem o app nem a Pollar. Adicione ${withPasskey ? 'uma passkey, ' : ''}um segundo dispositivo ou seu e-mail.`,
     recoverable: 'Sua carteira pode ser recuperada se você perder este dispositivo.',
+    onlyDeviceBound: (provider) =>
+      `Sua única forma de recuperar esta carteira é uma passkey que fica em um só dispositivo${provider ? ` (${provider})` : ''}. Se você perder esse dispositivo, perde também a carteira. Adicione seu e-mail, ou uma passkey que sincronize entre seus dispositivos (Gerenciador de senhas do Google, Chaves do iCloud ou um gerenciador de senhas).`,
+    deviceBound: 'só em um dispositivo',
     passkeys: 'Passkeys',
     noPasskey: 'Ainda não há passkeys.',
     remove: 'Remover',

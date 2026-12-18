@@ -126,7 +126,7 @@ import 'react-native-polyfill-globals/auto'; // TextEncoder/TextDecoder + URL
 import { PollarClient } from '@pollar/core';
 import { createSecureStoreAdapter } from '@pollar/core/adapters/expo';
 
-// `await`: SecureStore is loaded via dynamic import.
+// The factory is async, like every storage factory.
 const storage = await createSecureStoreAdapter({
   // Default: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY
   // Prevents iCloud Keychain from carrying the key to another device.
@@ -360,6 +360,7 @@ const sessions = await client.listSessions();
 | `submitTimeoutMs`    | `number`                  | No       | Same, for the submit-family calls (`submitTx`, `signAndSubmitTx`, `buildAndSignAndSubmitTx`). Default `30000`                                  |
 | `loginTimeoutMs`     | `number`                  | No       | Same, for `POST /auth/login` alone - the one call that does real server-side work. Default `45000`; `0` disables                               |
 | `retry`              | `PollarRetryConfig`       | No       | Retry-with-backoff for idempotent transport failures (refresh + GETs). Default `{ attempts: 2, baseDelayMs: 300 }`                             |
+| `fetch`              | `typeof fetch`            | No       | The `fetch` every request goes out through. Default: the global one. Its responses must be the global `Response` (Expo: pass RN's own)         |
 | `logLevel`           | `LogLevel`                | No       | Minimum severity the SDK logs (default `'info'`). See [Logging](#logging)                                                                      |
 | `logger`             | `PollarLogger`            | No       | Sink the SDK writes logs to (default `console`)                                                                                                |
 | `deviceLabel`        | `string`                  | No       | UI-friendly device label sent at `/auth/login` time and shown in `listSessions()` rows                                                         |

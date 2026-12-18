@@ -107,7 +107,12 @@ function textPaymentCode(payload: string): boolean {
   return payload.startsWith('000201') && /^[\x20-\x7e]+$/.test(payload);
 }
 
-const CHAIN_NAME: Record<string, string> = { STELLAR: 'Stellar', POLYGON: 'Polygon', SOLANA: 'Solana' };
+const CHAIN_NAME: Record<string, string> = {
+  STELLAR: 'Stellar',
+  POLYGON: 'Polygon',
+  SOLANA: 'Solana',
+  HEDERA: 'Hedera',
+};
 
 const EN = {
   assetOn: (code: string, chain: string) => `${code} on ${chain}`,
@@ -147,6 +152,8 @@ const EN = {
   heldStartAgain:
     'The provider order expired before the payment reached it. Your funds are safe in your wallet: try again to place a new order at the current price.',
   requirementForm: 'Answer a few questions to see this route',
+  orderFixDetails: 'Some of your details were not accepted. Correct them and try again.',
+  actionFixDetails: 'Correct my details',
   requirementRegistration: 'Register with the provider to see this route',
   requirementRegistryPending: 'Your details are under review',
   requirementRegistry: 'Confirm your details to see this route',
@@ -170,6 +177,9 @@ const EN = {
   noRouteUnderReview: 'Your verification is under review. You do not need to do anything; refresh later to check again.',
   noRouteForPair: 'There is no route for this currency and asset right now. Choose another one.',
   noRouteForAmount: 'No route can take this amount right now. Try another amount.',
+  noRouteUnavailable: 'Payments with this method are not available right now. Try again later.',
+  noRouteRightNow: 'No route is available right now. Check what each route needs, or try again later.',
+  routeUnavailable: 'This route is not available right now. Try again later or choose another route.',
   processing: 'Processing',
   completed: 'Transfer completed',
   failed: 'Transfer did not go through',
@@ -235,6 +245,8 @@ const COPY: Record<PollarLanguage, typeof EN> = {
     heldStartAgain:
       'La orden del proveedor venció antes de que le llegara el pago. Tus fondos están seguros en tu billetera: intenta de nuevo para crear una orden nueva al precio actual.',
     requirementForm: 'Responde unas preguntas para ver esta ruta',
+    orderFixDetails: 'Algunos de tus datos no fueron aceptados. Corrígelos y vuelve a intentarlo.',
+    actionFixDetails: 'Corregir mis datos',
     requirementRegistration: 'Regístrate con el proveedor para ver esta ruta',
     requirementRegistryPending: 'Tus datos están en revisión',
     requirementRegistry: 'Confirma tus datos para ver esta ruta',
@@ -258,6 +270,9 @@ const COPY: Record<PollarLanguage, typeof EN> = {
     noRouteUnderReview: 'Tu verificación está en revisión. No necesitas hacer nada; actualiza más tarde para volver a revisar.',
     noRouteForPair: 'No hay ninguna ruta para esta moneda y este activo en este momento. Elige otra.',
     noRouteForAmount: 'Ninguna ruta acepta este monto en este momento. Prueba con otro monto.',
+    noRouteUnavailable: 'Los pagos con este método no están disponibles en este momento. Intenta más tarde.',
+    noRouteRightNow: 'No hay ninguna ruta disponible en este momento. Revisa qué necesita cada ruta o intenta más tarde.',
+    routeUnavailable: 'Esta ruta no está disponible en este momento. Intenta más tarde o elige otra ruta.',
     processing: 'Procesando',
     completed: 'Transferencia completada',
     failed: 'La transferencia no se completó',
@@ -319,6 +334,8 @@ const COPY: Record<PollarLanguage, typeof EN> = {
     heldStartAgain:
       'A ordem do provedor expirou antes de o pagamento chegar. Seus fundos estão seguros na sua carteira: tente novamente para criar uma nova ordem pelo preço atual.',
     requirementForm: 'Responda algumas perguntas para ver esta rota',
+    orderFixDetails: 'Alguns dos seus dados não foram aceitos. Corrija-os e tente de novo.',
+    actionFixDetails: 'Corrigir meus dados',
     requirementRegistration: 'Cadastre-se no provedor para ver esta rota',
     requirementRegistryPending: 'Seus dados estão em análise',
     requirementRegistry: 'Confirme seus dados para ver esta rota',
@@ -343,6 +360,9 @@ const COPY: Record<PollarLanguage, typeof EN> = {
       'Sua verificação está em análise. Você não precisa fazer nada; atualize mais tarde para conferir de novo.',
     noRouteForPair: 'Não há rota para esta moeda e este ativo no momento. Escolha outra.',
     noRouteForAmount: 'Nenhuma rota aceita este valor no momento. Tente outro valor.',
+    noRouteUnavailable: 'Os pagamentos com este método não estão disponíveis no momento. Tente mais tarde.',
+    noRouteRightNow: 'Nenhuma rota está disponível no momento. Veja o que cada rota precisa ou tente mais tarde.',
+    routeUnavailable: 'Esta rota não está disponível no momento. Tente mais tarde ou escolha outra rota.',
     processing: 'Processando',
     completed: 'Transferência concluída',
     failed: 'A transferência não foi concluída',
@@ -469,6 +489,24 @@ export function rampNextApproval(order: Pick<RampOrder, 'legs'>, language: Polla
  * Seconds the running leg should still take by its quote, or null without an
  * estimate; 0 once it is late (the caller says it takes longer than usual).
  */
+/** Seconds left to pay before `expiresAt`, 0 once it passed; null when the provider set no deadline. */
+export function rampPaymentTimeLeft(expiresAt: string | null | undefined, now = Date.now()): number | null {
+  const at = expiresAt ? Date.parse(expiresAt) : NaN;
+  if (Number.isNaN(at)) return null;
+  return Math.max(0, Math.ceil((at - now) / 1000));
+}
+
+/** `47 h 05 min 09 s`, `05 min 09 s` or `09 s`: zero-padded, so a countdown keeps its width while it ticks. */
+export function rampCountdown(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (h > 0) return `${h} h ${pad(m)} min ${pad(s % 60)} s`;
+  if (m > 0) return `${pad(m)} min ${pad(s % 60)} s`;
+  return `${pad(s)} s`;
+}
+
 export function rampLegTimeLeft(leg: Pick<RampOrderLeg, 'etaSeconds' | 'startedAt'>, now = Date.now()): number | null {
   if (leg.etaSeconds === null || !leg.startedAt) return null;
   const elapsed = (now - Date.parse(leg.startedAt)) / 1000;
@@ -805,11 +843,31 @@ export function rampOrderResolutionText(
   language: PollarLanguage = 'en',
 ): string | null {
   if (!order.failure) return null;
+  const step = rampOrderRequirement(order, language);
+  if (step) return step.message;
   const held = order.legs.some((leg) => leg.status === 'HELD');
   return (
     (held ? HELD_RESOLUTION(language)[order.failure.resolutionAction] : undefined) ??
     rampResolutionText(order.failure, language)
   );
+}
+
+/**
+ * The step an order that failed on the user waits on (`failure.requirement`): what it says and
+ * the button that opens it, null when the order names none. A form is a refused answer to
+ * correct (an email the provider has on another customer); any other step reads as on a route.
+ */
+export function rampOrderRequirement(
+  order: Pick<RampOrder, 'failure'>,
+  language: PollarLanguage = 'en',
+): { requirement: RampQuoteRequirement; message: string; action: string | null } | null {
+  const requirement = order.failure?.requirement;
+  if (!requirement) return null;
+  if (requirement.type === 'FORM') {
+    const copy = COPY[language];
+    return { requirement, message: copy.orderFixDetails, action: copy.actionFixDetails };
+  }
+  return { requirement, ...rampRequirementCopy(requirement, language) };
 }
 
 /**
@@ -888,8 +946,24 @@ export function rampNoRouteText(
   }
   // Nothing was even tried: no rail joins this currency and asset, whatever the amount.
   if (!rejected.length) return copy.noRouteForPair;
-  const texts = [...new Set(rejected.map((r) => rampResolutionText(r.failure, language)))];
-  return texts.length === 1 ? texts[0]! : copy.noRouteForAmount;
+  if (rejected.every((r) => r.failure.resolutionAction === 'automatic_retry')) return copy.noRouteUnavailable;
+  const texts = [...new Set(rejected.map((r) => rampRouteRejectionText(r.failure, language)))];
+  if (texts.length === 1) return texts[0]!;
+  return rejected.some((r) => r.failure.resolutionAction === 'change_amount') ? copy.noRouteForAmount : copy.noRouteRightNow;
+}
+
+/**
+ * The text for a route dropped while quoting. Like `rampResolutionText`, except that
+ * `automatic_retry` says the route is unavailable: a quote has no order behind it,
+ * so nothing retries on the user's behalf, and a provider that is down can stay down
+ * for days.
+ */
+export function rampRouteRejectionText(
+  failure: Parameters<typeof rampResolutionText>[0],
+  language: PollarLanguage = 'en',
+): string {
+  if (failure.resolutionAction === 'automatic_retry') return COPY[language].routeUnavailable;
+  return rampResolutionText(failure, language);
 }
 
 /** What the provider says to do for the verification steps still on the user, joined; null when none says. */
@@ -1031,7 +1105,8 @@ export function describeRampAction(
         title: !link && kycAwaitingProvider(action.steps) ? copy.kycReviewing : copy.kycTitle,
         link,
         linkLabel: link ? copy.kycLink : null,
-        note: link ? null : kycNote(action.steps),
+        // Beside a link too: why the provider asks (a second check of one document) is the user's only clue.
+        note: kycNote(action.steps),
       };
     }
     default:

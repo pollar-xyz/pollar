@@ -8,6 +8,7 @@ import type {
   PollarLanguage,
   PollarSupportContact,
   RampAsset,
+  RampChain,
   RampDirection,
   RampField,
   RampFiat,
@@ -25,6 +26,8 @@ import {
   rampLegStatus,
   rampLegNote,
   rampLegTimeLeft,
+  rampPaymentTimeLeft,
+  rampCountdown,
   rampLegTitle,
   rampStepStatusText,
   rampStepTitle,
@@ -34,6 +37,7 @@ import {
   rampOrderReceive,
   rampOrderStopped,
   rampRailLabel,
+  rampOrderRequirement,
   rampOrderResolutionText,
   rampFailureReason,
   rampFailureNeedsSupport,
@@ -42,7 +46,7 @@ import {
 } from '@pollar/core';
 import { RAMP_COPY, type RampCopy } from './ramp-copy';
 import { RejectedRouteDisplay, RouteDisplay } from './RouteDisplay';
-import { CopyButton, PollarModalFooter } from '../commons';
+import { CopyButton, explorerTxUrl, PollarModalFooter } from '../commons';
 import { PollarSelect } from '../PollarSelect';
 import { TitleMark } from '../signing-marks';
 import '../swap-modal/SwapModal.css';
@@ -99,24 +103,21 @@ function flagEmoji(code: string): string {
   return String.fromCodePoint(base + (cc.charCodeAt(0) - 65), base + (cc.charCodeAt(1) - 65));
 }
 
-const CHAIN_NAME: Record<string, string> = { STELLAR: 'Stellar', POLYGON: 'Polygon', SOLANA: 'Solana' };
-
-/** The explorer transaction URL by chain; testnet is Solana devnet and Polygon Amoy. */
-function explorerTxUrl(chain: string, hash: string, network: StellarNetwork): string {
-  const testnet = network === 'testnet';
-  if (chain === 'SOLANA') return `https://explorer.solana.com/tx/${hash}${testnet ? '?cluster=devnet' : ''}`;
-  if (chain === 'POLYGON') return `https://${testnet ? 'amoy.' : ''}polygonscan.com/tx/${hash}`;
-  return `https://stellar.expert/explorer/${testnet ? 'testnet' : 'public'}/tx/${hash}`;
-}
+const CHAIN_NAME: Record<string, string> = {
+  STELLAR: 'Stellar',
+  POLYGON: 'Polygon',
+  SOLANA: 'Solana',
+  HEDERA: 'Hedera',
+};
 
 /** The chain a leg's on-chain transaction ran on: where its funds left from, else where they arrived. */
-function legChain(leg: RampOrder['legs'][number]): string {
+function legChain(leg: RampOrder['legs'][number]): RampChain {
   if (leg.from.kind === 'asset') return leg.from.chain;
   return leg.to.kind === 'asset' ? leg.to.chain : 'STELLAR';
 }
 
 /** The chain a step's transaction is on: a mint lands on the destination, the rest leave from the source. */
-function stepChain(kind: string, leg: RampOrder['legs'][number]): string {
+function stepChain(kind: string, leg: RampOrder['legs'][number]): RampChain {
   if (kind === 'mint' && leg.to.kind === 'asset') return leg.to.chain;
   return legChain(leg);
 }
@@ -199,6 +200,8 @@ interface RampWidgetTemplateProps {
   onSelectQuote: (quote: RampQuote) => void;
   /** Opens the verification step a dropped route waits on. */
   onVerifyRoute?: (requirement: RampQuoteRequirement) => void;
+  /** Opens the step a failed order waits on (`failure.requirement`): a form answer to correct, a KYC. */
+  onOrderRequirement?: (requirement: RampQuoteRequirement) => void;
   /** The Stellar asset whose trustline is being added, as `code:issuer`; null when none is. */
   trustingAsset?: string | null;
   /** Adds the trustline a dropped route needs, then quotes again. */
@@ -319,6 +322,7 @@ export function RampWidgetTemplate({
   onContinue,
   onSelectQuote,
   onVerifyRoute,
+  onOrderRequirement,
   trustingAsset = null,
   onTrustAsset,
   walletBusy = null,
@@ -447,7 +451,11 @@ export function RampWidgetTemplate({
     : [];
   // A leg running on its own (not waiting on the user) counts down its quoted time.
   const running = order?.legs.find((leg) => rampLegStatus(leg) === 'active' && order.pendingAction?.legIndex !== leg.index);
-  const now = useNowEverySecond(step === 'status' && !settled && !!running && running.etaSeconds !== null);
+  const payBy = view?.action?.kind === 'FIAT_PAYMENT' ? (view.expiresAt ?? null) : null;
+  const now = useNowEverySecond(
+    step === 'status' && !settled && ((!!running && running.etaSeconds !== null) || (rampPaymentTimeLeft(payBy) ?? 0) > 0),
+  );
+  const payLeft = rampPaymentTimeLeft(payBy, now);
   // Held (no next read) or final: the order no longer moves on its own.
   const stopped = order ? rampOrderStopped(order) : false;
   const receive = order ? rampOrderReceive(order) : null;
@@ -455,7 +463,6 @@ export function RampWidgetTemplate({
   const waitsOnRecovery = order?.failure?.resolutionAction === 'set_up_recovery';
   // The price changed before anything moved: the same order would be refused again, so the amount is quoted anew.
   const asksNewQuote = order?.failure?.resolutionAction === 'accept_new_quote';
-  const payBy = view?.action?.kind === 'FIAT_PAYMENT' && view.expiresAt ? Date.parse(view.expiresAt) : null;
   // In the sandbox the primary action is simulating the transfer; "I've paid" only speeds up the check after it.
   const paidButton = view?.action?.kind === 'FIAT_PAYMENT' && onCheckPayment && (
     <button
@@ -499,6 +506,8 @@ export function RampWidgetTemplate({
       !['FIAT_PAYMENT', 'NONE'].includes(order.pendingAction.kind));
   const firstLeg = order?.legs[0];
   const payment = order?.pendingAction?.kind === 'FIAT_PAYMENT' ? order.pendingAction.instructions : null;
+  // A failed order that waits on a step of the user's opens it: never only "start another operation".
+  const orderStep = order ? rampOrderRequirement(order, language) : null;
   // What the user finds it by in their gallery: what to pay, and the order's tail.
   const qrFileName = [copy.screens.qrFile, payment?.amount, payment?.currency, order?.id.slice(-8)].filter(Boolean).join('-');
   const orderSummary =
@@ -1241,6 +1250,15 @@ export function RampWidgetTemplate({
                 <div className="pollar-ramp-payment-field">
                   <span className="pollar-ramp-payment-label">{copy.whatToDo}</span>
                   <p className="pollar-ramp-payment-note">{rampOrderResolutionText(order, language)}</p>
+                  {orderStep?.action && onOrderRequirement && (
+                    <button
+                      type="button"
+                      className="pollar-btn-primary"
+                      onClick={() => onOrderRequirement(orderStep.requirement)}
+                    >
+                      {orderStep.action}
+                    </button>
+                  )}
                   {rampFailureNeedsSupport(order.failure) && (
                     <SupportContact support={support} orderId={order.id} language={language} />
                   )}
@@ -1289,11 +1307,9 @@ export function RampWidgetTemplate({
                   {paidButton}
                 </div>
               )}
-              {!settled && payBy !== null && (
-                <p className="pollar-ramp-payment-note">
-                  {payBy > Date.now()
-                    ? copy.payBefore(new Date(payBy).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))
-                    : copy.windowClosed}
+              {!settled && payLeft !== null && (
+                <p className="pollar-ramp-payment-note" role="timer">
+                  {payLeft > 0 ? copy.payWithin(rampCountdown(payLeft)) : copy.windowClosed}
                 </p>
               )}
               {!settled && view.scannable && (
@@ -1398,6 +1414,9 @@ export function RampWidgetTemplate({
                   {copy.approveOnDevice}
                 </button>
               )}
+              {!settled && order.pendingAction?.kind === 'KYC' && view.link && view.note && (
+                <p className="pollar-ramp-payment-note">{view.note}</p>
+              )}
               {!settled && view.link && !view.simulated && (
                 <a
                   className="pollar-btn-primary pollar-ramp-hosted-link"
@@ -1412,6 +1431,9 @@ export function RampWidgetTemplate({
                 <p className="pollar-ramp-payment-note">{view.note ?? copy.providerReviewing}</p>
               )}
               {pollTrouble && !settled && <p className="pollar-ramp-payment-note">{copy.serverTrouble}</p>}
+              {!settled && !order.pendingAction && (order.state === 'processing' || order.state === 'settling_onchain') && (
+                <p className="pollar-ramp-payment-note">{copy.processingNote}</p>
+              )}
               {!settled &&
                 order.legs.some(
                   (leg) => leg.failure?.code === 'PROVIDER_UNAVAILABLE' && leg.failure.resolutionAction === 'automatic_retry',
@@ -1430,10 +1452,8 @@ export function RampWidgetTemplate({
       {step === 'error' && (
         <>
           <div className="pollar-modal-error">{errorMsg ?? copy.somethingWrong}</div>
+          {/* The header's close button closes a modal; an inline widget has nothing to close. */}
           <div className="pollar-modal-actions">
-            <button type="button" className="pollar-btn-secondary" onClick={onClose}>
-              {copy.close}
-            </button>
             <button type="button" className="pollar-btn-primary" onClick={onRetry}>
               {copy.tryAgain}
             </button>

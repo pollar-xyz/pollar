@@ -24,7 +24,14 @@ const STATE = {
 const completed = { status: 200, body: { activity: { status: 'ACTIVITY_STATUS_COMPLETED' } } };
 const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');
 
-function harness(extra: { exportBundle?: string; state?: Partial<typeof STATE>; otpInit?: () => Response } = {}) {
+function harness(
+  extra: {
+    exportBundle?: string;
+    state?: Partial<typeof STATE>;
+    otpInit?: () => Response;
+    otpVerify?: () => Response | undefined;
+  } = {},
+) {
   const relays: Array<{ path: string; body: Record<string, unknown> }> = [];
   const stamped: Array<{ path: string; body: string; stamp: string; stampHeader: string }> = [];
   const proxy: Array<{ path: string; headers: Record<string, string>; body: Record<string, unknown> }> = [];
@@ -81,6 +88,8 @@ function harness(extra: { exportBundle?: string; state?: Partial<typeof STATE>; 
       if (path === '/v1/otp_init_v2')
         return extra.otpInit?.() ?? Response.json({ otpId: 'otp-1', otpEncryptionTargetBundle: 'target' });
       if (path === '/v1/otp_verify_v2') {
+        const refused = extra.otpVerify?.();
+        if (refused) return refused;
         const sessionKey = crypto.find(([n]) => n === 'encryptOtp')![1][2] as string;
         const claims = Buffer.from(JSON.stringify({ id: 'tok-1', public_key: sessionKey })).toString('base64url');
         return Response.json({ verificationToken: `h.${claims}.s` });
@@ -243,4 +252,16 @@ test('any other Auth Proxy refusal stays a provider refusal and leaves no cooldo
   const { recovery } = harness({ otpInit: () => Response.json({ message: 'invalid contact' }, { status: 400 }) });
   await assert.rejects(recovery.startEmail('user@fixture.invalid'), { code: 'SDK_COSIGN_TURNKEY_REJECTED' });
   assert.equal(recovery.codeAvailableAt('user@fixture.invalid'), 0);
+});
+
+test('a wrong code is its own code, not a raw provider refusal, and the right code still goes through', async () => {
+  let wrong = true;
+  const { recovery } = harness({
+    otpVerify: () =>
+      wrong ? Response.json({ message: 'turnkey: Invalid OTP code (status=400)' }, { status: 400 }) : undefined,
+  });
+  await recovery.startEmail('user@fixture.invalid');
+  await assert.rejects(recovery.confirmEmail('user@fixture.invalid'), { code: 'SDK_COSIGN_OTP_INVALID' });
+  wrong = false;
+  await recovery.confirmEmail('123456789');
 });

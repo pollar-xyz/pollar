@@ -278,7 +278,7 @@ interface PollarContextValue {
     onApproved?: () => void;
   }) => void;
   // ramps
-  /** Opens the ramp widget, on the direction, country, fiat, asset and amount given; without options, on its defaults. */
+  /** Opens the ramp widget, on the direction, country, fiat, asset and amount given; without options, on its defaults. `onSuccess` hears the order complete. */
   openRampModal: (options?: RampModalOptions) => void;
   // tx history
   txHistory: TxHistoryState;
@@ -849,6 +849,21 @@ export function PollarProvider({
     };
   }, [pollarClient, hasSession, walletAddress, recoveryTick]);
   const recoveryLocked = !!recovery && recovery.required && !recovery.configured;
+
+  // A wallet without a way back in is opened its recovery methods once per
+  // session, at sign-in, before it is asked to hold funds: the user adds one
+  // in the same step instead of finding out when a send is refused.
+  const recoveryPrompted = useRef(false);
+  useEffect(() => {
+    if (!hasSession) {
+      recoveryPrompted.current = false;
+      return;
+    }
+    if (recoveryLocked && !recoveryPrompted.current) {
+      recoveryPrompted.current = true;
+      setRecoveryModalOpen(true);
+    }
+  }, [hasSession, recoveryLocked]);
 
   const [custodyMigration, setCustodyMigration] = useState<CustodyMigrationState | null>(null);
   const [custodyMigrationTick, setCustodyMigrationTick] = useState(0);

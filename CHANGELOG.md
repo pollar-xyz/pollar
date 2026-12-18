@@ -17,6 +17,29 @@
 > Solana Wallet Standard adapters stay at `0.12.0`; their `^0.12.0` core range
 > accepts 0.12.1.
 
+- **New: `config.fetch`.** The `fetch` every request of the client goes out
+  through: the Pollar API, the login status polling and the co-signing
+  recovery. It defaults to the global `fetch`. Expo SDK 58 replaces the global
+  `fetch` with `expo/fetch`, whose responses are not the global `Response`, and
+  the SDK's HTTP layer refused every answer with "onResponse: must return new
+  Response()"; pass React Native's own `whatwg-fetch` there. A value that is not
+  a function is refused when the client is built.
+- **The React Native adapters import their peers statically.**
+  `@pollar/core/adapters/expo`, `adapters/react-native-keychain` and
+  `adapters/react-native-appstate` loaded `expo-secure-store`,
+  `react-native-keychain` and `react-native` with `import()`. Metro bundled
+  that apart with a second copy of React Native, and the app crashed with "new
+  NativeEventEmitter() requires a non-null argument". The factories stay async
+  and behave the same; a missing peer now fails when the bundler resolves the
+  adapter instead of when the factory runs.
+- **A card provider registration waits up to 60s.** It runs the provider's
+  sign-up and KYC in one call, and 30s cut registrations the server went on to
+  finish. Sending it again after a cut is safe: it answers `registered`.
+- **The KYC modal says why a verification could not start.** sdk-api answers a
+  refused `POST /kyc/start` with a `reason` (`country_required`,
+  `country_not_supported`, `level_not_supported`) and the field in `details`;
+  the web and React Native modals show a text for each, in English, Spanish and
+  Portuguese, in place of the generic one.
 - **`getWallets()` always lists the wallet the user signed in with, and the
   rail wallets.** On an app with no chains on, an external-wallet login left
   `getWallets()` empty while `getWallet()` returned that wallet. With sdk-api's
@@ -634,6 +657,26 @@ SDK_WALLET_RECOVERY_REQUIRED` when a co-signed wallet without a recovery
   place in the page, with a back arrow and a Back button to the amount instead
   of a close button; `KycModal`, `RequirementFormModal`, `RegistryCheckModal`
   and `ProviderRegistrationModal` take `inline` and `onBack` for it.
+- **A form answer the provider has on another customer says so.** The form
+  correction code `in_use` (an email or a phone the payment provider keeps
+  unique) opens the field marked "Already in use on the payment service. Use
+  another one.", in English, Spanish and Portuguese. Web and React Native.
+- **An order that failed on a step of the user's opens the step.** When an order
+  fails because the provider refused something the user fixes (an email or phone
+  it has on another customer, a KYC the rail still needs), the order's
+  `failure.requirement` names the step, and the widget offers "Correct my
+  details" (a form) or the step's own button instead of only "Start another
+  operation". Once the step is done the user starts again from the amount.
+  `rampOrderRequirement` reads it; `rampOrderResolutionText` says what to
+  correct. Web and React Native.
+- **A ramp verification step says why beside its link.** The provider's
+  instruction (a second check of one document, "Verify your Argentine DNI to
+  continue.") shows above the Complete verification button; it showed only when
+  there was nothing to open. `describeRampAction` returns it as `note` in both
+  cases. Web and React Native.
+- **The ramp widget's error step has one way out.** Try again goes back to the
+  amount; the second Close button, beside the header's close, is gone. Web and
+  React Native.
 - **One route held back by a step opens the step.** When the amount has no
   quote and its only route waits on a verification step the user can take (a
   form, KYC, a registry check, a registration), Continue opens that step
@@ -659,6 +702,16 @@ SDK_WALLET_RECOVERY_REQUIRED` when a co-signed wallet without a recovery
   id the route key now includes, so two routes with the same steps through
   different providers are no longer mistaken for each other. Web and React
   Native.
+- **The co-sign prompt waits for a Polygon or Solana transfer to confirm,
+  then closes.** A transaction sent and not yet confirmed is read again
+  (`client.cosign.get(id, { sync: true })`, which asks sdk-api to check the
+  chain) every few seconds; the prompt closes as soon as it is confirmed. A
+  Stellar send is confirmed when it is sent. Web and React Native.
+- **A CCTP approve for more than the transfer says so.** When the app
+  pre-approves USDC for Circle CCTP (Dashboard > Wallets > Settings, 1000 USDC
+  by default), the step's `flow.from` carries `maximum: true` and the review
+  reads "Allow moving up to 1000 USDC", explaining that it covers this transfer
+  and the next ones and that the USDC stays free to use. Web and React Native.
 - **The ramp's back arrow returns to where the route was picked.** From the
   details step, back goes to the amount screen when Continue chose the route,
   and to the routes screen only when it was picked there.
@@ -668,6 +721,20 @@ SDK_WALLET_RECOVERY_REQUIRED` when a co-signed wallet without a recovery
   Web and React Native.
 - The ramp widget's back arrow sits beside the step's title; it overlapped the
   title on the routes screen.
+- **New: the ramp's options take `onSuccess`.** `openRampModal({ onSuccess:
+(order) => ... })` and `<RampWidget initial>` hear an order the widget
+  followed complete, once per order; an order already complete when the widget
+  opened is not reported. Web and React Native.
+- **`pollRampOrder` reads an order left waiting on the user less often.** An
+  order with a `pendingAction` that has not changed for 10 minutes is read at
+  most every 30 seconds, and after an hour every minute; any change goes back
+  to the server's pace (`nextPollAfter`). An order the engine is moving keeps
+  that pace. The ramp widget reads the order as soon as the user answers its
+  co-sign approval, so the slower pace never delays what follows.
+- **The ramp's options take `chain`.** `openRampModal({ asset: 'USDC', chain:
+'POLYGON' })` and `<RampWidget initial>` open on the asset on that network;
+  `chain` alone picks the first asset on it, and a network the country does not
+  offer the asset on opens on its first one. Web and React Native.
 - **The ramp's options take `rail`.** `openRampModal({ fiat: 'USD', rail:
 'BANK_TRANSFER' })` and `<RampWidget initial>` open on that way to pay or be
   paid when the country offers it, and on the fiat's first rail otherwise. Web

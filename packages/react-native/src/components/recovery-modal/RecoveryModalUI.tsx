@@ -319,6 +319,10 @@ export function RecoveryModalTemplate(p: RecoveryModalTemplateProps) {
           <Banner colors={colors} tone="warn">
             {copy.locked(p.passkeyAvailable)}
           </Banner>
+        ) : state.onlyDeviceBound ? (
+          <Banner colors={colors} tone="warn">
+            {copy.onlyDeviceBound(state.passkeys.find((pk) => pk.synced === false)?.provider ?? null)}
+          </Banner>
         ) : (
           <Banner colors={colors} tone="ok">
             {copy.recoverable}
@@ -330,7 +334,10 @@ export function RecoveryModalTemplate(p: RecoveryModalTemplateProps) {
           {state.passkeys.length === 0 && muted(copy.noPasskey)}
           {state.passkeys.map((pk) => (
             <View key={pk.authenticatorId} style={styles.item}>
-              <Text style={{ color: colors.text, flexShrink: 1 }}>{pk.name}</Text>
+              <Text style={{ color: colors.text, flexShrink: 1 }}>
+                {pk.provider ?? pk.name}
+                {pk.synced === false && <Text style={{ color: colors.muted }}> ({copy.deviceBound})</Text>}
+              </Text>
               <Button
                 {...btn}
                 id={`passkey:${pk.authenticatorId}`}

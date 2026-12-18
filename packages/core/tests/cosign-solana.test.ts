@@ -315,7 +315,44 @@ test('a token transfer that differs from what the request states is refused', ()
     assert.match((result as { reason: string }).reason, new RegExp(reason), reason);
   }
   const approve: Ix = { ...transferCheckedIx(), data: [4, ...le(1n, 8)] };
-  assert.match((transferRequest([approve]) as { reason: string }).reason, /not a transferChecked/);
+  assert.match((transferRequest([approve]) as { reason: string }).reason, /not a transfer/);
+});
+
+// A sale as Pods builds it (order cmxtkiu36001u0ipalnbl8sw0, 2026-12-18): a plain Transfer from the
+// user's account for the mint to Pods' inventory token account, named as the request's destination,
+// and Pods' tracking program carrying the order id.
+const TRACKING = 'G7WyTTDWEFDefk7BYcqriqSdkRmXXGapUGc7CeA4GYPN';
+const INVENTORY = key(31);
+const trackingIx: Ix = {
+  program: TRACKING,
+  accounts: [],
+  data: [...new TextEncoder().encode('{"version":1,"actionId":"72f725ac-6373-4eac-81f8-63e6c666ffb2"}')],
+};
+const transferIx = (o: { from?: string; to?: string; authority?: string; amount?: bigint } = {}): Ix => ({
+  program: TOKEN,
+  accounts: [o.from ?? associatedTokenAddress(USER, USDC), o.to ?? INVENTORY, o.authority ?? USER],
+  data: [3, ...le(o.amount ?? 1_500_000n, 8)],
+});
+const saleDetails = { destination: INVENTORY, providerBuilt: true };
+
+test("a ramp provider's sale is recognized: a plain transfer from the user's account and the provider's tracking", () => {
+  assert.deepEqual(transferRequest([transferIx(), trackingIx], saleDetails, USER), { ok: true });
+  assert.deepEqual(transferRequest([transferIx({ to: DEST_ATA }), trackingIx], { providerBuilt: true }, USER), { ok: true });
+
+  const cases: Array<[string, Ix[], Record<string, unknown>]> = [
+    // The tracking program is the provider's: a transfer the platform built does not carry it.
+    ['which a transfer never carries', [transferIx(), trackingIx], { destination: INVENTORY }],
+    // A plain Transfer names no mint: only the user's own account for it binds it to the token.
+    ['token', [transferIx({ from: associatedTokenAddress(USER, key(20)) }), trackingIx], saleDetails],
+    ['destination', [transferIx({ to: key(32) }), trackingIx], saleDetails],
+    ['signing account', [transferIx({ authority: OTHER }), trackingIx], saleDetails],
+    ['amount', [transferIx({ amount: 1n }), trackingIx], saleDetails],
+  ];
+  for (const [reason, instructions, details] of cases) {
+    const result = transferRequest(instructions, details, USER);
+    assert.equal(result.ok, false, reason);
+    assert.match((result as { reason: string }).reason, new RegExp(reason), reason);
+  }
 });
 
 test('a transfer request that does not state its transfer, or a payload this reader does not know, is refused', () => {

@@ -1,3 +1,5 @@
+// @ts-expect-error -- optional peer dep, not installed where the SDK is built; the app's bundler resolves it.
+import * as ExpoSecureStore from 'expo-secure-store';
 import type { Storage } from '../storage/types';
 
 /**
@@ -7,8 +9,10 @@ import type { Storage } from '../storage/types';
  * `expo-secure-store` is an optional peer dependency; install it in your Expo
  * project with `npx expo install expo-secure-store`.
  *
- * The module is loaded lazily via dynamic `import('expo-secure-store')` so web
- * bundlers strip the dependency from web builds entirely.
+ * Imported statically, and only from this entry, which web code never imports.
+ * Do not load it with `import()`: Metro bundles a dynamic import apart, with a
+ * second copy of React Native, and the app crashes with "new
+ * NativeEventEmitter() requires a non-null argument".
  */
 
 /**
@@ -59,21 +63,6 @@ export interface SecureStoreAdapterOptions {
   keychainAccessible?: number;
 }
 
-async function loadSecureStore(): Promise<SecureStoreApi> {
-  try {
-    // @ts-expect-error -- optional peer dep; not present when the SDK is built or
-    // when the SDK runs on web. Resolved at runtime in Expo / RN apps.
-    const mod = await import('expo-secure-store');
-    return mod as unknown as SecureStoreApi;
-  } catch (error) {
-    const message =
-      `[PollarClient:storage] Failed to load 'expo-secure-store'. ` +
-      `Install it in your Expo app: \`npx expo install expo-secure-store\`. ` +
-      `Original error: ${error instanceof Error ? error.message : String(error)}`;
-    throw new Error(message, { cause: error });
-  }
-}
-
 function utf8ByteLength(value: string): number {
   if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(value).length;
   // Fallback: count UTF-8 bytes manually for environments without TextEncoder.
@@ -94,11 +83,11 @@ function utf8ByteLength(value: string): number {
 /**
  * Create a `Storage` adapter backed by Expo SecureStore.
  *
- * Throws (via the returned Promise) at construction time if
- * `expo-secure-store` cannot be loaded.
+ * Async so it reads like the other storage factories; a missing
+ * `expo-secure-store` already fails when the bundler resolves this entry.
  */
 export async function createSecureStoreAdapter(options: SecureStoreAdapterOptions = {}): Promise<Storage> {
-  const SecureStore = await loadSecureStore();
+  const SecureStore = ExpoSecureStore as unknown as SecureStoreApi;
 
   const accessible =
     options.keychainAccessible !== undefined ? options.keychainAccessible : SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY;

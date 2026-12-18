@@ -532,6 +532,8 @@ export class PollarClient {
   private readonly _submitTimeoutMs: number;
   /** Per-request budget for `POST /auth/login` (PollarClientConfig.loginTimeoutMs). */
   private readonly _loginTimeoutMs: number;
+  /** PollarClientConfig.fetch; undefined sends through the global `fetch`. */
+  private readonly _fetch: typeof fetch | undefined;
   /** Updated by the request middleware. Read by the silent-refresh scheduler
    *  to skip proactive refreshes after `maxIdleMs` of no HTTP activity. */
   private _lastRequestAt: number = Date.now();
@@ -717,6 +719,10 @@ export class PollarClient {
     this._requestTimeoutMs = config.requestTimeoutMs ?? 10_000;
     this._submitTimeoutMs = config.submitTimeoutMs ?? 30_000;
     this._loginTimeoutMs = config.loginTimeoutMs ?? 45_000;
+    if (config.fetch !== undefined && typeof config.fetch !== 'function') {
+      throw new TypeError('[PollarClient] config.fetch must be a function');
+    }
+    this._fetch = config.fetch;
     this._openAuthUrl = config.openAuthUrl ?? defaultWebOAuthOpener;
     // `window.location` can be absent even when `isBrowser` is true (some
     // webview/SSR shims expose a partial `window`); read it defensively so the
@@ -758,6 +764,7 @@ export class PollarClient {
       // the cloned request's header - it hands each new attempt back here to be
       // signed afresh. See `_resignForRetry`.
       resignRetry: (request) => this._resignForRetry(request),
+      fetch: this._fetch,
     });
     this._wireMiddlewares();
 
@@ -772,6 +779,7 @@ export class PollarClient {
       networkPassphrase: () => this._networkPassphrase(),
       onRequest: (request) => this._noteCosignRequest(request),
       ...(config.recoveryPasskey ? { recoveryPasskey: config.recoveryPasskey } : {}),
+      ...(this._fetch ? { fetch: this._fetch } : {}),
     });
 
     // Stellar SEP ownership-proof namespace. Thin object over the private
@@ -1458,7 +1466,7 @@ export class PollarClient {
     // back to the 10s default and could cut a submit that is actually working.
     // KYC session creation waits on the vendor and gets the same budget.
     const isSubmit = /\/(tx\/(submit|sign-and-send|build-sign-submit)|kyc\/start)(\?|$)/.test(originalRequest.url);
-    return fetchWithTimeout(retried, isSubmit ? this._submitTimeoutMs : this._requestTimeoutMs);
+    return fetchWithTimeout(retried, isSubmit ? this._submitTimeoutMs : this._requestTimeoutMs, this._fetch);
   }
 
   // --- Refresh (race-safe singleton) ---------------------------------------
@@ -2901,8 +2909,8 @@ export class PollarClient {
     try {
       const { data, error } = await this._api.POST('/wallet/account/create/build', {});
       if (error || !data?.success || !data.content?.sponsorSignedXdr) {
-        const details = apiErrorFields(error).details ?? apiErrorFields(error).code;
-        return { status: 'error', ...(details && { details }) };
+        const { code, details } = apiErrorFields(error);
+        return { status: 'error', ...(code && { code }), ...((details ?? code) && { details: details ?? code }) };
       }
       const signed = await this._signTx(data.content.sponsorSignedXdr, undefined, true);
       if (signed.status === 'error') {
@@ -3408,8 +3416,8 @@ export class PollarClient {
       if (!error && data?.success && data.content && 'signedAuthEntry' in data.content) {
         return { status: 'signed', signedAuthEntry: data.content.signedAuthEntry };
       }
-      const details = apiErrorFields(error).details;
-      return { status: 'error', ...(details && { details }) };
+      const { code, details } = apiErrorFields(error);
+      return { status: 'error', ...(code && { code }), ...(details && { details }) };
     } catch (err) {
       const details = err instanceof Error ? err.message : undefined;
       return { status: 'error', ...(details && { details }) };
@@ -3458,7 +3466,15 @@ export class PollarClient {
     // Embedded: backend signs with the user's key (SEP-53 prefix enforced there).
     try {
       const { data, error } = await this._api.POST('/stellar/sep53/sign', { body: { address, message } });
-      if (!error && data?.success && data.content?.signature) {
+      const pendingRequest = this._cosignPendingOf(data);
+      if (pendingRequest) {
+        return this._settleCosignProof(pendingRequest, (approved) =>
+          approved.signature
+            ? { status: 'signed', signature: approved.signature, signerAddress: approved.signWith, scheme: 'sep53' }
+            : { status: 'error', code: 'SDK_COSIGN_NO_SIGNATURE', details: 'the approved request carries no signature' },
+        );
+      }
+      if (!error && data?.success && data.content && 'signature' in data.content) {
         return {
           status: 'signed',
           signature: data.content.signature,
@@ -3466,8 +3482,8 @@ export class PollarClient {
           scheme: 'sep53',
         };
       }
-      const details = apiErrorFields(error).details;
-      return { status: 'error', ...(details && { details }) };
+      const { code, details } = apiErrorFields(error);
+      return { status: 'error', ...(code && { code }), ...(details && { details }) };
     } catch (err) {
       const details = err instanceof Error ? err.message : undefined;
       return { status: 'error', ...(details && { details }) };
@@ -3523,11 +3539,19 @@ export class PollarClient {
           ...(params.webAuthDomain !== undefined ? { webAuthDomain: params.webAuthDomain } : {}),
         },
       });
-      if (!error && data?.success && data.content?.signedXdr) {
+      const pendingRequest = this._cosignPendingOf(data);
+      if (pendingRequest) {
+        return this._settleCosignProof(pendingRequest, (approved) =>
+          approved.signedXdr
+            ? { status: 'signed', signedXdr: approved.signedXdr, signerAddress: approved.account ?? approved.signWith }
+            : { status: 'error', code: 'SDK_COSIGN_NO_SIGNATURE', details: 'the approved request carries no signature' },
+        );
+      }
+      if (!error && data?.success && data.content && 'signedXdr' in data.content) {
         return { status: 'signed', signedXdr: data.content.signedXdr, signerAddress: data.content.signerAddress };
       }
-      const details = apiErrorFields(error).details;
-      return { status: 'error', ...(details && { details }) };
+      const { code, details } = apiErrorFields(error);
+      return { status: 'error', ...(code && { code }), ...(details && { details }) };
     } catch (err) {
       const details = err instanceof Error ? err.message : undefined;
       return { status: 'error', ...(details && { details }) };
@@ -3889,6 +3913,53 @@ export class PollarClient {
     }
   }
 
+  /**
+   * Vote a co-sign request for an ownership proof (SEP-10, SEP-53) on this device
+   * and read what Turnkey signed; `outcomeOf` reads the proof off the approved request.
+   */
+  private async _settleCosignProof<T extends { status: string }>(
+    request: CosignRequest,
+    outcomeOf: (approved: CosignRequest) => T,
+  ): Promise<T | { status: 'cosign_pending'; request: CosignRequest } | { status: 'error'; details?: string; code?: string }> {
+    if (this._cosignManual) return { status: 'cosign_pending', request };
+    const read = (resolved: CosignRequest) => {
+      if (resolved.status === 'PENDING') return { status: 'cosign_pending' as const, request: resolved };
+      if (resolved.status !== 'APPROVED') {
+        return {
+          status: 'error' as const,
+          code: `SDK_COSIGN_${resolved.status}`,
+          details: resolved.failureReason ?? `co-sign request ${resolved.status.toLowerCase()}`,
+        };
+      }
+      return outcomeOf(resolved);
+    };
+    this._autoHandling.add(request.id);
+    try {
+      await this._assertDeviceEnrolled();
+      return read(await this.cosign.settle(await this.cosign.approve(request)));
+    } catch (err) {
+      if (isRetryableTransportError(err)) {
+        try {
+          return read(await this.cosign.settle(await this.cosign.get(request.id, { sync: true })));
+        } catch {
+          return { status: 'cosign_pending', request };
+        }
+      }
+      const code = err instanceof PollarApiError ? err.code : undefined;
+      let details = err instanceof Error ? err.message : undefined;
+      if (err instanceof PollarApiError && code === 'SDK_COSIGN_VERIFICATION_FAILED') {
+        details = stringField(err.body.verification, 'reason') ?? details;
+      }
+      await this.cosign.reject(request).catch((rejectErr) => {
+        this._log.warn('[PollarClient] could not reject a co-sign request after a failed proof signing', rejectErr);
+      });
+      if (code === 'SDK_COSIGN_DEVICE_NOT_ENROLLED') this._emitDeviceNotEnrolled();
+      return { status: 'error', ...(details && { details }), ...(code && { code }) };
+    } finally {
+      this._autoHandling.delete(request.id);
+    }
+  }
+
   /** The signing outcome a final (or still pending) co-sign request amounts to. */
   private async _outcomeOfCosign(resolved: CosignRequest, ctx: CosignSettleContext): Promise<SignOutcome | SubmitOutcome> {
     const { buildData } = ctx;
@@ -3921,6 +3992,7 @@ export class PollarClient {
     return {
       status: 'error',
       hash: submit.hash,
+      ...(submit.code && { code: submit.code }),
       ...(submit.resultCode && { details: submit.resultCode, resultCode: submit.resultCode }),
       ...(submit.message && { message: submit.message }),
       ...extra,
@@ -4004,6 +4076,7 @@ export class PollarClient {
         this._setTransactionState({
           step: 'error',
           phase: 'submitting',
+          ...(request.submit.code && { code: request.submit.code }),
           ...(request.submit.resultCode && { details: request.submit.resultCode }),
           ...(request.submit.message && { message: request.submit.message }),
           ...(buildData && { buildData }),
@@ -4853,9 +4926,10 @@ export class PollarClient {
       const { data, error } = await this._api.POST('/tx/build', { body });
       const built = !error && data?.success ? stellarBuildOf(data.content) : null;
       if (!built?.smart) {
+        const { code } = apiErrorFields(error);
         const details = apiErrorFields(error).details ?? 'Failed to build transaction';
-        this._setTransactionState({ step: 'error', phase: 'building', details });
-        return { status: 'error', details };
+        this._setTransactionState({ step: 'error', phase: 'building', details, ...(code && { code }) });
+        return { status: 'error', details, ...(code && { code }) };
       }
       buildData = built;
     } catch (err) {
@@ -5146,8 +5220,9 @@ export class PollarClient {
 
   /**
    * Reads the order at the pace the server suggests until it settles (or `until`
-   * holds). A failed read goes to `onError` and is read again; only an order that
-   * no longer exists for this user ends it.
+   * holds), slower once it has waited on the user unchanged for 10 minutes. A failed
+   * read goes to `onError` and is read again; only an order that no longer exists
+   * for this user ends it.
    */
   pollRampOrder(
     id: string,
@@ -6178,6 +6253,7 @@ export class PollarClient {
       // status endpoint instead. `isBrowser` is false in RN and SSR alike.
       useStreaming: isBrowser,
       loginTimeoutMs: this._loginTimeoutMs,
+      fetch: this._fetch,
       signal,
       // Suppress terminal writes from a flow that was CANCELLED or SUPERSEDED
       // (its `signal` is aborted) so a late-resolving loser can't clobber the
@@ -6848,12 +6924,14 @@ export class PollarClient {
     // A co-signed wallet may have setup waiting for the user's vote (its
     // account creation, a trustline the app enabled): read the list once the
     // session is in place so the store, and the UI, show it. Custodial wallets
-    // get an empty list back.
+    // get an empty list back. A user who signed in with their own wallet holds
+    // their Turnkey wallets in `wallets[]` only, and the request that adds a
+    // chain to them waits there too.
+    const holdsPlatformWallet = (w: PollarPersistedWallet | undefined) => w?.type === 'internal' && !!w.address;
     if (
       !wasAuthenticated &&
       next.step === 'authenticated' &&
-      next.session?.wallet?.type === 'internal' &&
-      next.session.wallet.address &&
+      (holdsPlatformWallet(next.session?.wallet) || (next.session?.wallets ?? []).some(holdsPlatformWallet)) &&
       !this._cosignManual
     ) {
       void this.cosign.pending().catch((err) => {

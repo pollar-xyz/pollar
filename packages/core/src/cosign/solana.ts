@@ -40,6 +40,13 @@ const WRAP_SURPLUS_LAMPORTS = 5_000_000n;
 const SYSTEM_TRANSFER = 2;
 /** SPL Token's TransferChecked, a one-byte discriminator. */
 const TOKEN_TRANSFER_CHECKED = 12;
+/** SPL Token's plain Transfer, which names no mint: Pods builds its sales with it. */
+const TOKEN_TRANSFER = 3;
+/**
+ * Pods' tracking program: a no-op that carries the order id Pods credits the sale by. Allowed only
+ * in a transaction the platform marks as built by the ramp provider (`details.providerBuilt`).
+ */
+const PODS_TRACKING_PROGRAM = 'G7WyTTDWEFDefk7BYcqriqSdkRmXXGapUGc7CeA4GYPN';
 /** sha256("global:deposit_for_burn")[0..8], from Circle's V2 IDL. */
 const DEPOSIT_FOR_BURN = 'd73c3d2e723780b0';
 /** sha256("global:deposit_for_burn_with_hook")[0..8]: a burn toward Stellar, paid out by Circle's forwarder. */
@@ -300,7 +307,11 @@ const hex32 = (value: unknown) => (typeof value === 'string' ? value.replace(/^0
  * states (`details.destination`, `details.amount` in base units, `details.mint`
  * or null for SOL) out of the signing account, and nothing else. Beside the one
  * transfer it may only set compute budget, attach a memo and, for a token,
- * create the recipient's associated token account.
+ * create the recipient's associated token account. A token transfer pays the
+ * recipient's account for the mint, or the destination itself when the request
+ * names a token account (a ramp provider's inventory). A plain Transfer names no
+ * mint, so it counts only from the signer's own account for it. A transaction
+ * the ramp provider built may also carry the provider's tracking instruction.
  */
 function checkSolanaTransfer(
   tx: DecodedSolanaTransaction,
@@ -319,10 +330,13 @@ function checkSolanaTransfer(
   // recipient's account is derived under it. A mismatch with the mint fails on-chain.
   const tokenProgram =
     tx.instructions.find((ix) => ix.program === TOKEN_PROGRAM || ix.program === TOKEN_2022_PROGRAM)?.program ?? TOKEN_PROGRAM;
+  const providerBuilt = details.providerBuilt === true;
   let destinationAccount = destination;
+  let senderAccount: string | null = null;
   if (mint !== null) {
     try {
       destinationAccount = associatedTokenAddress(destination, mint, tokenProgram);
+      senderAccount = associatedTokenAddress(sender, mint, tokenProgram);
     } catch {
       return { ok: false, reason: 'the request does not state the transfer it carries' };
     }
@@ -331,6 +345,7 @@ function checkSolanaTransfer(
   let transfers = 0;
   for (const ix of tx.instructions) {
     if (ix.program === COMPUTE_BUDGET || MEMO_PROGRAMS.has(ix.program)) continue;
+    if (ix.program === PODS_TRACKING_PROGRAM && providerBuilt) continue;
     if (ix.program === ASSOCIATED_TOKEN_PROGRAM) {
       // [payer, associated account, owner, mint, system program, token program]; Create or CreateIdempotent.
       const createsRecipient =
@@ -354,15 +369,27 @@ function checkSolanaTransfer(
       transfers++;
       continue;
     }
+    if (ix.program === tokenProgram && mint !== null && ix.data.length === 9 && ix.data[0] === TOKEN_TRANSFER) {
+      // [source, destination, authority]; data: discriminator, u64 amount.
+      if (ix.accounts[2] !== sender) return { ok: false, reason: 'the transfer does not leave from the signing account' };
+      if (ix.accounts[0] !== senderAccount) return { ok: false, reason: 'the token is not the one the request states' };
+      if (ix.accounts[1] !== destinationAccount && ix.accounts[1] !== destination) {
+        return { ok: false, reason: 'the destination is not the one the request states' };
+      }
+      if (u64le(ix.data.subarray(1, 9)) !== amount)
+        return { ok: false, reason: 'the amount is not the one the request states' };
+      transfers++;
+      continue;
+    }
     if (ix.program === tokenProgram && mint !== null) {
       // [source, mint, destination, authority, ...a transfer hook's extra accounts];
       // data: discriminator, u64 amount, u8 decimals.
       if (ix.data.length !== 10 || ix.data[0] !== TOKEN_TRANSFER_CHECKED) {
-        return { ok: false, reason: 'a token instruction that is not a transferChecked' };
+        return { ok: false, reason: 'a token instruction that is not a transfer' };
       }
       if (ix.accounts[3] !== sender) return { ok: false, reason: 'the transfer does not leave from the signing account' };
       if (ix.accounts[1] !== mint) return { ok: false, reason: 'the token is not the one the request states' };
-      if (ix.accounts[2] !== destinationAccount) {
+      if (ix.accounts[2] !== destinationAccount && ix.accounts[2] !== destination) {
         return { ok: false, reason: 'the destination is not the one the request states' };
       }
       if (u64le(ix.data.subarray(1, 9)) !== amount)

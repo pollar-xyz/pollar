@@ -169,10 +169,26 @@ export function isRampOrderSettled(order: RampOrder): boolean {
 
 /** The longest wait between reads while the API keeps failing. */
 const POLL_BACKOFF_MAX_MS = 60_000;
+/**
+ * The least wait between reads of an order that has waited on the user this long without changing, longest first. An
+ * approval or a payment the user left can wait for days, and the server asks for a read every few seconds all along.
+ */
+const USER_WAIT_SLOWDOWN = [
+  { afterMs: 60 * 60_000, waitMs: 60_000 },
+  { afterMs: 10 * 60_000, waitMs: 30_000 },
+] as const;
+
+/** The order as it stands, without when to read it next: two reads of an order that did not move compare equal. */
+function orderSnapshot(order: RampOrder): string {
+  return JSON.stringify({ ...order, nextPollAfter: null });
+}
 
 /**
  * Reads the order at the pace the server suggests (`nextPollAfter`) until `until`
- * holds (by default, until it settles). `onUpdate` sees every read. A failed read
+ * holds (by default, until it settles). `onUpdate` sees every read. An order that
+ * waits on the user (`pendingAction`) and has not changed for 10 minutes is read
+ * at most every 30 seconds, and after an hour every minute; any change goes back
+ * to the server's pace. A failed read
  * (the network, a 5xx while the API deploys, a 401 while the session renews) is
  * reported to `onError` and read again after a second, each wait twice the last up to a minute;
  * only an order that no longer exists for this user ends the polling, thrown.
@@ -190,6 +206,8 @@ export async function pollRampOrder(
   const until = opts.until ?? isRampOrderSettled;
   let waitMs = 5_000;
   let failedWaitMs = 0;
+  let snapshot: string | null = null;
+  let unchangedSince = Date.now();
   for (;;) {
     throwIfAborted(opts.signal);
     let order: RampOrder | null = null;
@@ -204,6 +222,16 @@ export async function pollRampOrder(
       opts.onUpdate?.(order);
       if (until(order) || isRampOrderSettled(order)) return order;
       waitMs = Math.max(1_000, Date.parse(order.nextPollAfter ?? '') - Date.now() || 5_000);
+      const current = orderSnapshot(order);
+      if (current !== snapshot) {
+        snapshot = current;
+        unchangedSince = Date.now();
+      }
+      if (order.pendingAction) {
+        const unchangedMs = Date.now() - unchangedSince;
+        const slower = USER_WAIT_SLOWDOWN.find((step) => unchangedMs >= step.afterMs);
+        if (slower) waitMs = Math.max(waitMs, slower.waitMs);
+      }
     } else {
       failedWaitMs = Math.min(POLL_BACKOFF_MAX_MS, failedWaitMs ? failedWaitMs * 2 : 1_000);
     }

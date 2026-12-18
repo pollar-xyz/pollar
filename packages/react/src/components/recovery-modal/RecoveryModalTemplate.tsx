@@ -292,6 +292,10 @@ export function RecoveryModalTemplate(p: RecoveryModalTemplateProps) {
           <div className="pollar-recovery-banner pollar-recovery-banner-warn" role="alert">
             {copy.locked(true)}
           </div>
+        ) : state.onlyDeviceBound ? (
+          <div className="pollar-recovery-banner pollar-recovery-banner-warn" role="alert">
+            {copy.onlyDeviceBound(state.passkeys.find((pk) => pk.synced === false)?.provider ?? null)}
+          </div>
         ) : (
           <div className="pollar-recovery-banner pollar-recovery-banner-ok" role="status">
             {copy.recoverable}
@@ -303,7 +307,10 @@ export function RecoveryModalTemplate(p: RecoveryModalTemplateProps) {
           {state.passkeys.length === 0 && <p className="pollar-recovery-muted">{copy.noPasskey}</p>}
           {state.passkeys.map((pk) => (
             <div key={pk.authenticatorId} className="pollar-recovery-item">
-              <span>{pk.name}</span>
+              <span>
+                {pk.provider ?? pk.name}
+                {pk.synced === false && <span className="pollar-recovery-muted"> ({copy.deviceBound})</span>}
+              </span>
               <Button
                 copy={copy}
                 busy={p.busy}

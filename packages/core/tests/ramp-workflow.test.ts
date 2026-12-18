@@ -10,14 +10,18 @@ import {
   rampLegNote,
   rampLegStatus,
   rampLegTimeLeft,
+  rampPaymentTimeLeft,
+  rampCountdown,
   rampNextApproval,
   rampStepStatusText,
   rampStepTitle,
   rampNoRouteText,
   rampOrderReceive,
+  rampOrderRequirement,
   rampOrderResolutionText,
   rampOrderStopped,
   rampResolutionText,
+  rampRouteRejectionText,
   rampWalletStep,
 } from '../src/ramps/workflow';
 
@@ -258,6 +262,32 @@ test('no route the app must fix never sends the user to support with an order id
   }
 });
 
+// The Brazil on-ramp of 2026-12-04: the provider answered 525 for weeks, and every route
+// said it was retrying on its own while nothing retried.
+test('a route dropped because its provider is down says it is unavailable, never that it retries', () => {
+  const down = { code: 'PROVIDER_UNAVAILABLE', resolutionAction: 'automatic_retry' };
+  const trustline = { code: 'WALLET_TRUSTLINE_MISSING', resolutionAction: 'add_trustline' };
+  const unavailable = 'This route is not available right now. Try again later or choose another route.';
+
+  assert.equal(rampRouteRejectionText(down), unavailable);
+  assert.equal(
+    rampRouteRejectionText(down, 'es'),
+    'Esta ruta no está disponible en este momento. Intenta más tarde o elige otra ruta.',
+  );
+  // An order that failed keeps the retry text: there, the engine does retry.
+  assert.equal(rampResolutionText(down), 'Retrying on its own. You do not need to do anything.');
+  assert.equal(rampRouteRejectionText(trustline), rampResolutionText(trustline));
+
+  assert.equal(
+    rampNoRouteText([{ failure: down }, { failure: down }] as never),
+    'Payments with this method are not available right now. Try again later.',
+  );
+  assert.equal(
+    rampNoRouteText([{ failure: down }, { failure: trustline }] as never),
+    'No route is available right now. Check what each route needs, or try again later.',
+  );
+});
+
 test('an amount out of a route limits names the bound; without one the user is only asked for another amount', () => {
   const below = {
     code: 'LIMIT_BELOW_MINIMUM',
@@ -390,4 +420,52 @@ test("the client's support contact wins whole; without one, the dashboard's, whi
     url: 'https://help.app',
   });
   assert.equal(rampSupportContact(null, undefined), null);
+});
+
+test('a failed order that waits on a step of the user offers to open it; a form reads as details to correct', () => {
+  const failure = {
+    legIndex: 0,
+    code: 'PROVIDER_VERIFICATION_REQUIRED',
+    retryable: false,
+    resolutionOwner: 'END_USER',
+    resolutionAction: 'complete_verification',
+    detail: '409 EMAIL_TAKEN',
+  };
+  const form = {
+    corridorId: 'c',
+    position: 1,
+    completed: 0,
+    total: 1,
+    type: 'FORM',
+    optionId: 'f',
+    status: 'none',
+  };
+  const order = (requirement?: unknown) =>
+    ({ failure: { ...failure, ...(requirement ? { requirement } : {}) }, legs: [] }) as never;
+
+  const fix = rampOrderRequirement(order(form), 'es');
+  assert.deepEqual([fix?.action, fix?.requirement.optionId], ['Corregir mis datos', 'f']);
+  assert.equal(
+    rampOrderResolutionText(order(form), 'es'),
+    'Algunos de tus datos no fueron aceptados. Corrígelos y vuelve a intentarlo.',
+  );
+  // A KYC reads as on a route: verify, or nothing to do while it is under review.
+  const kyc = rampOrderRequirement(order({ ...form, type: 'KYC', status: 'none' }), 'en');
+  assert.ok(kyc?.action);
+  assert.equal(rampOrderRequirement(order({ ...form, type: 'KYC', status: 'rejected' }), 'en')?.action, null);
+  // Without a step the order keeps its resolution text and offers nothing to open.
+  assert.equal(rampOrderRequirement(order(), 'en'), null);
+  assert.equal(rampOrderResolutionText(order(), 'es'), 'Completa la verificación de identidad para continuar.');
+});
+
+test('a payment deadline two days out counts down in hours, never as a bare time of day', () => {
+  // Coral's deposit window: created 2026-12-17 15:36:56 UTC, open until the 19th at the same time.
+  const now = Date.parse('2026-12-17T15:37:00Z');
+  const left = rampPaymentTimeLeft('2026-12-19T15:36:56.648+00:00', now)!;
+  assert.equal(rampCountdown(left), '47 h 59 min 57 s');
+  assert.equal(rampCountdown(rampPaymentTimeLeft('2026-12-19T15:36:56.648+00:00', now + 1000)!), '47 h 59 min 56 s');
+  assert.equal(rampCountdown(65), '01 min 05 s');
+  assert.equal(rampCountdown(9), '09 s');
+  assert.equal(rampPaymentTimeLeft('2026-12-17T15:00:00Z', now), 0);
+  assert.equal(rampPaymentTimeLeft(null, now), null);
 });

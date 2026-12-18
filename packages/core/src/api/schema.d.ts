@@ -849,7 +849,7 @@ export interface paths {
         put?: never;
         /**
          * Sign a message (SEP-53 ownership proof, embedded)
-         * @description Signs a plaintext message with the user's embedded wallet using the SEP-53 "Stellar Signed Message" framing. Returns the base64 signature and signer address. Only for a wallet whose key Pollar holds; any other wallet answers 422 SDK_STELLAR_SERVER_CANNOT_SIGN and signs client-side or on the device.
+         * @description Signs a plaintext message with the user's embedded wallet using the SEP-53 "Stellar Signed Message" framing. Returns the base64 signature and signer address. A co-signed wallet answers 202 SDK_COSIGN_PENDING with a request the user's device approves; the approved request carries the signature. An external or contract wallet answers 422 SDK_STELLAR_SERVER_CANNOT_SIGN and signs client-side.
          */
         post: operations["postStellarSep53Sign"];
         delete?: never;
@@ -869,7 +869,7 @@ export interface paths {
         put?: never;
         /**
          * Sign a SEP-10 web-auth challenge (ownership proof, embedded)
-         * @description Signs a verifier-issued SEP-10 challenge transaction with the user's embedded wallet. wallet-service validates the challenge is a harmless, un-submittable SEP-10 tx before signing. Only for a wallet whose key Pollar holds; any other wallet answers 422 SDK_STELLAR_SERVER_CANNOT_SIGN and signs client-side or on the device.
+         * @description Signs a verifier-issued SEP-10 challenge transaction with the user's embedded wallet. wallet-service validates the challenge is a harmless, un-submittable SEP-10 tx before signing. A co-signed wallet answers 202 SDK_COSIGN_PENDING with a request the user's device approves (only a challenge for this wallet, and for the webAuthDomain given); the approved request carries the signed XDR. An external or contract wallet answers 422 SDK_STELLAR_SERVER_CANNOT_SIGN and signs client-side.
          */
         post: operations["postStellarSep10Sign"];
         delete?: never;
@@ -1879,7 +1879,7 @@ export interface paths {
         put?: never;
         /**
          * Start a KYC session
-         * @description Creates a session through a configured KYC adapter. Returns the local sessionId and verification URL. Expiry comes from the provider. Supply country for global/multi-country providers and reuse idempotencyKey for retries. Unconfigured providers return 503.
+         * @description Creates a session through a configured KYC adapter. Returns the local sessionId and verification URL. Expiry comes from the provider. Supply country for global/multi-country providers and reuse idempotencyKey for retries. Unconfigured providers return 503. A 400 `VALIDATION_ERROR` with a `reason` names what to change: `country_required` (the option serves more than one country and none was sent), `country_not_supported` or `level_not_supported`; `details` points at the field.
          */
         post: operations["postKycStart"];
         delete?: never;
@@ -3199,6 +3199,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -3206,6 +3207,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
@@ -3360,6 +3362,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -3367,6 +3370,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
@@ -3518,6 +3522,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -3525,6 +3530,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
@@ -3935,6 +3941,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -3942,6 +3949,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
@@ -4337,6 +4345,7 @@ export interface operations {
                                 deployTxHash?: string | null;
                                 /** @enum {string} */
                                 provisioning?: "READY" | "CREATING" | "FAILED" | "NONE";
+                                rail?: boolean;
                             }[];
                         };
                     };
@@ -4421,6 +4430,7 @@ export interface operations {
                                 deployTxHash?: string | null;
                                 /** @enum {string} */
                                 provisioning?: "READY" | "CREATING" | "FAILED" | "NONE";
+                                rail?: boolean;
                             };
                             wallets: {
                                 /** @enum {string} */
@@ -4439,6 +4449,7 @@ export interface operations {
                                 deployTxHash?: string | null;
                                 /** @enum {string} */
                                 provisioning?: "READY" | "CREATING" | "FAILED" | "NONE";
+                                rail?: boolean;
                             }[];
                         };
                     };
@@ -4474,6 +4485,7 @@ export interface operations {
                                 deployTxHash?: string | null;
                                 /** @enum {string} */
                                 provisioning?: "READY" | "CREATING" | "FAILED" | "NONE";
+                                rail?: boolean;
                             };
                             wallets: {
                                 /** @enum {string} */
@@ -4492,6 +4504,7 @@ export interface operations {
                                 deployTxHash?: string | null;
                                 /** @enum {string} */
                                 provisioning?: "READY" | "CREATING" | "FAILED" | "NONE";
+                                rail?: boolean;
                             }[];
                         };
                     };
@@ -4899,6 +4912,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -4906,6 +4920,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
@@ -5338,6 +5353,7 @@ export interface operations {
                                 deployTxHash?: string | null;
                                 /** @enum {string} */
                                 provisioning?: "READY" | "CREATING" | "FAILED" | "NONE";
+                                rail?: boolean;
                             };
                             wallets: {
                                 /** @enum {string} */
@@ -5356,6 +5372,7 @@ export interface operations {
                                 deployTxHash?: string | null;
                                 /** @enum {string} */
                                 provisioning?: "READY" | "CREATING" | "FAILED" | "NONE";
+                                rail?: boolean;
                             }[];
                             data: {
                                 mail: string;
@@ -8069,6 +8086,69 @@ export interface operations {
                     };
                 };
             };
+            /** @description Co-signed wallet: the request the user approves on their device */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "SDK_COSIGN_PENDING";
+                        /** @constant */
+                        success: true;
+                        content: {
+                            pendingSignature: {
+                                /** @constant */
+                                kind: "cosign";
+                                request: {
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
+                                    /** @enum {string} */
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                    /** @enum {string} */
+                                    status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
+                                    subOrgId: string;
+                                    activityId: string | null;
+                                    fingerprint: string | null;
+                                    signWith: string;
+                                    account?: string;
+                                    unsignedPayload: string;
+                                    payloadHash: string;
+                                    refreshable: boolean;
+                                    /** @enum {string} */
+                                    intent: "sign" | "sign_and_send" | "account_create" | "add_accounts";
+                                    operation?: string;
+                                    summary?: string;
+                                    details?: {
+                                        [key: string]: unknown;
+                                    };
+                                    stepKey?: string;
+                                    signedXdr?: string;
+                                    signedAuthEntry?: string;
+                                    signature?: string;
+                                    appPaysFee: boolean;
+                                    submit?: {
+                                        hash: string;
+                                        /** @enum {string} */
+                                        status: "PENDING" | "SUCCESS" | "FAILED";
+                                        resultCode?: string;
+                                        message?: string;
+                                        code?: string;
+                                        sponsored?: boolean;
+                                    };
+                                    txRecordId?: string;
+                                    failureReason?: string;
+                                    expiresAt: string;
+                                    createdAt: string;
+                                    resolvedAt: string | null;
+                                };
+                            };
+                        };
+                    };
+                };
+            };
             /** @description Validation error */
             400: {
                 headers: {
@@ -8129,7 +8209,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description SDK_STELLAR_SERVER_CANNOT_SIGN: the wallet's key is not Pollar's (co-signed, external or contract wallet) */
+            /** @description SDK_STELLAR_SERVER_CANNOT_SIGN: the wallet is external or a contract wallet, whose key neither Pollar nor Turnkey holds */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -8197,6 +8277,69 @@ export interface operations {
                     };
                 };
             };
+            /** @description Co-signed wallet: the request the user approves on their device */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "SDK_COSIGN_PENDING";
+                        /** @constant */
+                        success: true;
+                        content: {
+                            pendingSignature: {
+                                /** @constant */
+                                kind: "cosign";
+                                request: {
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
+                                    /** @enum {string} */
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                    /** @enum {string} */
+                                    status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
+                                    subOrgId: string;
+                                    activityId: string | null;
+                                    fingerprint: string | null;
+                                    signWith: string;
+                                    account?: string;
+                                    unsignedPayload: string;
+                                    payloadHash: string;
+                                    refreshable: boolean;
+                                    /** @enum {string} */
+                                    intent: "sign" | "sign_and_send" | "account_create" | "add_accounts";
+                                    operation?: string;
+                                    summary?: string;
+                                    details?: {
+                                        [key: string]: unknown;
+                                    };
+                                    stepKey?: string;
+                                    signedXdr?: string;
+                                    signedAuthEntry?: string;
+                                    signature?: string;
+                                    appPaysFee: boolean;
+                                    submit?: {
+                                        hash: string;
+                                        /** @enum {string} */
+                                        status: "PENDING" | "SUCCESS" | "FAILED";
+                                        resultCode?: string;
+                                        message?: string;
+                                        code?: string;
+                                        sponsored?: boolean;
+                                    };
+                                    txRecordId?: string;
+                                    failureReason?: string;
+                                    expiresAt: string;
+                                    createdAt: string;
+                                    resolvedAt: string | null;
+                                };
+                            };
+                        };
+                    };
+                };
+            };
             /** @description Validation error */
             400: {
                 headers: {
@@ -8257,7 +8400,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description SDK_STELLAR_SERVER_CANNOT_SIGN: the wallet's key is not Pollar's (co-signed, external or contract wallet) */
+            /** @description SDK_STELLAR_SERVER_CANNOT_SIGN: the wallet is external or a contract wallet, whose key neither Pollar nor Turnkey holds */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -8771,6 +8914,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -8778,6 +8922,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
@@ -8890,6 +9035,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -8897,6 +9043,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
@@ -11043,6 +11190,7 @@ export interface operations {
                                 stepKey?: string;
                                 signedXdr?: string;
                                 signedAuthEntry?: string;
+                                signature?: string;
                                 appPaysFee: boolean;
                                 submit?: {
                                     hash: string;
@@ -11050,6 +11198,7 @@ export interface operations {
                                     status: "PENDING" | "SUCCESS" | "FAILED";
                                     resultCode?: string;
                                     message?: string;
+                                    code?: string;
                                     sponsored?: boolean;
                                 };
                                 txRecordId?: string;
@@ -11130,6 +11279,7 @@ export interface operations {
                                 stepKey?: string;
                                 signedXdr?: string;
                                 signedAuthEntry?: string;
+                                signature?: string;
                                 appPaysFee: boolean;
                                 submit?: {
                                     hash: string;
@@ -11137,6 +11287,7 @@ export interface operations {
                                     status: "PENDING" | "SUCCESS" | "FAILED";
                                     resultCode?: string;
                                     message?: string;
+                                    code?: string;
                                     sponsored?: boolean;
                                 };
                                 txRecordId?: string;
@@ -11230,6 +11381,7 @@ export interface operations {
                                 stepKey?: string;
                                 signedXdr?: string;
                                 signedAuthEntry?: string;
+                                signature?: string;
                                 appPaysFee: boolean;
                                 submit?: {
                                     hash: string;
@@ -11237,6 +11389,7 @@ export interface operations {
                                     status: "PENDING" | "SUCCESS" | "FAILED";
                                     resultCode?: string;
                                     message?: string;
+                                    code?: string;
                                     sponsored?: boolean;
                                 };
                                 txRecordId?: string;
@@ -11330,6 +11483,7 @@ export interface operations {
                                 stepKey?: string;
                                 signedXdr?: string;
                                 signedAuthEntry?: string;
+                                signature?: string;
                                 appPaysFee: boolean;
                                 submit?: {
                                     hash: string;
@@ -11337,6 +11491,7 @@ export interface operations {
                                     status: "PENDING" | "SUCCESS" | "FAILED";
                                     resultCode?: string;
                                     message?: string;
+                                    code?: string;
                                     sponsored?: boolean;
                                 };
                                 txRecordId?: string;
@@ -11457,6 +11612,7 @@ export interface operations {
                                 stepKey?: string;
                                 signedXdr?: string;
                                 signedAuthEntry?: string;
+                                signature?: string;
                                 appPaysFee: boolean;
                                 submit?: {
                                     hash: string;
@@ -11464,6 +11620,7 @@ export interface operations {
                                     status: "PENDING" | "SUCCESS" | "FAILED";
                                     resultCode?: string;
                                     message?: string;
+                                    code?: string;
                                     sponsored?: boolean;
                                 };
                                 txRecordId?: string;
@@ -12204,6 +12361,8 @@ export interface operations {
                                 credentialId: string;
                                 name: string;
                                 createdAt: string;
+                                provider: string | null;
+                                synced: boolean | null;
                             }[];
                             devices: {
                                 apiKeyId: string;
@@ -12211,6 +12370,7 @@ export interface operations {
                                 publicKey: string;
                                 createdAt: string;
                             }[];
+                            onlyDeviceBound: boolean;
                         };
                     };
                 };
@@ -13087,6 +13247,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -13094,6 +13255,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
@@ -14040,6 +14202,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -14047,6 +14210,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
@@ -15472,7 +15636,7 @@ export interface operations {
                             corrections?: {
                                 keys: string[];
                                 codes: {
-                                    [key: string]: "invalid_cpf" | "invalid_postal_code" | "invalid_state" | "invalid_country" | "refused" | "review";
+                                    [key: string]: "invalid_cpf" | "invalid_postal_code" | "invalid_state" | "invalid_country" | "refused" | "review" | "in_use";
                                 };
                                 note: string | null;
                             } | null;
@@ -16269,7 +16433,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 };
                                 legs: ("PROVIDER_ONRAMP" | "PROVIDER_OFFRAMP" | "SWAP" | "BRIDGE")[];
                             }[];
@@ -16331,7 +16495,7 @@ export interface operations {
                         code: string;
                         identifier: string | null;
                         /** @enum {string} */
-                        chain: "STELLAR" | "POLYGON" | "SOLANA";
+                        chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                     };
                     amount: {
                         value: string;
@@ -16370,7 +16534,7 @@ export interface operations {
                                         code: string;
                                         identifier: string | null;
                                         /** @enum {string} */
-                                        chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                        chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     } | {
                                         /** @constant */
                                         kind: "fiat";
@@ -16385,7 +16549,7 @@ export interface operations {
                                         code: string;
                                         identifier: string | null;
                                         /** @enum {string} */
-                                        chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                        chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     } | {
                                         /** @constant */
                                         kind: "fiat";
@@ -16413,7 +16577,7 @@ export interface operations {
                                     expiresAt: string | null;
                                     wallet: {
                                         /** @enum {string} */
-                                        chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                        chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                         address: string;
                                         /** @enum {string} */
                                         mode: "COSIGNED" | "EXTERNAL" | "APP_CUSTODY" | "SELF_CUSTODY" | "INTERNAL";
@@ -16449,7 +16613,7 @@ export interface operations {
                                         code: string;
                                         identifier: string | null;
                                         /** @enum {string} */
-                                        chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                        chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     } | {
                                         /** @constant */
                                         kind: "fiat";
@@ -16464,7 +16628,7 @@ export interface operations {
                                         code: string;
                                         identifier: string | null;
                                         /** @enum {string} */
-                                        chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                        chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     } | {
                                         /** @constant */
                                         kind: "fiat";
@@ -16583,7 +16747,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -16598,7 +16762,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -16714,7 +16878,7 @@ export interface operations {
                                         code: string;
                                         identifier: string | null;
                                         /** @enum {string} */
-                                        chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                        chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     } | {
                                         /** @constant */
                                         kind: "fiat";
@@ -16729,7 +16893,7 @@ export interface operations {
                                         code: string;
                                         identifier: string | null;
                                         /** @enum {string} */
-                                        chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                        chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     } | {
                                         /** @constant */
                                         kind: "fiat";
@@ -16746,7 +16910,7 @@ export interface operations {
                                     signingMode: ("COSIGNED" | "EXTERNAL" | "APP_CUSTODY" | "SELF_CUSTODY") | null;
                                     fundsLocation: {
                                         /** @enum {string} */
-                                        chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                        chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                         address: string;
                                         asset: string;
                                         amount: string;
@@ -16761,6 +16925,22 @@ export interface operations {
                                         /** @enum {string} */
                                         resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                         detail: string | null;
+                                        /** @description On an order that failed for a step of the user's (`complete_verification`): the step its
+                                         *     rail still waits on, as a quote names it. Open it, then quote again. */
+                                        requirement?: {
+                                            corridorId: string;
+                                            position: number;
+                                            completed: number;
+                                            total: number;
+                                            /** @enum {string} */
+                                            type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                            optionId: string;
+                                            /** @enum {string} */
+                                            status: "none" | "pending" | "rejected" | "expired";
+                                            reviewReason?: string;
+                                            /** @enum {string} */
+                                            purpose?: "TIER_UPGRADE";
+                                        };
                                     } | null;
                                     steps: {
                                         /** @enum {string} */
@@ -16870,7 +17050,7 @@ export interface operations {
                                     actionId: string;
                                     legIndex: number;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     payload: {
                                         /** @enum {string} */
                                         encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -16908,6 +17088,22 @@ export interface operations {
                                     /** @enum {string} */
                                     resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                     detail: string | null;
+                                    /** @description On an order that failed for a step of the user's (`complete_verification`): the step its
+                                     *     rail still waits on, as a quote names it. Open it, then quote again. */
+                                    requirement?: {
+                                        corridorId: string;
+                                        position: number;
+                                        completed: number;
+                                        total: number;
+                                        /** @enum {string} */
+                                        type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                        optionId: string;
+                                        /** @enum {string} */
+                                        status: "none" | "pending" | "rejected" | "expired";
+                                        reviewReason?: string;
+                                        /** @enum {string} */
+                                        purpose?: "TIER_UPGRADE";
+                                    };
                                 } | null;
                                 nextPollAfter: string | null;
                             }[];
@@ -16997,7 +17193,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17012,7 +17208,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17029,7 +17225,7 @@ export interface operations {
                                 signingMode: ("COSIGNED" | "EXTERNAL" | "APP_CUSTODY" | "SELF_CUSTODY") | null;
                                 fundsLocation: {
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     address: string;
                                     asset: string;
                                     amount: string;
@@ -17044,6 +17240,22 @@ export interface operations {
                                     /** @enum {string} */
                                     resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                     detail: string | null;
+                                    /** @description On an order that failed for a step of the user's (`complete_verification`): the step its
+                                     *     rail still waits on, as a quote names it. Open it, then quote again. */
+                                    requirement?: {
+                                        corridorId: string;
+                                        position: number;
+                                        completed: number;
+                                        total: number;
+                                        /** @enum {string} */
+                                        type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                        optionId: string;
+                                        /** @enum {string} */
+                                        status: "none" | "pending" | "rejected" | "expired";
+                                        reviewReason?: string;
+                                        /** @enum {string} */
+                                        purpose?: "TIER_UPGRADE";
+                                    };
                                 } | null;
                                 steps: {
                                     /** @enum {string} */
@@ -17153,7 +17365,7 @@ export interface operations {
                                 actionId: string;
                                 legIndex: number;
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 payload: {
                                     /** @enum {string} */
                                     encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -17191,6 +17403,22 @@ export interface operations {
                                 /** @enum {string} */
                                 resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                 detail: string | null;
+                                /** @description On an order that failed for a step of the user's (`complete_verification`): the step its
+                                 *     rail still waits on, as a quote names it. Open it, then quote again. */
+                                requirement?: {
+                                    corridorId: string;
+                                    position: number;
+                                    completed: number;
+                                    total: number;
+                                    /** @enum {string} */
+                                    type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                    optionId: string;
+                                    /** @enum {string} */
+                                    status: "none" | "pending" | "rejected" | "expired";
+                                    reviewReason?: string;
+                                    /** @enum {string} */
+                                    purpose?: "TIER_UPGRADE";
+                                };
                             } | null;
                             nextPollAfter: string | null;
                         };
@@ -17279,7 +17507,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17294,7 +17522,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17404,7 +17632,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17419,7 +17647,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17436,7 +17664,7 @@ export interface operations {
                                 signingMode: ("COSIGNED" | "EXTERNAL" | "APP_CUSTODY" | "SELF_CUSTODY") | null;
                                 fundsLocation: {
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     address: string;
                                     asset: string;
                                     amount: string;
@@ -17451,6 +17679,22 @@ export interface operations {
                                     /** @enum {string} */
                                     resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                     detail: string | null;
+                                    /** @description On an order that failed for a step of the user's (`complete_verification`): the step its
+                                     *     rail still waits on, as a quote names it. Open it, then quote again. */
+                                    requirement?: {
+                                        corridorId: string;
+                                        position: number;
+                                        completed: number;
+                                        total: number;
+                                        /** @enum {string} */
+                                        type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                        optionId: string;
+                                        /** @enum {string} */
+                                        status: "none" | "pending" | "rejected" | "expired";
+                                        reviewReason?: string;
+                                        /** @enum {string} */
+                                        purpose?: "TIER_UPGRADE";
+                                    };
                                 } | null;
                                 steps: {
                                     /** @enum {string} */
@@ -17560,7 +17804,7 @@ export interface operations {
                                 actionId: string;
                                 legIndex: number;
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 payload: {
                                     /** @enum {string} */
                                     encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -17598,6 +17842,22 @@ export interface operations {
                                 /** @enum {string} */
                                 resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                 detail: string | null;
+                                /** @description On an order that failed for a step of the user's (`complete_verification`): the step its
+                                 *     rail still waits on, as a quote names it. Open it, then quote again. */
+                                requirement?: {
+                                    corridorId: string;
+                                    position: number;
+                                    completed: number;
+                                    total: number;
+                                    /** @enum {string} */
+                                    type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                    optionId: string;
+                                    /** @enum {string} */
+                                    status: "none" | "pending" | "rejected" | "expired";
+                                    reviewReason?: string;
+                                    /** @enum {string} */
+                                    purpose?: "TIER_UPGRADE";
+                                };
                             } | null;
                             nextPollAfter: string | null;
                         };
@@ -17678,7 +17938,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17693,7 +17953,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17710,7 +17970,7 @@ export interface operations {
                                 signingMode: ("COSIGNED" | "EXTERNAL" | "APP_CUSTODY" | "SELF_CUSTODY") | null;
                                 fundsLocation: {
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     address: string;
                                     asset: string;
                                     amount: string;
@@ -17725,6 +17985,22 @@ export interface operations {
                                     /** @enum {string} */
                                     resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                     detail: string | null;
+                                    /** @description On an order that failed for a step of the user's (`complete_verification`): the step its
+                                     *     rail still waits on, as a quote names it. Open it, then quote again. */
+                                    requirement?: {
+                                        corridorId: string;
+                                        position: number;
+                                        completed: number;
+                                        total: number;
+                                        /** @enum {string} */
+                                        type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                        optionId: string;
+                                        /** @enum {string} */
+                                        status: "none" | "pending" | "rejected" | "expired";
+                                        reviewReason?: string;
+                                        /** @enum {string} */
+                                        purpose?: "TIER_UPGRADE";
+                                    };
                                 } | null;
                                 steps: {
                                     /** @enum {string} */
@@ -17834,7 +18110,7 @@ export interface operations {
                                 actionId: string;
                                 legIndex: number;
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 payload: {
                                     /** @enum {string} */
                                     encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -17872,6 +18148,22 @@ export interface operations {
                                 /** @enum {string} */
                                 resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                 detail: string | null;
+                                /** @description On an order that failed for a step of the user's (`complete_verification`): the step its
+                                 *     rail still waits on, as a quote names it. Open it, then quote again. */
+                                requirement?: {
+                                    corridorId: string;
+                                    position: number;
+                                    completed: number;
+                                    total: number;
+                                    /** @enum {string} */
+                                    type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                    optionId: string;
+                                    /** @enum {string} */
+                                    status: "none" | "pending" | "rejected" | "expired";
+                                    reviewReason?: string;
+                                    /** @enum {string} */
+                                    purpose?: "TIER_UPGRADE";
+                                };
                             } | null;
                             nextPollAfter: string | null;
                         };
@@ -17960,7 +18252,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17975,7 +18267,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17992,7 +18284,7 @@ export interface operations {
                                 signingMode: ("COSIGNED" | "EXTERNAL" | "APP_CUSTODY" | "SELF_CUSTODY") | null;
                                 fundsLocation: {
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     address: string;
                                     asset: string;
                                     amount: string;
@@ -18007,6 +18299,22 @@ export interface operations {
                                     /** @enum {string} */
                                     resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                     detail: string | null;
+                                    /** @description On an order that failed for a step of the user's (`complete_verification`): the step its
+                                     *     rail still waits on, as a quote names it. Open it, then quote again. */
+                                    requirement?: {
+                                        corridorId: string;
+                                        position: number;
+                                        completed: number;
+                                        total: number;
+                                        /** @enum {string} */
+                                        type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                        optionId: string;
+                                        /** @enum {string} */
+                                        status: "none" | "pending" | "rejected" | "expired";
+                                        reviewReason?: string;
+                                        /** @enum {string} */
+                                        purpose?: "TIER_UPGRADE";
+                                    };
                                 } | null;
                                 steps: {
                                     /** @enum {string} */
@@ -18116,7 +18424,7 @@ export interface operations {
                                 actionId: string;
                                 legIndex: number;
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 payload: {
                                     /** @enum {string} */
                                     encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -18154,6 +18462,22 @@ export interface operations {
                                 /** @enum {string} */
                                 resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                 detail: string | null;
+                                /** @description On an order that failed for a step of the user's (`complete_verification`): the step its
+                                 *     rail still waits on, as a quote names it. Open it, then quote again. */
+                                requirement?: {
+                                    corridorId: string;
+                                    position: number;
+                                    completed: number;
+                                    total: number;
+                                    /** @enum {string} */
+                                    type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                    optionId: string;
+                                    /** @enum {string} */
+                                    status: "none" | "pending" | "rejected" | "expired";
+                                    reviewReason?: string;
+                                    /** @enum {string} */
+                                    purpose?: "TIER_UPGRADE";
+                                };
                             } | null;
                             nextPollAfter: string | null;
                         };
@@ -18242,7 +18566,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -18257,7 +18581,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -18367,7 +18691,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -18382,7 +18706,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -18399,7 +18723,7 @@ export interface operations {
                                 signingMode: ("COSIGNED" | "EXTERNAL" | "APP_CUSTODY" | "SELF_CUSTODY") | null;
                                 fundsLocation: {
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     address: string;
                                     asset: string;
                                     amount: string;
@@ -18414,6 +18738,22 @@ export interface operations {
                                     /** @enum {string} */
                                     resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                     detail: string | null;
+                                    /** @description On an order that failed for a step of the user's (`complete_verification`): the step its
+                                     *     rail still waits on, as a quote names it. Open it, then quote again. */
+                                    requirement?: {
+                                        corridorId: string;
+                                        position: number;
+                                        completed: number;
+                                        total: number;
+                                        /** @enum {string} */
+                                        type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                        optionId: string;
+                                        /** @enum {string} */
+                                        status: "none" | "pending" | "rejected" | "expired";
+                                        reviewReason?: string;
+                                        /** @enum {string} */
+                                        purpose?: "TIER_UPGRADE";
+                                    };
                                 } | null;
                                 steps: {
                                     /** @enum {string} */
@@ -18523,7 +18863,7 @@ export interface operations {
                                 actionId: string;
                                 legIndex: number;
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 payload: {
                                     /** @enum {string} */
                                     encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -18561,6 +18901,22 @@ export interface operations {
                                 /** @enum {string} */
                                 resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                 detail: string | null;
+                                /** @description On an order that failed for a step of the user's (`complete_verification`): the step its
+                                 *     rail still waits on, as a quote names it. Open it, then quote again. */
+                                requirement?: {
+                                    corridorId: string;
+                                    position: number;
+                                    completed: number;
+                                    total: number;
+                                    /** @enum {string} */
+                                    type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                    optionId: string;
+                                    /** @enum {string} */
+                                    status: "none" | "pending" | "rejected" | "expired";
+                                    reviewReason?: string;
+                                    /** @enum {string} */
+                                    purpose?: "TIER_UPGRADE";
+                                };
                             } | null;
                             nextPollAfter: string | null;
                         };
@@ -18656,7 +19012,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -18671,7 +19027,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -18688,7 +19044,7 @@ export interface operations {
                                 signingMode: ("COSIGNED" | "EXTERNAL" | "APP_CUSTODY" | "SELF_CUSTODY") | null;
                                 fundsLocation: {
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     address: string;
                                     asset: string;
                                     amount: string;
@@ -18703,6 +19059,22 @@ export interface operations {
                                     /** @enum {string} */
                                     resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                     detail: string | null;
+                                    /** @description On an order that failed for a step of the user's (`complete_verification`): the step its
+                                     *     rail still waits on, as a quote names it. Open it, then quote again. */
+                                    requirement?: {
+                                        corridorId: string;
+                                        position: number;
+                                        completed: number;
+                                        total: number;
+                                        /** @enum {string} */
+                                        type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                        optionId: string;
+                                        /** @enum {string} */
+                                        status: "none" | "pending" | "rejected" | "expired";
+                                        reviewReason?: string;
+                                        /** @enum {string} */
+                                        purpose?: "TIER_UPGRADE";
+                                    };
                                 } | null;
                                 steps: {
                                     /** @enum {string} */
@@ -18812,7 +19184,7 @@ export interface operations {
                                 actionId: string;
                                 legIndex: number;
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 payload: {
                                     /** @enum {string} */
                                     encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -18850,6 +19222,22 @@ export interface operations {
                                 /** @enum {string} */
                                 resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                 detail: string | null;
+                                /** @description On an order that failed for a step of the user's (`complete_verification`): the step its
+                                 *     rail still waits on, as a quote names it. Open it, then quote again. */
+                                requirement?: {
+                                    corridorId: string;
+                                    position: number;
+                                    completed: number;
+                                    total: number;
+                                    /** @enum {string} */
+                                    type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                    optionId: string;
+                                    /** @enum {string} */
+                                    status: "none" | "pending" | "rejected" | "expired";
+                                    reviewReason?: string;
+                                    /** @enum {string} */
+                                    purpose?: "TIER_UPGRADE";
+                                };
                             } | null;
                             nextPollAfter: string | null;
                         };
@@ -19879,6 +20267,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -19886,6 +20275,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
