@@ -153,6 +153,7 @@ const EN = {
     'The provider order expired before the payment reached it. Your funds are safe in your wallet: try again to place a new order at the current price.',
   requirementForm: 'Answer a few questions to see this route',
   orderFixDetails: 'Some of your details were not accepted. Correct them and try again.',
+  quoteFee: 'Fee',
   actionFixDetails: 'Correct my details',
   requirementRegistration: 'Register with the provider to see this route',
   requirementRegistryPending: 'Your details are under review',
@@ -246,6 +247,7 @@ const COPY: Record<PollarLanguage, typeof EN> = {
       'La orden del proveedor venció antes de que le llegara el pago. Tus fondos están seguros en tu billetera: intenta de nuevo para crear una orden nueva al precio actual.',
     requirementForm: 'Responde unas preguntas para ver esta ruta',
     orderFixDetails: 'Algunos de tus datos no fueron aceptados. Corrígelos y vuelve a intentarlo.',
+    quoteFee: 'Comisión',
     actionFixDetails: 'Corregir mis datos',
     requirementRegistration: 'Regístrate con el proveedor para ver esta ruta',
     requirementRegistryPending: 'Tus datos están en revisión',
@@ -335,6 +337,7 @@ const COPY: Record<PollarLanguage, typeof EN> = {
       'A ordem do provedor expirou antes de o pagamento chegar. Seus fundos estão seguros na sua carteira: tente novamente para criar uma nova ordem pelo preço atual.',
     requirementForm: 'Responda algumas perguntas para ver esta rota',
     orderFixDetails: 'Alguns dos seus dados não foram aceitos. Corrija-os e tente de novo.',
+    quoteFee: 'Taxa',
     actionFixDetails: 'Corrigir meus dados',
     requirementRegistration: 'Cadastre-se no provedor para ver esta rota',
     requirementRegistryPending: 'Seus dados estão em análise',
@@ -676,6 +679,53 @@ function groupedAmount(value: string, language: PollarLanguage): string {
     grouped += whole[i];
   }
   return fraction ? `${grouped}${decimal}${fraction}` : grouped;
+}
+
+/** Stablecoins worth one US dollar: a fee charged in one counts as the same amount of another. */
+const USD_STABLES = new Set(['USDC', 'USDT']);
+
+/**
+ * What a quote's rate line says: one unit of the asset in the fiat before the fees the user
+ * pays out of the amount, and those fees apart. A fixed fee (0.45 USDT a deposit) taken out
+ * of a small amount would otherwise read as the rate (1,000 ARS for 0.11 USDC: "8,800 ARS a
+ * USDC" when the price is 1,774). Fees the application pays (Pollar's, in credits) are not the
+ * user's and stay out. `rate` is null when the quote prices nothing.
+ */
+export function rampQuoteRate(
+  quote: Pick<RampQuote, 'amountIn' | 'amountOut' | 'legs'>,
+  options: { direction: 'ONRAMP' | 'OFFRAMP'; assetCode: string; fiatCurrency: string; language?: PollarLanguage },
+): { rate: string | null; fees: string | null; feeLabel: string } {
+  const language = options.language ?? 'en';
+  const feeLabel = COPY[language].quoteFee;
+  const amountIn = Number(quote.amountIn);
+  const amountOut = Number(quote.amountOut);
+  const byCurrency = new Map<string, number>();
+  for (const leg of quote.legs ?? [])
+    for (const fee of leg.providerFees ?? []) {
+      const amount = Number(fee.amount);
+      if (fee.payer !== 'END_USER' || fee.settlement !== 'INLINE' || !(amount > 0)) continue;
+      byCurrency.set(fee.currency, (byCurrency.get(fee.currency) ?? 0) + amount);
+    }
+  const sameAsset = (currency: string) =>
+    currency === options.assetCode || (USD_STABLES.has(currency) && USD_STABLES.has(options.assetCode));
+  let cryptoFee = 0;
+  let fiatFee = 0;
+  for (const [currency, amount] of byCurrency) {
+    if (currency === options.fiatCurrency) fiatFee += amount;
+    else if (sameAsset(currency)) cryptoFee += amount;
+  }
+  const onramp = options.direction === 'ONRAMP';
+  const fiat = onramp ? amountIn - fiatFee : amountOut + fiatFee;
+  const crypto = onramp ? amountOut + cryptoFee : amountIn - cryptoFee;
+  const format = (value: number, digits: number) => value.toLocaleString(language, { maximumFractionDigits: digits });
+  const rate =
+    amountIn > 0 && amountOut > 0 && fiat > 0 && crypto > 0
+      ? `1 ${options.assetCode} ≈ ${format(fiat / crypto, 2)} ${options.fiatCurrency}`
+      : null;
+  const fees = byCurrency.size
+    ? [...byCurrency].map(([currency, amount]) => `${format(amount, 6)} ${currency}`).join(' + ')
+    : null;
+  return { rate, fees, feeLabel };
 }
 
 /** The bound the amount broke, worded for the user; null when the rejection names none. */

@@ -1128,6 +1128,32 @@ async function findRoutes(ui, calls) {
     client.destroy();
   }
 
+  // --- A fixed fee taken out of the amount shows apart: the rate is the price, not the amount after the fee ---
+  {
+    const fee = {
+      beneficiary: 'PROVIDER',
+      payer: 'END_USER',
+      settlement: 'INLINE',
+      basis: 'CRYPTO_OUT',
+      basisAmount: '13.75',
+      basisCurrency: 'USDC',
+      amount: '0.45',
+      currency: 'USDC',
+      usdValue: '0.45',
+    };
+    const charged = { ...quote, amountOut: '13.75', legs: [{ ...quote.legs[0], amountOut: '13.75', providerFees: [fee] }] };
+    const { client } = fixtureClient({ quoteRamp: async () => ({ quotes: [charged], rejected: [] }) });
+    const ui = await mount(client);
+    await ui.type(ui.container.querySelector('#pollar-ramp-amount'), '100');
+    await act(async () => new Promise((r) => setTimeout(r, 700)));
+    // 100 BOB for 13.75 + 0.45 USDC: 7.04 BOB a USDC, not the 7.27 of 100 / 13.75.
+    assert.match(ui.container.querySelector('.pollar-swap-rate').textContent, /1 USDC ≈ 7\.04 BOB · Fee 0\.45 USDC/);
+    await ui.click(ui.button('Show details'));
+    assert.match(ui.container.querySelector('.pollar-swap-quote').textContent, /Fee0\.45 USDC/);
+    await ui.unmount();
+    client.destroy();
+  }
+
   // --- An app out of credits: the user is pointed to the app, never told about credits ---
   {
     const { client } = fixtureClient({

@@ -661,6 +661,13 @@ SDK_WALLET_RECOVERY_REQUIRED` when a co-signed wallet without a recovery
   correction code `in_use` (an email or a phone the payment provider keeps
   unique) opens the field marked "Already in use on the payment service. Use
   another one.", in English, Spanish and Portuguese. Web and React Native.
+- **A ramp's rate line is the price, with the user's fees apart.** "1 USDC ≈ …"
+  divided the amount by what arrives after the provider's fees, so a fixed fee
+  (0.45 USDT a deposit) made 1,000 ARS read as 8,800 ARS a USDC when the price
+  was 1,774. The rate now leaves out the fees the user pays out of the amount
+  and names them beside it ("1 USDC ≈ 1,774.38 ARS · Fee 0.45 USDT") and in Show
+  details. Fees the application pays in credits stay out. `rampQuoteRate` computes
+  it. Web and React Native.
 - **An order that failed on a step of the user's opens the step.** When an order
   fails because the provider refused something the user fixes (an email or phone
   it has on another customer, a KYC the rail still needs), the order's

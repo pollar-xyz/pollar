@@ -60,6 +60,7 @@ import {
   rampRailLabel,
   rampOrderRequirement,
   rampOrderResolutionText,
+  rampQuoteRate,
   rampFailureReason,
   rampFailureNeedsSupport,
   rampSupportCopy,
@@ -590,15 +591,17 @@ export function RampWidgetTemplate({
   const errorLine = errorMsg ? <Text style={[styles.note, { color: colors.error }]}>{errorMsg}</Text> : null;
   const routeName = (route: { legs: Array<Pick<RampQuote['legs'][number], 'kind' | 'from' | 'to'>> }) =>
     route.legs.map((leg) => rampLegTitle(leg, language)).join(' · ');
-  // What a unit of the asset costs in the fiat, from the route Continue takes.
-  const rate = (() => {
-    if (!chosenQuote) return null;
-    const amountIn = Number(chosenQuote.amountIn);
-    const amountOut = Number(chosenQuote.amountOut);
-    if (!(amountIn > 0) || !(amountOut > 0)) return null;
-    const perUnit = onramp ? amountIn / amountOut : amountOut / amountIn;
-    return `1 ${asset?.code ?? ''} ≈ ${perUnit.toLocaleString(language, { maximumFractionDigits: 2 })} ${fiat?.currency ?? ''}`;
-  })();
+  // What a unit of the asset costs in the fiat, from the route Continue takes, with the fees the user pays apart.
+  const priced =
+    chosenQuote && asset && fiat
+      ? rampQuoteRate(chosenQuote, {
+          direction: onramp ? 'ONRAMP' : 'OFFRAMP',
+          assetCode: asset.code,
+          fiatCurrency: fiat.currency,
+          language,
+        })
+      : null;
+  const rate = priced?.rate ? (priced.fees ? `${priced.rate} · ${priced.feeLabel} ${priced.fees}` : priced.rate) : null;
   const fiatChips = chips(
     fiats.map((f) => ({ key: fiatKey(f), label: `${f.currency} · ${rampRailLabel(f.rail, { language })}` })),
     fiat ? fiatKey(fiat) : '',
@@ -780,6 +783,11 @@ export function RampWidgetTemplate({
                       ],
                       chosenHeld && routeChoice === BEST_ROUTE ? routeKey(chosenHeld) : routeChoice,
                       (choice) => onRouteChoice?.(choice),
+                    )}
+                    {priced?.fees && (
+                      <Text style={{ color: colors.muted, fontSize: 12 }}>
+                        {priced.feeLabel}: {priced.fees}
+                      </Text>
                     )}
                     <Text style={{ color: colors.muted, fontSize: 12 }}>
                       {copy.routeSteps((chosenQuote ?? chosenHeld)!.legs.length)} · {copy.feesIncluded}

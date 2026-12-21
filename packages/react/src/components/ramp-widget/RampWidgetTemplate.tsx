@@ -39,6 +39,7 @@ import {
   rampRailLabel,
   rampOrderRequirement,
   rampOrderResolutionText,
+  rampQuoteRate,
   rampFailureReason,
   rampFailureNeedsSupport,
   rampSupportCopy,
@@ -376,15 +377,17 @@ export function RampWidgetTemplate({
   }, [order?.id]);
   const routeName = (route: { legs: Array<Pick<RampQuote['legs'][number], 'kind' | 'from' | 'to'>> }) =>
     route.legs.map((leg) => rampLegTitle(leg, language)).join(' · ');
-  // What a unit of the asset costs in the fiat, from the route Continue takes.
-  const rate = (() => {
-    if (!chosenQuote) return null;
-    const amountIn = Number(chosenQuote.amountIn);
-    const amountOut = Number(chosenQuote.amountOut);
-    if (!(amountIn > 0) || !(amountOut > 0)) return null;
-    const perUnit = onramp ? amountIn / amountOut : amountOut / amountIn;
-    return `1 ${asset?.code ?? ''} ≈ ${perUnit.toLocaleString(language, { maximumFractionDigits: 2 })} ${fiat?.currency ?? ''}`;
-  })();
+  // What a unit of the asset costs in the fiat, from the route Continue takes, with the fees the user pays apart.
+  const priced =
+    chosenQuote && asset && fiat
+      ? rampQuoteRate(chosenQuote, {
+          direction: onramp ? 'ONRAMP' : 'OFFRAMP',
+          assetCode: asset.code,
+          fiatCurrency: fiat.currency,
+          language,
+        })
+      : null;
+  const rate = priced?.rate ? (priced.fees ? `${priced.rate} · ${priced.feeLabel} ${priced.fees}` : priced.rate) : null;
   const fiatPill = fiat && (
     <label className="pollar-swap-asset-pill-wrap pollar-ramp-pill">
       <span className="sr-only">{onramp ? copy.payWith : copy.receiveIn}</span>
@@ -940,6 +943,12 @@ export function RampWidgetTemplate({
                       {onramp ? asset?.code : fiat?.currency}
                     </strong>
                   </div>
+                  {priced?.fees && (
+                    <div className="pollar-swap-quote-row">
+                      <span>{priced.feeLabel}</span>
+                      <strong>{priced.fees}</strong>
+                    </div>
+                  )}
                   <div className="pollar-swap-quote-row">
                     <span>{copy.routeSteps((chosenQuote ?? chosenHeld)!.legs.length)}</span>
                     <strong>{copy.feesIncluded}</strong>

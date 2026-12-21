@@ -19,6 +19,7 @@ import {
   rampOrderReceive,
   rampOrderRequirement,
   rampOrderResolutionText,
+  rampQuoteRate,
   rampOrderStopped,
   rampResolutionText,
   rampRouteRejectionText,
@@ -468,4 +469,49 @@ test('a payment deadline two days out counts down in hours, never as a bare time
   assert.equal(rampCountdown(9), '09 s');
   assert.equal(rampPaymentTimeLeft('2026-12-17T15:00:00Z', now), 0);
   assert.equal(rampPaymentTimeLeft(null, now), null);
+});
+
+test("a quote's rate leaves out the fees the user pays out of the amount, and names them apart", () => {
+  const fee = (amount: string, currency: string, payer = 'END_USER', settlement = 'INLINE') => ({
+    beneficiary: payer === 'END_USER' ? 'PROVIDER' : 'POLLAR',
+    payer,
+    settlement,
+    basis: 'CRYPTO_OUT',
+    basisAmount: '0',
+    basisCurrency: currency,
+    amount,
+    currency,
+    usdValue: null,
+  });
+  // The quote of 2026-12-21: 1,000 ARS for 0.113578 USDC, 0.45 USDT taken by the provider, 0.25 USD of Pollar's on the app.
+  const quote = {
+    amountIn: '1000',
+    amountOut: '0.113578',
+    legs: [{ providerFees: [fee('0.45', 'USDT'), fee('0.25', 'USD', 'APPLICATION', 'CREDITS')] }],
+  } as never;
+  const buy = rampQuoteRate(quote, { direction: 'ONRAMP', assetCode: 'USDC', fiatCurrency: 'ARS', language: 'en' });
+  assert.deepEqual(buy, { rate: '1 USDC ≈ 1,774.38 ARS', fees: '0.45 USDT', feeLabel: 'Fee' });
+  assert.equal(
+    rampQuoteRate(quote, { direction: 'ONRAMP', assetCode: 'USDC', fiatCurrency: 'ARS', language: 'es' }).feeLabel,
+    'Comisión',
+  );
+
+  // A sale: the crypto fee comes out of what is sent; a fee in the fiat out of what is paid.
+  const sale = { amountIn: '11.5', amountOut: '18785', legs: [{ providerFees: [fee('0.45', 'USDT')] }] } as never;
+  assert.equal(
+    rampQuoteRate(sale, { direction: 'OFFRAMP', assetCode: 'USDT', fiatCurrency: 'ARS', language: 'en' }).rate,
+    '1 USDT ≈ 1,700 ARS',
+  );
+  const pix = { amountIn: '101', amountOut: '20', legs: [{ providerFees: [fee('1', 'BRL')] }] } as never;
+  assert.equal(
+    rampQuoteRate(pix, { direction: 'ONRAMP', assetCode: 'BRLA', fiatCurrency: 'BRL', language: 'en' }).rate,
+    '1 BRLA ≈ 5 BRL',
+  );
+  // Without fees of the user's the rate is the plain ratio, and nothing is named apart.
+  const plain = rampQuoteRate({ amountIn: '100', amountOut: '20', legs: [{ providerFees: [] }] } as never, {
+    direction: 'ONRAMP',
+    assetCode: 'USDC',
+    fiatCurrency: 'BOB',
+  });
+  assert.deepEqual([plain.rate, plain.fees], ['1 USDC ≈ 5 BOB', null]);
 });

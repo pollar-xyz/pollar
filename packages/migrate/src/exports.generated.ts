@@ -418,6 +418,7 @@ export const TARGET_EXPORTS: Record<string, readonly string[]> = {
     'rampOrderStopped',
     'rampPaymentTimeLeft',
     'rampQuoteFields',
+    'rampQuoteRate',
     'rampRailLabel',
     'rampRequirementCopy',
     'rampResolutionText',
