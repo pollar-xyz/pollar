@@ -5059,7 +5059,9 @@ export class PollarClient {
       const { data, error } = await this._api.GET('/applications/config');
       if (!data || error) return null;
       return data.content;
-    } catch {
+    } catch (err) {
+      // `_logHttp` only sees requests that got a response; a blocked or failed one lands here.
+      this._log.error('[PollarClient] /applications/config request threw', err);
       return null;
     }
   }
