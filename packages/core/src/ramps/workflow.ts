@@ -199,6 +199,9 @@ const EN = {
   kycTitle: 'Complete verification',
   kycLink: 'Complete verification',
   kycReviewing: 'Verification in review',
+  payoutAccountTitle: 'Verifying your bank account',
+  payoutAccountNote:
+    'A test deposit of a few cents is sent to your account to confirm it is yours. This updates on its own; the sale goes on once it lands.',
   referenceRequired: 'Reference (required)',
   referenceNote:
     "Write the reference in the transfer's description or memo, exactly as shown. Without it the payment cannot be matched to your order.",
@@ -293,6 +296,9 @@ const COPY: Record<PollarLanguage, typeof EN> = {
     kycTitle: 'Completa la verificación',
     kycLink: 'Completar verificación',
     kycReviewing: 'Verificación en revisión',
+    payoutAccountTitle: 'Verificando tu cuenta bancaria',
+    payoutAccountNote:
+      'Te enviamos un depósito de prueba de centavos para confirmar que la cuenta es tuya. Esto se actualiza solo; la venta sigue cuando llegue.',
     referenceRequired: 'Referencia (obligatoria)',
     referenceNote:
       'Escribe la referencia en la descripción o el concepto de la transferencia, tal como aparece. Sin ella el pago no se puede asociar a tu orden.',
@@ -384,6 +390,9 @@ const COPY: Record<PollarLanguage, typeof EN> = {
     kycTitle: 'Conclua a verificação',
     kycLink: 'Concluir verificação',
     kycReviewing: 'Verificação em análise',
+    payoutAccountTitle: 'Verificando sua conta bancária',
+    payoutAccountNote:
+      'Enviamos um depósito de teste de centavos para confirmar que a conta é sua. Isto se atualiza sozinho; a venda continua quando ele chegar.',
     referenceRequired: 'Referência (obrigatória)',
     referenceNote:
       'Escreva a referência na descrição ou mensagem da transferência, exatamente como aparece. Sem ela o pagamento não pode ser associado ao seu pedido.',
@@ -1029,6 +1038,19 @@ function kycNote(steps: unknown): string | null {
 }
 
 /** Whether every verification step left is on the provider's side: nothing for the user to do but wait. */
+/** The step id a ramp adapter gives the verification of the user's payout bank account. */
+const PAYOUT_ACCOUNT_STEP = 'payout-account';
+
+function payoutAccountPending(steps: unknown): boolean {
+  return (
+    Array.isArray(steps) &&
+    steps.some((step) => {
+      const s = step as { stepId?: unknown; status?: unknown } | null;
+      return !!s && s.stepId === PAYOUT_ACCOUNT_STEP && s.status === 'awaiting_provider';
+    })
+  );
+}
+
 function kycAwaitingProvider(steps: unknown): boolean {
   if (!Array.isArray(steps) || steps.length === 0) return false;
   const statuses = steps.map((step) => (step as { status?: unknown } | null)?.status);
@@ -1150,6 +1172,9 @@ export function describeRampAction(
       return { ...base, title: copy.approveOnDevice, canApprove: true };
     case 'KYC': {
       const link = action.url ? safeRampUrl(action.url) : null;
+      // A provider verifying the payout account (a test deposit to it): said in the user's language, never naming the provider.
+      if (!link && payoutAccountPending(action.steps))
+        return { ...base, title: copy.payoutAccountTitle, note: copy.payoutAccountNote };
       return {
         ...base,
         title: !link && kycAwaitingProvider(action.steps) ? copy.kycReviewing : copy.kycTitle,

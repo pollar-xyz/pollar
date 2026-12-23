@@ -515,3 +515,27 @@ test("a quote's rate leaves out the fees the user pays out of the amount, and na
   });
   assert.deepEqual([plain.rate, plain.fees], ['1 USDC ≈ 5 BOB', null]);
 });
+
+test('a payout account being verified is said as such, in the user language, naming no provider', () => {
+  // A Dynerox sale waits on the user's CLABE (a 0.01 MXN test deposit); the generic "the provider is reviewing" said nothing.
+  const view = (language: 'en' | 'es') =>
+    describeRampAction(
+      {
+        state: 'created',
+        pendingAction: {
+          kind: 'KYC',
+          actionId: 'k',
+          legIndex: 0,
+          steps: [
+            { stepId: 'payout-account', purpose: 'verification', status: 'awaiting_provider', url: null, instructions: 'x' },
+          ],
+          url: null,
+        },
+      } as never,
+      language,
+    );
+  assert.equal(view('es').title, 'Verificando tu cuenta bancaria');
+  assert.match(view('es').note ?? '', /depósito de prueba/);
+  assert.equal(view('en').title, 'Verifying your bank account');
+  assert.doesNotMatch(view('es').note ?? '', /dynerox/i);
+});
