@@ -1,23 +1,10 @@
-import { abortError } from '../../lib/abort';
+import { withSignal } from '../../lib/abort';
 import { AUTH_ERROR_CODES } from '../../types';
 import { WalletAdapter } from '../../wallets';
 import { authenticate } from './authenticate';
 import { createAuthSession, FlowDeps } from './deps';
 import { logApiError } from './logging';
 import { isValidSep10Challenge } from './sep10-challenge';
-
-function withSignal<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  return Promise.race([
-    promise,
-    new Promise<never>((_, reject) => {
-      if (signal.aborted) {
-        reject(abortError());
-        return;
-      }
-      signal.addEventListener('abort', () => reject(abortError()), { once: true });
-    }),
-  ]);
-}
 
 /**
  * Request a SEP-10 challenge transaction (XDR) for `walletAddress`, bound to the

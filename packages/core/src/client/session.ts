@@ -315,11 +315,8 @@ export async function readStorage(
       logger.warn('[PollarClient:session] Stored session is invalid — ignoring it (left in storage)');
       return null;
     }
-    if (session.token.expiresAt * 1000 < Date.now()) {
-      // AT expired - keep the session row so we can attempt /refresh; the
-      // caller's refresh path will clear if refresh itself fails.
-      return session;
-    }
+    // A session whose access token expired is returned too: the caller renews
+    // it with `/auth/refresh`, and clears it only if that fails.
     return session;
   } catch (error) {
     // Same reasoning as the invalid-session branch: never delete a shared row we

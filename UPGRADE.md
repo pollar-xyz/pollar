@@ -47,6 +47,28 @@ result: the payload matches its hash, but its summary may not be all it does.
 `swap()` can answer `cosign_pending` for the trustline it needs first, under
 `cosignManual`: approve that request, then swap again.
 
+The session check at start (`/auth/session/resume`) ends the session on a 401
+only. A 403 (an origin, IP or API key the server refuses) and a 410 (a retired
+API version) keep it: the state stays `authenticated` with `verified: false`
+and the check runs again when the app comes back to the foreground. An app that
+relied on a 403 to send the user to the login screen reads `verified` instead.
+
+A failed email code now ends in the bucket that names it. An app that switches
+on `authState.errorCode` gets `EMAIL_CODE_INVALID` for a wrong code and
+`EMAIL_CODE_EXPIRED` for an expired one, where both arrived as
+`EMAIL_VERIFY_FAILED`; too many wrong codes stay `EMAIL_VERIFY_FAILED`, with
+`code: 'EMAIL_CODE_LOCKED'`. A custom login screen can show
+`authStateErrorMessage(authState, language)` for any `error` state.
+
+A store listener that throws no longer throws out of the call that emitted
+(`logout()`, a login, `setNetwork()`, the subscribe call itself): the error is
+logged with the name of the subscription. Code that caught it there reads the
+log instead.
+
+On React Native, `login({ provider: 'google' | 'github' })` needs `openAuthUrl`
+and `oauthRedirectUri`; without them the state goes to `error` at once and the
+log says which one is missing.
+
 The React Native adapters (`@pollar/core/adapters/expo`,
 `adapters/react-native-keychain`, `adapters/react-native-appstate`) import
 their peer statically. The factories are still async, but an app that imports

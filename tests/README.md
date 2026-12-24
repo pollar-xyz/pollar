@@ -150,7 +150,8 @@ survives across client instances:
 - A fresh `PollarClient` over the same Storage + IndexedDB resumes: the resume
   proof's thumbprint equals the token's `cnf.jkt`, and concurrent resume
   triggers (visibility flaps) coalesce into a single request
-- A genuinely revoked session (403 on resume) clears to `idle`
+- A 403 on resume keeps the session, unverified; a genuinely revoked one (401
+  on resume and on the refresh behind it) clears to `idle`
 - With IndexedDB unavailable, login warns that the keypair cannot persist, and
   the next load clears the doomed session locally via the persisted `dpopJkt`
   check - no resume round trip, no phantom `authenticated` emission

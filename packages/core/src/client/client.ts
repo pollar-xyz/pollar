@@ -105,6 +105,7 @@ import type {
 import { isStaleCosignCopy } from '../cosign/stale';
 import { defaultKeyManager } from '../keys/factory';
 import type { KeyManager } from '../keys/types';
+import { timeoutController } from '../lib/abort';
 import { hashApiKey } from '../lib/api-key-hash';
 import { createLogger, type PollarLogger } from '../lib/logger';
 import { redactBody, redactDeep } from '../lib/logging';
@@ -401,6 +402,25 @@ function notifySiblingClients(origin: PollarClient, apiKey: string, log: PollarL
 /** Renew the access token this many seconds before its `exp` to absorb clock skew + signing latency. */
 const REFRESH_SKEW_SECONDS = 60;
 
+/** The `/auth/*` paths that act on a session and are authenticated by its token. */
+const SESSION_AUTH_PATH = /^\/auth\/(refresh|logout|sessions(\/[^/]+)?|session\/resume)$/;
+
+/**
+ * Whether a request belongs to a login in progress: any other `/auth/*` path
+ * of the API at `basePath`. The server authenticates those by the login's
+ * `clientSessionId`, so their 401 is about that id and says nothing about the
+ * access token.
+ */
+function isLoginPath(url: string, basePath: string): boolean {
+  try {
+    const base = new URL(basePath).pathname.replace(/\/$/, '');
+    const path = new URL(url).pathname;
+    return path.startsWith(`${base}/auth/`) && !SESSION_AUTH_PATH.test(path.slice(base.length));
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Pacing for the wallet-provisioning watch: 1s, 2s, 3s ... to a 10s ceiling, for
  * at most 12 checks (~75s).
@@ -604,9 +624,12 @@ export class PollarClient {
   private readonly _loginTimeoutMs: number;
   /** PollarClientConfig.fetch; undefined sends through the global `fetch`. */
   private readonly _fetch: typeof fetch | undefined;
-  /** Updated by the request middleware. Read by the silent-refresh scheduler
-   *  to skip proactive refreshes after `maxIdleMs` of no HTTP activity. */
+  /** Updated by the request middleware on every request but `/auth/refresh`,
+   *  which is the scheduler's own. Read by the silent-refresh scheduler to skip
+   *  proactive refreshes after `maxIdleMs` of no HTTP activity. */
   private _lastRequestAt: number = Date.now();
+  /** The `clientSessionId` of the last session whose shared row this client removed. See `logout`. */
+  private _droppedRowOf: string | null = null;
   private _refreshTimer: ReturnType<typeof setTimeout> | null = null;
   /**
    * Poll for the on-chain account a login left in CREATING. Under async
@@ -735,6 +758,8 @@ export class PollarClient {
   private readonly _openAuthUrl: AuthUrlOpener;
   /** `redirect_uri` sent to the backend for hosted OAuth. */
   private readonly _oauthRedirectUri: string;
+  /** Why hosted OAuth (Google, GitHub) cannot run in this runtime with this config, or null when it can. */
+  private readonly _hostedOAuthMissing: string | null;
   /**
    * Registry of the built-in auth providers, keyed by provider id (`google`,
    * `github`, `email`). Custom integrations now register as
@@ -798,6 +823,13 @@ export class PollarClient {
     // webview/SSR shims expose a partial `window`); read it defensively so the
     // constructor never throws on a missing `.origin`.
     this._oauthRedirectUri = config.oauthRedirectUri ?? (isBrowser ? (window.location?.origin ?? '') : '');
+    const canOpenWindow = typeof window !== 'undefined' && typeof window.open === 'function';
+    this._hostedOAuthMissing =
+      !config.openAuthUrl && !canOpenWindow
+        ? 'this runtime cannot open a browser window; pass `openAuthUrl` (and `oauthRedirectUri`) to PollarClient'
+        : !this._oauthRedirectUri
+          ? 'there is no `redirect_uri` to come back to; pass `oauthRedirectUri` to PollarClient'
+          : null;
 
     // Seed built-in auth providers (google/github/email).
     for (const provider of [oauthProvider('google'), oauthProvider('github'), emailProvider()]) {
@@ -1034,6 +1066,9 @@ export class PollarClient {
       this._log.warn('[PollarClient] KeyManager init failed; DPoP unavailable for this session', err);
     }
     await this._restoreSession();
+    // `destroy()` unsubscribes what is wired when it runs: a client destroyed
+    // during the awaits above would keep the subscription below for good.
+    if (this._destroyed) return;
 
     // Wire after restore so the first scheduled refresh - if any - is set up
     // by `_restoreSession` itself, and the visibility listener only fires
@@ -1079,8 +1114,13 @@ export class PollarClient {
       this._visibilityUnsubscribe();
       this._visibilityUnsubscribe = null;
     }
+    // Nobody is left to answer a prompt: the signing calls waiting on one end
+    // as declined, and the subscribers see the list empty before they go.
+    for (const pending of [...this._confirmations.values()]) pending.reject();
+    this._confirmWindow.close();
     // Drop subscribers so the host's forgotten listeners aren't retained for
     // the client's GC lifetime.
+    this._confirmationListeners.clear();
     this._authStateListeners.clear();
     this._transactionStateListeners.clear();
     this._txHistoryStateListeners.clear();
@@ -1110,7 +1150,9 @@ export class PollarClient {
       onRequest: async ({ request }: { request: Request }) => {
         request.headers.set('x-pollar-api-key', self.apiKey);
         request.headers.set('x-pollar-sdk', SDK_CLIENT_HEADER);
-        self._lastRequestAt = Date.now();
+        // The refresh is not activity: counting it would keep an idle client
+        // inside `maxIdleMs` by the very refreshes that option stops.
+        if (!request.url.includes('/auth/refresh')) self._lastRequestAt = Date.now();
         // Every request waits until the client is initialized - EXCEPT a
         // /auth/refresh: the expired-AT restore issues one from WITHIN
         // _restoreSession (before `_initialized` resolves), so awaiting here would
@@ -1166,14 +1208,14 @@ export class PollarClient {
         const accessToken = self._session?.token?.accessToken;
         if (!accessToken) return request;
 
+        // Every token this SDK holds is bound to its DPoP key, and the server
+        // refuses a bound token sent as Bearer. Without a proof (no SubtleCrypto
+        // on an HTTP origin) the request goes out unauthenticated and its 401
+        // says so, with no refresh spent on it.
         const proof = await self._buildProofForRequest(request, accessToken);
         if (proof) {
           request.headers.set('Authorization', `DPoP ${accessToken}`);
           request.headers.set('DPoP', proof);
-        } else {
-          // DPoP unavailable (HTTP origin / SubtleCrypto missing). Fall back
-          // to Bearer; the server will reject if the AT is DPoP-bound.
-          request.headers.set('Authorization', `Bearer ${accessToken}`);
         }
         return request;
       },
@@ -1277,6 +1319,13 @@ export class PollarClient {
         }
 
         if (!isNonceChallenge && !isProofRejected) {
+          // Not every 401 is an expired token. A login endpoint answers one for
+          // a login session that expired or was already used, and a request
+          // that carried no token has none to renew. Refreshing on either would
+          // spend, and on a failure end, the session the user still holds.
+          if (isLoginPath(request.url, self.basePath) || !request.headers.has('Authorization')) {
+            return self._logHttp(request, response);
+          }
           try {
             await self.refresh();
           } catch {
@@ -1453,7 +1502,7 @@ export class PollarClient {
    * body to carry over.
    */
   private async _resignForRetry(request: Request): Promise<Request | null> {
-    // Not proof-bound (public endpoint, or Bearer fallback on an HTTP origin):
+    // Not proof-bound (a public endpoint, or a request sent without a token):
     // nothing is single-use, so the clone can be replayed as-is.
     if (!request.headers.has('DPoP')) return request;
 
@@ -1501,8 +1550,6 @@ export class PollarClient {
         if (proof) {
           headers.set('Authorization', `DPoP ${accessToken}`);
           headers.set('DPoP', proof);
-        } else {
-          headers.set('Authorization', `Bearer ${accessToken}`);
         }
       }
     }
@@ -1554,10 +1601,83 @@ export class PollarClient {
     if (Date.now() < this._refreshRetryAt) {
       return Promise.reject(new Error('Refresh deferred: /auth/refresh is rate limited or unavailable'));
     }
-    this._refreshPromise = this._doRefresh().finally(() => {
+    this._refreshPromise = this._underRefreshLock((locked) => this._doRefresh(locked)).finally(() => {
       this._refreshPromise = null;
     });
     return this._refreshPromise;
+  }
+
+  /**
+   * Run a refresh while holding the origin-wide lock of this API key, where the
+   * runtime has Web Locks (browsers; React Native has none and runs it at once).
+   * A refresh token is single-use and every tab of the origin holds the same
+   * one, so two tabs refreshing together send it twice: the second answer can
+   * be a token the server already revoked, and the last tab to write persists
+   * it. Under the lock the second tab waits, then takes the first one's result
+   * from storage (see `_adoptStoredRotation`).
+   *
+   * The wait is bounded: a tab that never releases the lock must not stop the
+   * others from refreshing, so past the bound the refresh runs without it.
+   */
+  private async _underRefreshLock(run: (locked: boolean) => Promise<void>): Promise<void> {
+    const locks: LockManager | undefined = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+    if (!locks || typeof locks.request !== 'function' || this._apiKeyHash === null) return run(false);
+    const wait = timeoutController(this._requestTimeoutMs * 2 + 5_000);
+    let entered = false;
+    try {
+      return await locks.request(`pollar:${this._apiKeyHash}:refresh`, { signal: wait.signal }, () => {
+        entered = true;
+        wait.clear();
+        return run(true);
+      });
+    } catch (err) {
+      if (entered) throw err;
+      this._log.debug('[PollarClient] Refresh lock not acquired; refreshing without it', err);
+      return run(false);
+    } finally {
+      wait.clear();
+    }
+  }
+
+  /**
+   * Under the refresh lock: take the token another document of this origin
+   * rotated while this one waited for the lock. Returns true when that token is
+   * still fresh, so no `/auth/refresh` is needed at all.
+   *
+   * Only a row of this same session with a LATER expiry is taken. A row that is
+   * not later is older than what this client holds (its own last write may have
+   * failed), and adopting it would put a spent refresh token back in use.
+   */
+  private async _adoptStoredRotation(gen: number): Promise<boolean> {
+    let stored: PollarPersistedSession | null;
+    try {
+      stored = await readStorage(this._storage, this.apiKeyHash, this._log);
+    } catch {
+      return false;
+    }
+    const held = this._session;
+    if (this._destroyed || this._sessionGeneration !== gen || !held || !stored) return false;
+    if (stored.clientSessionId !== held.clientSessionId) return false;
+    if (stored.token.refreshToken === held.token.refreshToken || stored.token.expiresAt <= held.token.expiresAt) return false;
+    this._session = { ...held, token: stored.token };
+    this._log.info('[PollarClient] Took the token another tab refreshed');
+    if (this._serverNowSec() >= stored.token.expiresAt - REFRESH_SKEW_SECONDS) return false;
+    if (this._authState.step === 'authenticated') {
+      this._setAuthState({ ...this._authState, session: this._session });
+    }
+    this._scheduleNextRefresh();
+    return true;
+  }
+
+  /**
+   * The server's current time, in seconds: the device clock plus the offset
+   * learned from the server's `Date` header (0 until a response taught one).
+   * Token expiries are stamped by the server, so they are compared against
+   * this and not against a device clock that may be minutes or hours off.
+   */
+  private _serverNowSec(): number {
+    const offset = Number.isFinite(this._clockOffsetSec) ? this._clockOffsetSec : 0;
+    return Math.floor(Date.now() / 1000) + offset;
   }
 
   /**
@@ -1570,12 +1690,13 @@ export class PollarClient {
     if (!this._destroyed && this._sessionGeneration === gen) await this._clearSession();
   }
 
-  private async _doRefresh(): Promise<void> {
+  private async _doRefresh(locked = false): Promise<void> {
     // Snapshot the session identity before the network round-trip. If a logout
     // or a fresh login lands while `/auth/refresh` is in flight, the generation
     // changes and we discard the rotated token below instead of resurrecting a
     // revoked session or clobbering a newer one.
     const gen = this._sessionGeneration;
+    if (locked && this._session && (await this._adoptStoredRotation(gen))) return;
     const refreshToken = this._session?.token?.refreshToken;
     if (!refreshToken) {
       this._log.warn('[PollarClient] Refresh skipped: no refresh token in session');
@@ -1754,10 +1875,7 @@ export class PollarClient {
     // and fires immediately, which a bogus/huge `expiresAt` would turn into a
     // tight reschedule loop. Real AT TTLs are minutes, so this only guards bad data.
     const MAX_TIMEOUT_MS = 2_147_483_647;
-    const dueInMs = Math.min(
-      MAX_TIMEOUT_MS,
-      Math.max(0, (expiresAt - Math.floor(Date.now() / 1000) - REFRESH_SKEW_SECONDS) * 1000),
-    );
+    const dueInMs = Math.min(MAX_TIMEOUT_MS, Math.max(0, (expiresAt - this._serverNowSec() - REFRESH_SKEW_SECONDS) * 1000));
     this._refreshTimer = setTimeout(() => {
       void this._maybeProactiveRefresh();
     }, dueInMs);
@@ -1787,7 +1905,7 @@ export class PollarClient {
     if (!this._visibilityProvider.isVisible()) return;
     if (this._maxIdleMs !== undefined && Date.now() - this._lastRequestAt > this._maxIdleMs) return;
     const expiresAt = this._session.token.expiresAt;
-    if (Math.floor(Date.now() / 1000) < expiresAt - REFRESH_SKEW_SECONDS) {
+    if (this._serverNowSec() < expiresAt - REFRESH_SKEW_SECONDS) {
       this._scheduleNextRefresh();
       return;
     }
@@ -1824,15 +1942,7 @@ export class PollarClient {
   onWalletStateChange(cb: (provisioning: WalletProvisioning) => void): () => void {
     this._walletStateListeners.add(cb);
     const current = this._session?.wallet?.provisioning;
-    // The replay runs inside subscribe, so a throwing callback would take the
-    // unsubscribe handle down with it and leave itself registered.
-    if (current) {
-      try {
-        cb(current);
-      } catch (err) {
-        this._log.error('[PollarClient] onWalletStateChange listener threw on replay', err);
-      }
-    }
+    if (current) this._replay(cb, 'onWalletStateChange', current);
     return () => this._walletStateListeners.delete(cb);
   }
 
@@ -1854,20 +1964,36 @@ export class PollarClient {
     this._dispatchWalletState(value);
   }
 
-  /**
-   * Hand a provisioning value to every subscriber, each isolated from the rest.
-   *
-   * One listener that throws must not cost the others the transition: this is
-   * the signal a "preparing your account" screen waits on, and a subscriber
-   * skipped here has nothing else to wake it.
-   */
   private _dispatchWalletState(value: WalletProvisioning): void {
-    for (const cb of this._walletStateListeners) {
+    this._emit(this._walletStateListeners, 'onWalletStateChange', value);
+  }
+
+  /**
+   * Hand a value to every listener of a store, each isolated from the rest.
+   * Every emit goes through here: the dispatch runs inside the call that logs
+   * in, logs out, signs or submits, so a subscriber that throws must neither
+   * fail that call nor cost the listeners after it the value.
+   */
+  private _emit<A extends unknown[]>(listeners: Iterable<(...args: A) => void>, name: string, ...args: A): void {
+    for (const cb of listeners) {
       try {
-        cb(value);
+        cb(...args);
       } catch (err) {
-        this._log.error('[PollarClient] onWalletStateChange listener threw', err);
+        this._log.error(`[PollarClient] ${name} listener threw`, err);
       }
+    }
+  }
+
+  /**
+   * The current value for a listener that just subscribed. The replay runs
+   * inside subscribe, so a callback that throws would take the unsubscribe
+   * handle down with it and leave itself registered.
+   */
+  private _replay<A extends unknown[]>(cb: (...args: A) => void, name: string, ...args: A): void {
+    try {
+      cb(...args);
+    } catch (err) {
+      this._log.error(`[PollarClient] ${name} listener threw on replay`, err);
     }
   }
 
@@ -1988,6 +2114,10 @@ export class PollarClient {
       this._setAuthState({ ...this._authState, session: this._session });
     }
     this._dispatchWalletState(provisioning);
+    // A wallet read back into CREATING (a FAILED one the server's resume put
+    // back in the queue) has nobody watching it. A no-op when the watch is the
+    // caller.
+    if (provisioning === 'CREATING') this._startProvisioningWatch();
   }
 
   /**
@@ -2080,7 +2210,7 @@ export class PollarClient {
   onAuthStateChange(cb: (state: AuthState) => void): () => void {
     this._authStateListeners.add(cb);
     // Emit a clone on subscribe too, for the same reason as `_setAuthState`.
-    cb(this._cloneAuthState(this._authState));
+    this._replay(cb, 'onAuthStateChange', this._cloneAuthState(this._authState));
     return () => this._authStateListeners.delete(cb);
   }
 
@@ -2101,7 +2231,7 @@ export class PollarClient {
   onStorageDegrade(cb: OnStorageDegrade): () => void {
     this._storageDegradeListeners.add(cb);
     if (this._storageDegraded) {
-      cb(this._storageDegraded.reason, this._storageDegraded.error);
+      this._replay(cb, 'onStorageDegrade', this._storageDegraded.reason, this._storageDegraded.error);
     }
     return () => this._storageDegradeListeners.delete(cb);
   }
@@ -2109,13 +2239,7 @@ export class PollarClient {
   private _dispatchStorageDegrade(reason: StorageDegradeReason, error?: unknown): void {
     if (this._storageDegraded) return;
     this._storageDegraded = { reason, error };
-    for (const cb of this._storageDegradeListeners) {
-      try {
-        cb(reason, error);
-      } catch (err) {
-        this._log.error('[PollarClient] onStorageDegrade listener threw', err);
-      }
-    }
+    this._emit(this._storageDegradeListeners, 'onStorageDegrade', reason, error);
   }
 
   /** PII (email, names, avatar, providers). Held in memory only - never persisted. */
@@ -2353,13 +2477,29 @@ export class PollarClient {
     // teardown below ran against whatever state existed when the awaits
     // resolved: it wiped the new session and rotated away the very key that
     // session had just been bound to.
+    //
+    // A generation that moved is a newer login only when there is one: a session
+    // held, or a login in flight. It also moves when this logout's own refresh
+    // fails and clears the session (an expired access token whose refresh token
+    // was revoked elsewhere), and that logout still owes the adapter disconnect
+    // and the key rotation below.
     const gen = this._sessionGeneration;
+    const ownedId = this._session?.clientSessionId ?? null;
+    // Taken here because that same clear drops the reference.
+    const adapter = this._walletAdapter;
+    const superseded = (): boolean =>
+      this._destroyed || (this._sessionGeneration !== gen && (this._session !== null || this._loginController !== null));
 
-    if (this._session?.token?.accessToken) {
+    const accessToken = this._session?.token?.accessToken;
+    if (accessToken) {
+      const revoke = () => this._api.POST('/auth/logout', { body: options.everywhere ? { everywhere: true } : {} });
       try {
-        await this._api.POST('/auth/logout', {
-          body: options.everywhere ? { everywhere: true } : {},
-        });
+        const { response } = await revoke();
+        // An expired access token gets a 401: the middleware renews the token
+        // and hands the 401 back, since it never sends a POST twice by itself.
+        // Nothing was revoked, so the logout goes once more with the new token.
+        const renewed = this._sessionGeneration === gen && this._session?.token.accessToken !== accessToken;
+        if (response.status === 401 && renewed) await revoke();
       } catch (err) {
         this._log.warn('[PollarClient] Server logout failed (continuing with local clear)', err);
       }
@@ -2376,8 +2516,10 @@ export class PollarClient {
     // disconnecting it would cut the new session's provider connection and
     // break external signing. When superseded, the old provider session is
     // left alone: it is either in use by the new login or benign to keep.
-    if (this._destroyed || this._sessionGeneration !== gen) {
-      this._log.info('[PollarClient] Logout superseded by a newer session; leaving it in place');
+    // A login still in flight counts too: it holds no session yet, and the
+    // clear below would put `idle` over it.
+    if (superseded()) {
+      this._log.info('[PollarClient] Logout superseded by a newer login; leaving it in place');
       return;
     }
 
@@ -2389,7 +2531,6 @@ export class PollarClient {
     // in the user-initiated logout path - not inside `_clearSession()`, which
     // also runs on transient refresh/resume failures where the provider session
     // must survive. Best-effort: a disconnect failure must not block the clear.
-    const adapter = this._walletAdapter;
     if (adapter) {
       try {
         await adapter.disconnect();
@@ -2399,17 +2540,25 @@ export class PollarClient {
       // Re-check after the disconnect await too: a login that completed during
       // it owns the state from here on (its own storeSession already replaced
       // the row), so the clear + key rotation below are no longer ours to run.
-      if (this._destroyed || this._sessionGeneration !== gen) {
-        this._log.info('[PollarClient] Logout superseded during adapter disconnect; leaving the new session in place');
+      if (superseded()) {
+        this._log.info('[PollarClient] Logout superseded during adapter disconnect; leaving the new login in place');
         return;
       }
     }
 
     let droppedOwnRow = false;
-    try {
-      droppedOwnRow = await this._clearSession();
-    } catch (err) {
-      this._log.warn('[PollarClient] Local logout cleanup failed', err);
+    if (ownedId && !this._session) {
+      // The session was cleared while this logout waited. When it was this
+      // client that removed its row (the logout's own refresh failed), the key
+      // rotation below is still owed; a row another document removed is not
+      // this client's to answer for.
+      droppedOwnRow = this._droppedRowOf === ownedId;
+    } else {
+      try {
+        droppedOwnRow = await this._clearSession();
+      } catch (err) {
+        this._log.warn('[PollarClient] Local logout cleanup failed', err);
+      }
     }
 
     // Rotate the DPoP keypair ONLY here, on the user-initiated logout - not in
@@ -2464,7 +2613,7 @@ export class PollarClient {
 
   onSessionsStateChange(cb: (state: SessionsState) => void): () => void {
     this._sessionsStateListeners.add(cb);
-    cb(this._sessionsState);
+    this._replay(cb, 'onSessionsStateChange', this._sessionsState);
     return () => this._sessionsStateListeners.delete(cb);
   }
 
@@ -2541,7 +2690,7 @@ export class PollarClient {
   setLocale(locale: string | undefined): void {
     if (locale === this._locale) return;
     this._locale = locale;
-    for (const cb of this._localeListeners) cb(locale);
+    this._emit(this._localeListeners, 'onLocaleChange', locale);
   }
 
   onLocaleChange(cb: (locale: string | undefined) => void): () => void {
@@ -2555,7 +2704,7 @@ export class PollarClient {
 
   onNetworkStateChange(cb: (state: NetworkState) => void): () => void {
     this._networkStateListeners.add(cb);
-    cb(this._networkState);
+    this._replay(cb, 'onNetworkStateChange', this._networkState);
     return () => this._networkStateListeners.delete(cb);
   }
 
@@ -2567,15 +2716,7 @@ export class PollarClient {
 
   onTransactionStateChange(cb: (state: TransactionState) => void): () => void {
     this._transactionStateListeners.add(cb);
-    // As with the wallet state: a callback that throws on the replay would take
-    // the unsubscribe handle down with it.
-    if (this._transactionState) {
-      try {
-        cb(this._transactionState);
-      } catch (err) {
-        this._log.error('[PollarClient] onTransactionStateChange listener threw on replay', err);
-      }
-    }
+    if (this._transactionState) this._replay(cb, 'onTransactionStateChange', this._transactionState);
     return () => this._transactionStateListeners.delete(cb);
   }
 
@@ -2600,7 +2741,7 @@ export class PollarClient {
 
   onTxHistoryStateChange(cb: (state: TxHistoryState) => void): () => void {
     this._txHistoryStateListeners.add(cb);
-    cb(this._txHistoryState);
+    this._replay(cb, 'onTxHistoryStateChange', this._txHistoryState);
     return () => this._txHistoryStateListeners.delete(cb);
   }
 
@@ -2632,7 +2773,7 @@ export class PollarClient {
 
   onWalletBalanceStateChange(cb: (state: WalletBalanceState) => void): () => void {
     this._walletBalanceStateListeners.add(cb);
-    cb(this._walletBalanceState);
+    this._replay(cb, 'onWalletBalanceStateChange', this._walletBalanceState);
     return () => this._walletBalanceStateListeners.delete(cb);
   }
 
@@ -2777,7 +2918,7 @@ export class PollarClient {
 
   onEnabledAssetsStateChange(cb: (state: EnabledAssetsState) => void): () => void {
     this._enabledAssetsStateListeners.add(cb);
-    cb(this._enabledAssetsState);
+    this._replay(cb, 'onEnabledAssetsStateChange', this._enabledAssetsState);
     return () => this._enabledAssetsStateListeners.delete(cb);
   }
 
@@ -3723,23 +3864,11 @@ export class PollarClient {
   }
 
   private _emitWalletRecoveryRequired(): void {
-    for (const cb of this._walletRecoveryRequiredListeners) {
-      try {
-        cb();
-      } catch (err) {
-        this._log.error('[PollarClient] onWalletRecoveryRequired listener threw', err);
-      }
-    }
+    this._emit(this._walletRecoveryRequiredListeners, 'onWalletRecoveryRequired');
   }
 
   private _emitDeviceNotEnrolled(): void {
-    for (const cb of this._deviceNotEnrolledListeners) {
-      try {
-        cb();
-      } catch (err) {
-        this._log.error('[PollarClient] onCosignDeviceNotEnrolled listener threw', err);
-      }
-    }
+    this._emit(this._deviceNotEnrolledListeners, 'onCosignDeviceNotEnrolled');
   }
 
   /**
@@ -3755,11 +3884,7 @@ export class PollarClient {
   /** Subscribe to co-sign state. Replays the current value on subscribe. */
   onCosignStateChange(cb: (state: CosignState) => void): () => void {
     this._cosignStateListeners.add(cb);
-    try {
-      cb(this.getCosignState());
-    } catch (err) {
-      this._log.error('[PollarClient] onCosignStateChange listener threw on replay', err);
-    }
+    this._replay(cb, 'onCosignStateChange', this.getCosignState());
     return () => {
       this._cosignStateListeners.delete(cb);
     };
@@ -3780,25 +3905,14 @@ export class PollarClient {
    */
   onConfirmationRequest(cb: (pending: PendingConfirmation[]) => void): () => void {
     this._confirmationListeners.add(cb);
-    try {
-      cb(this.getPendingConfirmations());
-    } catch (err) {
-      this._log.error('[PollarClient] onConfirmationRequest listener threw on replay', err);
-    }
+    this._replay(cb, 'onConfirmationRequest', this.getPendingConfirmations());
     return () => {
       this._confirmationListeners.delete(cb);
     };
   }
 
   private _emitConfirmations(): void {
-    const snapshot = this.getPendingConfirmations();
-    for (const cb of this._confirmationListeners) {
-      try {
-        cb(snapshot);
-      } catch (err) {
-        this._log.error('[PollarClient] onConfirmationRequest listener threw', err);
-      }
-    }
+    this._emit(this._confirmationListeners, 'onConfirmationRequest', this.getPendingConfirmations());
   }
 
   /**
@@ -4168,14 +4282,7 @@ export class PollarClient {
     const takesOver = request.status !== 'PENDING' && (!seenSettled || !shown || shown.id === request.id);
     const lastResolved = takesOver ? request : shown;
     this._cosignState = { pending, ...(lastResolved ? { lastResolved } : {}) };
-    const snapshot = this.getCosignState();
-    for (const cb of this._cosignStateListeners) {
-      try {
-        cb(snapshot);
-      } catch (err) {
-        this._log.error('[PollarClient] onCosignStateChange listener threw', err);
-      }
-    }
+    this._emit(this._cosignStateListeners, 'onCosignStateChange', this.getCosignState());
 
     const tx = this._transactionState;
     if (!tx || tx.step !== 'awaiting_cosign' || tx.request.id !== request.id || request.status === 'PENDING') return;
@@ -6347,22 +6454,22 @@ export class PollarClient {
 
   private _setTxHistoryState(next: TxHistoryState): void {
     this._txHistoryState = next;
-    for (const cb of this._txHistoryStateListeners) cb(next);
+    this._emit(this._txHistoryStateListeners, 'onTxHistoryStateChange', next);
   }
 
   private _setSessionsState(next: SessionsState): void {
     this._sessionsState = next;
-    for (const cb of this._sessionsStateListeners) cb(next);
+    this._emit(this._sessionsStateListeners, 'onSessionsStateChange', next);
   }
 
   private _setWalletBalanceState(next: WalletBalanceState): void {
     this._walletBalanceState = next;
-    for (const cb of this._walletBalanceStateListeners) cb(next);
+    this._emit(this._walletBalanceStateListeners, 'onWalletBalanceStateChange', next);
   }
 
   private _setEnabledAssetsState(next: EnabledAssetsState): void {
     this._enabledAssetsState = next;
-    for (const cb of this._enabledAssetsStateListeners) cb(next);
+    this._emit(this._enabledAssetsStateListeners, 'onEnabledAssetsStateChange', next);
   }
 
   // --- Private --------------------------------------------------------------
@@ -6408,14 +6515,28 @@ export class PollarClient {
       authenticate: (clientSessionId: string) => authenticate(clientSessionId, deps),
       requestChallenge: (clientSessionId: string, walletAddress: string) =>
         requestWalletChallenge(clientSessionId, walletAddress, deps),
-      startHostedOAuth: (provider) =>
-        loginOAuth(provider, {
+      startHostedOAuth: async (provider) => {
+        // The defaults open a browser window and come back to this page's
+        // origin. A runtime with neither (React Native) would mint a login
+        // session and wait on a page that never opened, until the timeout.
+        if (this._hostedOAuthMissing) {
+          this._log.error(`[PollarClient] ${provider} sign-in cannot start: ${this._hostedOAuthMissing}`);
+          deps.setAuthState({
+            step: 'error',
+            previousStep: 'creating_session',
+            message: 'This sign-in method is not set up in this app',
+            errorCode: AUTH_ERROR_CODES.AUTH_FAILED,
+          });
+          return;
+        }
+        await loginOAuth(provider, {
           ...deps,
           basePath: this.basePath,
           apiKey: this.apiKey,
           openAuthUrl: this._openAuthUrl,
           redirectUri: this._oauthRedirectUri,
-        }),
+        });
+      },
     };
   }
 
@@ -6542,9 +6663,23 @@ export class PollarClient {
     // of the session we already have verified.
     const prevState = this._authState;
     const prevSession = this._session;
-    this._session = await readStorage(this._storage, this.apiKeyHash, this._log);
+    let stored: PollarPersistedSession | null;
+    try {
+      stored = await readStorage(this._storage, this.apiKeyHash, this._log);
+    } catch (err) {
+      // A storage that cannot be read says nothing about the session: the one
+      // held in memory stays, and a cold start goes on logged out.
+      this._log.error('[PollarClient] Could not read the session from storage', err);
+      return;
+    }
+    if (this._destroyed) return;
+    this._session = stored;
     if (this._session) {
       this._recordOwnedSession(this._session.clientSessionId);
+      // The row carries the provisioning value the tab that wrote it found. A
+      // `/wallet/state` check this tab issued before adopting it is older than
+      // the row, and must not walk the value back when it lands.
+      this._provisioningAppliedSeq = ++this._provisioningSeq;
       // A DIFFERENT session was restored (e.g. a cross-tab login as another user
       // overwrote storage): invalidate any refresh/resume still in flight against
       // the OLD session, so its rotated token can't be written over the
@@ -6566,8 +6701,8 @@ export class PollarClient {
       // trip that can only fail with an opaque 401. Sessions persisted by older
       // SDKs have no `dpopJkt` and skip
       // this - their resume decides, as before. If the thumbprint can't be
-      // computed (key manager init failed), skip too: the Bearer fallback may
-      // still be able to use the session.
+      // computed (key manager init failed), skip too: the key may load on a
+      // later try, and the resume decides.
       if (this._session.dpopJkt) {
         // A thumbprint that can't be computed (key manager unavailable) reads
         // as null and skips the check - the resume path decides, as before.
@@ -6602,7 +6737,9 @@ export class PollarClient {
       // nulls the in-memory adapter on a switch but doesn't remove the persisted
       // row, so guard on the SESSION type here, not the row's presence.)
       const storedType =
-        this._session.wallet?.type === 'external' ? await readWalletType(this._storage, this.apiKeyHash) : null;
+        this._session.wallet?.type === 'external'
+          ? await readWalletType(this._storage, this.apiKeyHash).catch(() => null)
+          : null;
       if (storedType) {
         // Look the adapter up in the registry. If it's no longer registered
         // (e.g. the consumer dropped the kit-adapter package), the session stays
@@ -6649,7 +6786,7 @@ export class PollarClient {
       // `_doRefresh` already re-armed the proactive timer and, on failure, cleared
       // the session (so we just return). A deferred refresh (429/5xx, timeout)
       // keeps the session: surface it unverified, and the armed retry renews it.
-      if (this._session.token.expiresAt * 1000 < Date.now()) {
+      if (this._session.token.expiresAt < this._serverNowSec()) {
         this._log.info('[PollarClient] Restored session has an expired access token; refreshing before surfacing it');
         try {
           await this.refresh();
@@ -6706,17 +6843,19 @@ export class PollarClient {
    * is auto-retried after a 401-triggered refresh.
    *
    * - 200            -> store profile, mark the session `verified`.
-   * - 401            -> the refresh-on-401 path already ran; if the family was
-   *                    revoked, refresh failed and `_clearSession()` took us to
-   *                    idle. We also clear here as a belt-and-suspenders.
-   * - 403 / 410      -> the session was revoked elsewhere while its access token
-   *                    is still unexpired (so the 401->refresh path never fired).
-   *                    Definitive: converge to logged-out.
+   * - 401            -> the session is gone: the server answers it for a revoked
+   *                    session, and the refresh-on-401 path already ran. If the
+   *                    family was revoked, that refresh failed and
+   *                    `_clearSession()` took us to idle; we also clear here.
+   * - 403 / 410      -> the server refused the request (API key, origin or IP
+   *                    not allowed) or the API version, not the session: keep
+   *                    it unverified and retry with the backoff below.
    * - 404/429/5xx    -> endpoint mismatch / rate limit / transient: do NOT log
    *                    out; keep the optimistic session for a later retry.
    * - network error  -> stay optimistic; revalidated on `visibilitychange`/use.
    */
   private _resume(): Promise<void> {
+    if (this._destroyed) return Promise.resolve();
     // Coalesce: a resume already in flight IS the validation every caller
     // wants - join it instead of aborting and restarting (which multiplied one
     // failure into a burst when the startup restore and visibility handler
@@ -6757,14 +6896,15 @@ export class PollarClient {
       if (this._destroyed || this._sessionGeneration !== gen || !this._session) return;
 
       if (error || !data) {
-        // Only treat statuses that unambiguously mean "this session is gone" as a
-        // logout. A 404 (deploy/endpoint mismatch), 429 (rate limit) or 5xx
-        // (transient) must NOT strand the user logged-out.
+        // Only a 401 says "this session is gone". A 403 is about the request
+        // (an API key, origin or IP the server refuses), a 410 about the API
+        // version, a 404 a deploy mismatch, a 429 or 5xx transient: none of them
+        // may strand the user logged out.
         const status = response?.status ?? 0;
         // A 401 while the refresh is deferred is the expired access token the
         // pending retry is about to renew, not a revoked session.
         const refreshDeferred = Date.now() < this._refreshRetryAt;
-        if ((status === 401 && !refreshDeferred) || status === 403 || status === 410) {
+        if (status === 401 && !refreshDeferred) {
           await this._clearSession();
         } else {
           this._noteResumeFailure();
@@ -6822,8 +6962,8 @@ export class PollarClient {
     // field would then vouch for a key the server never bound, and the restore
     // precheck would wave through a session guaranteed to 401. The fallback
     // read covers the refresh path and custom flows that don't thread the
-    // bound value; best-effort - if the key manager is unavailable (Bearer
-    // fallback), omit the field and the restore-time check is skipped.
+    // bound value; best-effort - if the key manager is unavailable, omit the
+    // field and the restore-time check is skipped.
     const dpopJkt = boundDpopJkt ?? (await this._keyManager.getThumbprint().catch(() => null));
 
     const persisted: PollarPersistedSession = {
@@ -6859,7 +6999,13 @@ export class PollarClient {
       };
     }
 
-    await this._persistSession(gen, persisted);
+    try {
+      await this._persistSession(gen, persisted);
+    } catch (err) {
+      // The session is live in memory and works for this process: a storage
+      // that refused the write costs the next launch a login, not this one.
+      this._log.error('[PollarClient] Failed to persist the session; it will not survive a reload', err);
+    }
     // A logout / destroy / newer login landed DURING the persist await - bail so
     // we don't emit `authenticated` (resurrecting a session that was just
     // cleared) or re-arm the refresh timer for a session this call no longer
@@ -6944,7 +7090,15 @@ export class PollarClient {
     // days (24h active + a 3-day rotation overlap, see its lib/dpop-nonce.ts),
     // so the stored one stays usable across page loads and saves the guaranteed
     // `use_dpop_nonce` 401 on the next first proof. See `dpopNonceStorageKey`.
-    const droppedOwnRow = await this._persistSession(gen, null, owned);
+    let droppedOwnRow = false;
+    try {
+      droppedOwnRow = await this._persistSession(gen, null, owned);
+    } catch (err) {
+      // The session is gone from memory either way; a storage that refused the
+      // removal must not leave the client reporting `authenticated`.
+      this._log.error('[PollarClient] Failed to remove the session from storage', err);
+    }
+    if (droppedOwnRow && owned) this._droppedRowOf = owned;
     this._resetReactiveStores();
     this._setAuthState({ step: 'idle' });
     // Only now tell the same-document siblings, and only if we actually dropped
@@ -7078,7 +7232,7 @@ export class PollarClient {
     this._networkState = next;
     const label = next.step === 'connected' ? next.network : next.step;
     this._log.debug(`[PollarClient] network:${label}`);
-    for (const cb of this._networkStateListeners) cb(next);
+    this._emit(this._networkStateListeners, 'onNetworkStateChange', next);
   }
 
   private _setAuthState(next: AuthState): void {
@@ -7090,8 +7244,7 @@ export class PollarClient {
     // otherwise corrupt it. `getAuthState()` already clones; this makes the
     // push path symmetric. (`@pollar/react` dedupes by value, so a fresh object
     // per emission is safe - verified no useSyncExternalStore / ref-dedupe.)
-    const snapshot = this._cloneAuthState(next);
-    for (const cb of this._authStateListeners) cb(snapshot);
+    this._emit(this._authStateListeners, 'onAuthStateChange', this._cloneAuthState(next));
     // Nobody is left to answer a prompt once the session is gone; the signing
     // calls waiting on one end as declined instead of hanging.
     if (next.step === 'idle') {
@@ -7173,20 +7326,8 @@ export class PollarClient {
     return sameTx ? { ...next, sponsored: prev.sponsored } : next;
   }
 
-  /**
-   * Hand a transaction state to every subscriber, each isolated from the rest.
-   * The dispatch runs inside the call that signs or submits, so a subscriber
-   * that throws (an audit trail anchoring each `success`) must neither fail
-   * that call nor cost the others the state.
-   */
   private _dispatchTransactionState(state: TransactionState): void {
-    for (const cb of this._transactionStateListeners) {
-      try {
-        cb(state);
-      } catch (err) {
-        this._log.error('[PollarClient] onTransactionStateChange listener threw', err);
-      }
-    }
+    this._emit(this._transactionStateListeners, 'onTransactionStateChange', state);
   }
 
   /**

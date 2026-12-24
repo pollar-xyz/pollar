@@ -46,6 +46,19 @@ export function isRetryableTransportError(err: unknown): boolean {
   return false;
 }
 
+const isReactNative = typeof navigator !== 'undefined' && (navigator as { product?: string }).product === 'ReactNative';
+
+/**
+ * Keeps a browser's HTTP cache out of a read: an answer it stored (a session
+ * check, a balance, an error page with an old `DPoP-Nonce`) is not the server's
+ * answer now. Not on React Native, whose fetch does not take the option as a
+ * cache mode: it adds a `_=<timestamp>` parameter to the URL instead.
+ */
+function uncached(request: Request): RequestInit {
+  const method = request.method.toUpperCase();
+  return !isReactNative && (method === 'GET' || method === 'HEAD') ? { cache: 'no-store' } : {};
+}
+
 function backoffDelay(attempt: number, baseDelayMs: number): number {
   // attempt is 1-based; first retry waits ~baseDelayMs, then doubles, with
   // [0.5, 1) jitter so concurrent clients don't retry in lockstep.
@@ -68,13 +81,13 @@ export async function fetchWithTimeout(
   timeoutMs: number,
   fetchImpl: typeof fetch = (input, init) => fetch(input, init),
 ): Promise<Response> {
-  if (!timeoutMs || timeoutMs <= 0) return fetchImpl(request);
+  if (!timeoutMs || timeoutMs <= 0) return fetchImpl(request, uncached(request));
 
   const timeout = timeoutController(timeoutMs);
   // Abort the underlying fetch when the timeout (or the caller) fires so a
   // well-behaved runtime frees the socket instead of leaking it.
   const combined = anySignal([request.signal, timeout.signal]);
-  const fetchPromise = fetchImpl(request, { signal: combined.signal });
+  const fetchPromise = fetchImpl(request, { signal: combined.signal, ...uncached(request) });
 
   try {
     // Race the fetch against the timeout. The abort above is the clean path, but

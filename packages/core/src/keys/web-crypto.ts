@@ -159,6 +159,7 @@ export class WebCryptoKeyManager implements KeyManager {
     }
 
     let pair: CryptoKeyPair | undefined;
+    let readFailed = false;
     try {
       pair = await dbGet<CryptoKeyPair>(this.apiKeyHash);
       if (pair && !isCryptoKeyPair(pair)) pair = undefined;
@@ -167,6 +168,7 @@ export class WebCryptoKeyManager implements KeyManager {
       // storage in a 3rd-party iframe). Fall through to fresh keygen - we
       // lose persistence across reloads but the current session can sign.
       pair = undefined;
+      readFailed = true;
     }
 
     if (!pair) {
@@ -177,10 +179,16 @@ export class WebCryptoKeyManager implements KeyManager {
         false,
         ['sign', 'verify'],
       )) as CryptoKeyPair;
-      try {
-        await dbPut(this.apiKeyHash, pair);
-      } catch {
-        // Persistence failed but the in-memory pair still works for this session.
+      // A read that failed says nothing about what the store holds. Writing
+      // this pair over it would destroy a key that sessions are still bound to,
+      // over an error the next load may not see. `ensurePersisted()` stores the
+      // pair when a login binds it.
+      if (!readFailed) {
+        try {
+          await dbPut(this.apiKeyHash, pair);
+        } catch {
+          // Persistence failed but the in-memory pair still works for this session.
+        }
       }
     }
 

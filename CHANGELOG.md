@@ -41,7 +41,79 @@
 > - Template props: `CosignModalTemplate` takes `explorerUrlOf` in place of
 >   `explorerUrl` (in React Native, in place of `copied` and `onCopyHash`), and
 >   `EnabledAssetsModalTemplate` takes `outcome` in place of `actionError`.
+> - A 403 or a 410 on the session check at start keeps the session,
+>   unverified, where it logged the user out.
+> - A wrong or expired email code ends in `EMAIL_CODE_INVALID` or
+>   `EMAIL_CODE_EXPIRED`, where every refusal ended in `EMAIL_VERIFY_FAILED`.
 
+- **A listener of the app that throws breaks nothing.** Every store hands its
+  value to each listener on its own, as the transaction store did: auth,
+  network, history, balance, assets, sessions and locale. A listener that threw
+  on the reset a logout or a login causes left the client between two states
+  (`authenticated` on the outside with no session inside, or a login ending in
+  `UNEXPECTED_ERROR` with its session stored), and one that threw on the replay
+  of its own subscribe call lost its unsubscribe handle. The error goes to the
+  log and the rest goes on.
+- **A storage that fails costs persistence, not the session.** A session write
+  that fails at login (a locked Keychain, a value over the adapter's limit)
+  leaves the login `authenticated` for this run, with the refresh armed; a read
+  that fails at start leaves the client ready and logged out, and one that
+  fails on a restore keeps the session in memory; a removal that fails at
+  logout still ends in `idle`. A DPoP or co-signing key generated because the
+  stored one could not be read stays in memory: it is not written over a key
+  that sessions are still bound to, so the next start finds the old one.
+- **`logout()` finishes what it started when the access token expired.** The
+  server answers that logout with a 401, the client renews the token and now
+  sends the logout again, so the session is revoked on the server and not only
+  dropped locally. When that renewal fails (the refresh token was revoked from
+  another device), the logout still disconnects the wallet adapter and rotates
+  the DPoP key: it took the cleared session for a newer login and returned,
+  and `@pollar/react` signed the user back in from the provider session left
+  behind.
+- **A 403 or a 410 on the session check keeps the session.** The server
+  answers a revoked session with a 401. A 403 is about the request (an origin,
+  an IP or an API key it refuses) and a 410 about the API version, so the
+  session stays, unverified, and is checked again with the usual backoff
+  instead of logging the user out.
+- **Tabs that refresh together send the refresh token once.** Where the browser
+  has Web Locks, a refresh runs under a lock per API key; the tab that waited
+  takes the token the first one stored and skips its own request, so a spent
+  refresh token is never the one that ends up persisted. React Native and
+  runtimes without the API refresh as before.
+- **A token's expiry is read on the server's clock.** The proactive refresh and
+  the check at start add the offset learned from the server's `Date` header, as
+  the DPoP proofs do: a device whose clock is behind no longer serves an
+  expired token, and one ahead no longer refreshes in a loop. `maxIdleMs` now
+  takes effect, since the refresh itself does not count as activity.
+- **A 401 that is not about the token spends no refresh.** A 401 from a login
+  endpoint (a login session that expired or was already used) and a 401 to a
+  request sent without a token return as they are; a failed second login no
+  longer costs the user the session they still hold. A request the client
+  cannot sign with a DPoP proof goes out without `Authorization` instead of as
+  `Bearer`, which the server refuses for every token the SDK holds.
+- **The email code's refusals reach the login, in the modal's language.** The
+  server answers a wrong, expired or locked code with a 4xx, and the flow read
+  the code from the wrong field: all three ended in `EMAIL_VERIFY_FAILED`
+  "Failed to verify code". They end in `EMAIL_CODE_INVALID`,
+  `EMAIL_CODE_EXPIRED`, and `EMAIL_VERIFY_FAILED` with the backend code
+  `EMAIL_CODE_LOCKED` and a text that says to wait.
+  `authStateErrorMessage(state, language)` gives the line a login screen
+  shows: the catalog's text for the backend `code`, else a text per
+  `errorCode` in Spanish and Portuguese. A passkey failure carries its backend
+  `code`.
+- **Smaller session and login fixes.** `destroy()` during the client's start
+  leaves no visibility subscription behind, ends an open confirmation as
+  declined and drops its subscribers. Reads ask the browser not to answer from
+  its HTTP cache. The login status stream keeps an event, or a character, that
+  arrives cut between two reads, and reads a last event sent without its blank
+  line. Google and GitHub sign-in fail at once, with the reason in the log, on
+  a runtime with no way to open the page (React Native without `openAuthUrl`
+  and `oauthRedirectUri`), instead of waiting for the login timeout. A Solana
+  wallet connects before the first request, while the user's click still lets
+  it open its window. A wallet read back as `CREATING` after a `FAILED` is
+  watched until it lands, and a readiness check issued before another tab
+  wrote `READY` does not walk it back. Base64url input with a character outside
+  the alphabet throws in any position.
 - **A co-signed Stellar transaction is read before the device votes, and a
   request is held to what the call asked for.** The device compared a Stellar
   transaction with a hash that came from the same answer as the transaction,

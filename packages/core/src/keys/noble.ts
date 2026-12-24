@@ -82,22 +82,33 @@ export class NobleKeyManager implements KeyManager {
     }
 
     let priv: Uint8Array | null = null;
+    let stored: string | null = null;
+    let readFailed = false;
     try {
-      const stored = await this.storage.get(this.storageKey);
-      if (stored) {
+      stored = await this.storage.get(this.storageKey);
+    } catch {
+      readFailed = true;
+    }
+    if (stored) {
+      try {
         const decoded = base64urlDecode(stored);
         if (decoded.length === 32) priv = decoded;
+      } catch {
+        // A value that is not a key: replaced by the one generated below.
       }
-    } catch {
-      priv = null;
     }
 
     if (!priv) {
       priv = p256.utils.randomPrivateKey();
-      try {
-        await this.storage.set(this.storageKey, base64urlEncode(priv));
-      } catch {
-        // Persistence failed; in-memory key still works for the current session.
+      // A read that failed (a locked Keychain) says nothing about what the
+      // store holds: writing over it would destroy a key that sessions are
+      // still bound to. `ensurePersisted()` stores the key when a login binds it.
+      if (!readFailed) {
+        try {
+          await this.storage.set(this.storageKey, base64urlEncode(priv));
+        } catch {
+          // Persistence failed; in-memory key still works for the current session.
+        }
       }
     }
 

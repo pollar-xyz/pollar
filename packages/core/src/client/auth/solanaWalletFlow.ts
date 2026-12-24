@@ -1,23 +1,10 @@
-import { abortError } from '../../lib/abort';
+import { withSignal } from '../../lib/abort';
 import { base64urlEncode } from '../../lib/base64url';
 import { AUTH_ERROR_CODES } from '../../types';
 import { WalletAdapter } from '../../wallets';
 import { authenticate } from './authenticate';
 import { createAuthSession, FlowDeps } from './deps';
 import { logApiError } from './logging';
-
-function withSignal<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  return Promise.race([
-    promise,
-    new Promise<never>((_, reject) => {
-      if (signal.aborted) {
-        reject(abortError());
-        return;
-      }
-      signal.addEventListener('abort', () => reject(abortError()), { once: true });
-    }),
-  ]);
-}
 
 /**
  * Sign In With Solana (SIWS) login for a `chain: 'SOLANA'` adapter - the Solana
@@ -59,12 +46,15 @@ export async function loginWithSolanaAdapter(adapter: WalletAdapter, deps: FlowD
       return;
     }
 
+    // Connect before the first round trip to the server: a wallet that opens
+    // a window to connect needs the user's click to still count, and a browser
+    // stops counting it a moment after the click.
+    const { address } = await withSignal(adapter.connect(), signal);
+    connectedWallet = address;
+
     const sid = await createAuthSession(deps);
     if (!sid) return;
     clientSessionId = sid;
-
-    const { address } = await withSignal(adapter.connect(), signal);
-    connectedWallet = address;
 
     currentStep = 'signing_wallet_challenge';
     setAuthState({ step: 'signing_wallet_challenge', walletType: type });

@@ -91,5 +91,5 @@ export async function smartWalletFlow(deps: FlowDeps, mode: PasskeyMode): Promis
 
 function failPasskey(setAuthState: FlowDeps['setAuthState'], code: string | undefined, fallbackMessage: string): void {
   const { message, errorCode } = resolveAuthError(code, fallbackMessage);
-  setAuthState({ step: 'error', previousStep: 'creating_passkey', message, errorCode });
+  setAuthState({ step: 'error', previousStep: 'creating_passkey', message, errorCode, ...(code ? { code } : {}) });
 }

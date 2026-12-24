@@ -317,6 +317,7 @@ export const TARGET_EXPORTS: Record<string, readonly string[]> = {
     'appUnavailableMessage',
     'assertRampStellarSigner',
     'authErrorMessage',
+    'authStateErrorMessage',
     'bridgeSourceChains',
     'bridgeTargetChains',
     'buildEarnTx',
