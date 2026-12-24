@@ -22,8 +22,8 @@ export function SessionsModal({ onClose }: SessionsModalProps) {
 
   // Only the per-action button spinners are local UI state. The list itself
   // (idle/loading/loaded/error) lives in the client's observable `sessions`
-  // store, read straight from the provider - so this component is a pure
-  // reader and there's no `await`-then-`setState` to guard against unmount.
+  // store, read straight from the provider - so the list
+  // itself needs no `await`-then-`setState` guarded against unmount.
   const [revokingFamilyId, setRevokingFamilyId] = useState<string | null>(null);
   const [signingOutEverywhere, setSigningOutEverywhere] = useState(false);
   const [revokeError, setRevokeError] = useState<string | null>(null);

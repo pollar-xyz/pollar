@@ -16,7 +16,7 @@ interface PrivyLoginSubmodalProps {
   adapter: InteractiveAuthAdapter;
   theme: string;
   accentColor: string;
-  /** Per-app modal chrome overrides (background, card + button radius). */
+  /** Per-app modal chrome overrides (colors, card and button radius). */
   styleOverrides?: ModalStyleOverrides;
   logoUrl: string | null;
   appName: string;

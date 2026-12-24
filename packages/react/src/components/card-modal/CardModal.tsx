@@ -175,7 +175,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
 
   const [providers, setProviders] = useState<CardProvider[] | null>(null);
   const [holder, setHolder] = useState<CardHolder | null | undefined>(undefined);
-  // undefined while loading; null when the provider has no steps or the server lacks the route.
+  // undefined while loading; null when the read failed, whatever the reason.
   const [requirements, setRequirements] = useState<CardRequirements | null | undefined>(undefined);
   const [pendingStep, setPendingStep] = useState<PendingCardStep | null>(null);
   const stepAttempt = useRef<PendingCardStep | null>(null);
@@ -236,7 +236,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
     return h;
   }, [getClient]);
 
-  /** The platform's steps for the provider. Null for a provider without any, and for a server without the route. */
+  /** The platform's steps for the provider. Null when the read fails: the modal then goes on without them. */
   const loadRequirements = useCallback(
     async (cardProviderId: string) => {
       try {

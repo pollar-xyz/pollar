@@ -88,7 +88,7 @@ export function EnabledAssetsModal({ onClose }: EnabledAssetsModalProps) {
   const handleToggle = useCallback(
     (record: EnabledAssetRecord) => {
       const removing = record.trustlineEstablished;
-      // Sponsorship is derived automatically from the app config now - no flag.
+      // No sponsorship flag: the server decides it from the app config.
       void runAction(
         assetKey(record),
         { code: record.code, issuer: record.issuer ?? '' },

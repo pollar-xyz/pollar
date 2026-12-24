@@ -21,10 +21,9 @@ import { useModalLanguage } from '../../language';
 
 export interface RequirementFormModalProps {
   formId: string;
-  /** Position of this step over the route's steps, when known. */
+  /** Position of this step over the flow's steps (a route's, a card provider's or the app's own), when known. */
   progress?: { position: number; total: number } | undefined;
   onClose: () => void;
-  /** Called once the answers are stored. */
   onSubmitted: () => void;
   /** Language of the modal, as a BCP 47 tag. A language pinned in the dashboard wins over it. */
   language?: string | undefined;
@@ -150,7 +149,7 @@ function FieldInput({
   );
 }
 
-/** One FORM requirement step: the form a route asks for, prefilled with the user's previous answers. */
+/** One FORM requirement step: the form a route, a card provider or the app asks for, prefilled with the user's previous answers. */
 export function RequirementFormModal({
   formId,
   progress,

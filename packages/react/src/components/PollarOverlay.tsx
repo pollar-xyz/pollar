@@ -103,7 +103,7 @@ const noSubscription = () => () => {};
  * outside-click dismissal treats an interaction inside as leaving the modal.
  *
  * React events still bubble through the React tree, so a nested Pollar modal
- * behaves as it did when it was rendered inline.
+ * behaves the way one rendered inline would.
  */
 export function PollarOverlay({ style, onClick, children }: PollarOverlayProps) {
   // False while hydrating server markup, true on any client render: the server

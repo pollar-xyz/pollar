@@ -12,7 +12,7 @@ type DistributionRulesCopy = (typeof DISTRIBUTION_RULES_COPY)[PollarLanguage];
 export interface DistributionRulesModalTemplateProps {
   theme: string;
   accentColor: string;
-  /** Per-app modal chrome overrides (background, card + button radius). */
+  /** Per-app modal chrome overrides (colors, card and button radius). */
   styleOverrides?: ModalStyleOverrides;
   state: DistributionRulesState;
   claimingId: string | null;

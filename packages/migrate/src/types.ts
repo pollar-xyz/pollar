@@ -35,7 +35,7 @@ export interface TextEdit {
 export interface MigrateOptions {
   /** Directory to scan. Every package.json and source file under it is read. */
   root: string;
-  /** Release the app is on. Detected from the installed packages when omitted. */
+  /** Release the app is on. When omitted, the oldest release a @pollar package is on: the installed one, else the floor of its declared range. */
   from?: string;
   /** Write the fixable changes to disk. */
   fix?: boolean;

@@ -18,7 +18,7 @@ type CosignCopy = (typeof COSIGN_COPY)[PollarLanguage];
 export interface CosignModalTemplateProps {
   theme: string;
   accentColor: string;
-  /** Per-app modal chrome overrides (background, card + button radius). */
+  /** Per-app modal chrome overrides (colors, card and button radius). */
   styleOverrides?: ModalStyleOverrides;
   /** Requests waiting for this device's vote, oldest first. */
   pending: CosignRequest[];

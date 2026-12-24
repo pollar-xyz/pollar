@@ -15,7 +15,7 @@ interface AppKycFlowProps {
 
 type FlowState =
   | { kind: 'loading' }
-  /** The app has no steps: the KYC modal lists its enabled options, as it always did. */
+  /** The app has no steps: the KYC modal lists its enabled options. */
   | { kind: 'options' }
   | { kind: 'step'; step: AppRequirementStep }
   /** Every step was already complete on open; the KYC modal shows the verified state on the option the user passed. */
@@ -83,7 +83,7 @@ export function AppKycFlow({ onClose, country, level, onApproved }: AppKycFlowPr
       if (providerId) setState({ kind: 'done', providerId });
       else onClose();
     } catch {
-      // Without the steps the modal still works as it did: it lists the enabled options.
+      // A failed read of the steps falls back to the list of enabled options.
       if (mounted.current) setState({ kind: 'options' });
     } finally {
       loading.current = false;

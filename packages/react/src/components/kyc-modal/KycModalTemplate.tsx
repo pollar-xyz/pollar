@@ -14,7 +14,7 @@ export type KycStep = 'select_provider' | 'verifying' | 'polling' | 'done';
 export interface KycModalTemplateProps {
   theme: string;
   accentColor: string;
-  /** Per-app modal chrome overrides (background, card + button radius). */
+  /** Per-app modal chrome overrides (colors, card and button radius). */
   styleOverrides?: ModalStyleOverrides;
   step: KycStep;
   providers: KycProvider[];

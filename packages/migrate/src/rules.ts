@@ -375,7 +375,7 @@ export function scanSource(file: string, text: string): FileScan {
           add(
             RULES.txSteps,
             node,
-            '`TransactionState` has more steps since 0.7.2 (`signed`, `submitting`, `submitted`, `signing-submitting`, `building-signing-submitting`, `awaiting_cosign`). Add the cases or a `default` branch.',
+            '`TransactionState` has more steps since 0.7.2 (`signed`, `submitting`, `submitted`, `signing-submitting`, `building-signing-submitting`) and `awaiting_cosign` since 0.11.5. Add the cases or a `default` branch.',
           );
         }
       }

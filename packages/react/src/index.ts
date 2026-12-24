@@ -7,7 +7,7 @@ export type { PollarAuthProvider, AuthProviderContext } from '@pollar/core';
 // The web WebAuthn implementations `PollarProvider` installs by default. Exported
 // for consumers who build their own `PollarClient` and want the ceremony wired at
 // construction, and for anyone wrapping it (logging, custom rpId).
-export { browserPasskeyCeremony, browserPasskeySigner } from './lib/passkey-ceremony';
+export { browserPasskeyCeremony, browserPasskeySigner, browserRecoveryPasskey } from './lib/passkey-ceremony';
 // Shared by the modals and exported so a custom template phrases the wait the
 // same way the built-in ones do.
 export { walletNotReadyReason } from './lib/wallet-provisioning';
@@ -105,7 +105,6 @@ export { CustodyMigrationModalTemplate } from './components/custody-migration-mo
 export type { CustodyMigrationModalTemplateProps } from './components/custody-migration-modal/CustodyMigrationModalTemplate';
 export { RecoveryModalTemplate } from './components/recovery-modal/RecoveryModalTemplate';
 export type { RecoveryModalTemplateProps, RecoveryView } from './components/recovery-modal/RecoveryModalTemplate';
-export { browserRecoveryPasskey } from './lib/passkey-ceremony';
 export type { SessionsModalTemplateProps, SessionsState } from './components/sessions-modal/SessionsModalTemplate';
 export { DistributionRulesModalTemplate } from './components/distribution-rules-modal/DistributionRulesModalTemplate';
 export type { DistributionRulesModalTemplateProps } from './components/distribution-rules-modal/DistributionRulesModalTemplate';

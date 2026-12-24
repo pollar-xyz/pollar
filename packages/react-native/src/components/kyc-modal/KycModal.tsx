@@ -31,7 +31,6 @@ export interface KycModalTemplateProps {
   reviewReason?: string | null | undefined;
   /** The vendor approved and Pollar is still recording it (`kycStatus` stays `pending`). */
   processing?: boolean | undefined;
-  /** The provider list is loading. */
   isLoading: boolean;
   /** The option whose session is opening: it shows a spinner and every option waits on it. */
   startingProviderId?: string | null | undefined;
@@ -243,14 +242,13 @@ export interface KycModalProps {
    * option's own country, and the list of options is the one for 'MX'.
    */
   country?: string | undefined;
-  /** Legacy fallback for older backends. Named options select their own workflow. */
+  /** The level asked of an option that names none of its own. Defaults to 'basic'. */
   level?: 'basic' | 'intermediate' | 'enhanced' | undefined;
   corridorId?: string | undefined;
   /** A card provider's steps, in place of a route's. */
   cardProviderId?: string | undefined;
   /** Open this option directly instead of listing the choices (the one a ramp's KYC gate names). */
   providerId?: string | undefined;
-  /** Called when KYC is successfully approved. */
   onApproved?: (() => void) | undefined;
   /** Language of the modal, as a BCP 47 tag. A language pinned in the dashboard wins over it. */
   language?: string | undefined;

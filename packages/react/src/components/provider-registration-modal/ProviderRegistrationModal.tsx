@@ -24,7 +24,7 @@ interface ProviderRegistrationModalProps {
   corridorId?: string;
   /** Or the card provider. One of the two. */
   cardProviderId?: string;
-  /** Position of this step over the route's steps, when known. */
+  /** Position of this step among the steps of the flow that opened it, when known. */
   progress?: { position: number; total: number };
   onClose: () => void;
   /** Called once the user is registered with the provider. */
@@ -38,7 +38,7 @@ interface ProviderRegistrationModalProps {
 }
 
 /**
- * One PROVIDER_REGISTRATION step: what the ramp provider receives, listed before the
+ * One PROVIDER_REGISTRATION step: what the ramp or card provider receives, listed before the
  * user consents. Registering is the consent; nothing is sent until then.
  */
 export function ProviderRegistrationModal({

@@ -32,7 +32,7 @@ interface KycModalProps {
    * option's own country, and the list of options is the one for 'MX'.
    */
   country?: string;
-  /** Legacy fallback for older backends. Named options select their own workflow. */
+  /** The level asked of an option that names none of its own. Named options select their own workflow. */
   level?: 'basic' | 'intermediate' | 'enhanced';
   /** Called when KYC is successfully approved. */
   onApproved?: () => void;

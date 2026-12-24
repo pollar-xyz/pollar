@@ -19,17 +19,16 @@ export interface ProviderRegistrationModalProps {
   corridorId?: string | undefined;
   /** Or the card provider. One of the two. */
   cardProviderId?: string | undefined;
-  /** Position of this step over the route's steps, when known. */
+  /** Position of this step over the flow's steps (a route's, a card provider's or the app's own), when known. */
   progress?: { position: number; total: number } | undefined;
   onClose: () => void;
-  /** Called once the user is registered with the provider. */
   onRegistered: () => void;
   /** Language of the modal, as a BCP 47 tag. A language pinned in the dashboard wins over it. */
   language?: string | undefined;
 }
 
 /**
- * One PROVIDER_REGISTRATION step: what the ramp provider receives, listed before the
+ * One PROVIDER_REGISTRATION step: what the ramp or card provider receives, listed before the
  * user consents. Registering is the consent; nothing is sent until then.
  */
 export function ProviderRegistrationModal({

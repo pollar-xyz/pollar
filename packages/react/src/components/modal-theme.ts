@@ -3,7 +3,7 @@ import type { PollarStyles } from '../types';
 
 /** Per-app overrides for the modal chrome, configured in the dashboard's
  *  Branding screen. Every field is optional: absent means "use the value the
- *  theme derives", which is what every modal rendered before these existed. */
+ *  theme derives". */
 export interface ModalStyleOverrides {
   /** Card background. Overrides the theme's white / #1a1a1a. */
   backgroundColor?: string | null | undefined;
@@ -13,7 +13,7 @@ export interface ModalStyleOverrides {
   textColor?: string | null | undefined;
   /** Fill of the SECONDARY buttons (the wallet / social / provider entries, the
    *  retry button). The primary button is the accent's job. Unset => the theme's
-   *  own surface color, which is what these buttons always used. */
+   *  own surface color. */
   buttonColor?: string | null | undefined;
   /** Radius of the modal card itself, in px. */
   modalBorderRadius?: number | null | undefined;
@@ -21,11 +21,11 @@ export interface ModalStyleOverrides {
   buttonBorderRadius?: number | null | undefined;
 }
 
-/** The card radius the modals used before it was configurable (1rem). */
+/** The card radius when the app configures none (1rem). */
 const DEFAULT_MODAL_BORDER_RADIUS = 16;
 /** Same, for the buttons. */
 const DEFAULT_BUTTON_BORDER_RADIUS = 6;
-/** Stacking order of the fixed overlay, before it was configurable. */
+/** Stacking order of the fixed overlay when the app configures none. */
 const DEFAULT_OVERLAY_Z_INDEX = 50;
 
 /** A configured length, as a CSS px string. Anything that isn't a finite,
@@ -50,15 +50,14 @@ function parseHex(value: string): [number, number, number] | null {
   return [Number.parseInt(full.slice(0, 2), 16), Number.parseInt(full.slice(2, 4), 16), Number.parseInt(full.slice(4, 6), 16)];
 }
 
-/** Text color that stays legible on `background`. The primary button's label was
- *  hardcoded white, which a light fill (the Amber accent preset, say) turns
- *  invisible - so it follows the fill's luminance instead. Unparseable colors
- *  keep white, the pre-existing behavior. */
+/** Text color that stays legible on `background`: it follows the fill's
+ *  luminance, because a white label is invisible on a light fill (the Amber
+ *  accent preset, say). Unparseable colors get white. */
 export function readableTextOn(background: string): string {
   const rgb = parseHex(background);
   if (!rgb) return '#ffffff';
   // Relative luminance, sRGB coefficients (WCAG). The 0.6 cut lands white on
-  // Pollar blue (#005DB4) exactly as before, and dark on a pale fill.
+  // Pollar blue (#005DB4), and dark on a pale fill.
   const [r, g, b] = rgb;
   return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.6 ? '#111827' : '#ffffff';
 }

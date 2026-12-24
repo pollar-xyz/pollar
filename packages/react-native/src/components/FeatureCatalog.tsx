@@ -12,7 +12,8 @@ export interface CatalogSection {
   items: { id: string; title: string; description?: string; accessibilityLabel?: string }[];
 }
 /**
- * Routing, access filtering and copy remain application inputs.
+ * A heading and the sections as a grid of buttons. The app passes the copy, the sections it lets the user
+ * see and what a press opens.
  *
  * @deprecated Demo scaffolding, not part of the SDK: it leaves `@pollar/react-native` in the next minor.
  * Copy it into the app that uses it.

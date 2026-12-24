@@ -51,7 +51,7 @@ export function FeatureModal({
     </Modal>
   );
 }
-// Web SDK counterparts: native layout, the same core operations, no DOM or Expo dependency.
+// Named after the `@pollar/react` modals; each one opens the `FeaturePanel` of its feature.
 export function SendModal({ initial, ...props }: FeatureModalProps & { initial?: SendModalOptions | undefined }) {
   return <FeatureModal {...props} feature="send" initial={initial ? { send: initial } : undefined} />;
 }

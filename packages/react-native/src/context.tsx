@@ -1,4 +1,4 @@
-import { PollarClient, isTransientFailure } from '@pollar/core';
+import { PollarClient, isTransientFailure, resolveLanguage } from '@pollar/core';
 import type {
   AuthState,
   CosignState,
@@ -18,6 +18,8 @@ import type { FeatureName } from './components/FeaturePanel';
 import { FeatureModal } from './components/FeatureModal';
 import type { EarnModalOptions, ReceiveModalOptions, SendModalOptions, SwapModalOptions } from './components/FeaturePanel';
 import { ModalErrorBoundary } from './components/commons';
+import { COMMONS_COPY } from './components/commons-copy';
+import { deviceLanguageTag } from './components/requirement-form-modal/form-fields';
 import { AppKycFlow } from './components/kyc-modal/AppKycFlow';
 import { CardModal, type CardModalOptions } from './components/card-modal/CardModal';
 import { BridgeModal, type BridgeModalOptions } from './components/bridge-modal/BridgeModal';
@@ -285,7 +287,11 @@ export function PollarProvider(props: PollarProviderProps) {
     };
   }, [clientConfig, adapter]);
   if (error) return <Text accessibilityRole="alert">{error}</Text>;
-  if (!runtime || runtime.config !== clientConfig) return <ActivityIndicator accessibilityLabel="Initializing Pollar" />;
+  if (!runtime || runtime.config !== clientConfig) {
+    // No client yet, so no dashboard pin: the language is the provider's prop, the configured locale, else the device's.
+    const language = resolveLanguage({ code: [props.language, config.locale], device: deviceLanguageTag() });
+    return <ActivityIndicator accessibilityLabel={COMMONS_COPY[language].loading} />;
+  }
   const content = <ClientProvider key={runtime.generation} {...props} runtime={runtime} />;
   return runtime.Host ? <runtime.Host>{content}</runtime.Host> : content;
 }

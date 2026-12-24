@@ -28,7 +28,7 @@ import { PollarSelect } from '../PollarSelect';
 
 interface RequirementFormModalProps {
   formId: string;
-  /** Position of this step over the route's steps, when known. */
+  /** Position of this step among the steps of the flow that opened it, when known. */
   progress?: { position: number; total: number };
   onClose: () => void;
   /** Called once the answers are stored. */
@@ -129,7 +129,7 @@ function FieldInput({
   }
 }
 
-/** One FORM requirement step: the form a route asks for, prefilled with the user's previous answers. */
+/** One FORM requirement step: the form a ramp route, a card provider or the app asks for, prefilled with the user's previous answers. */
 export function RequirementFormModal({
   formId,
   progress,

@@ -54,7 +54,6 @@ interface SwapModalProps {
   inline?: boolean;
 }
 
-/** Debounce (ms) before re-quoting as the user edits the amount / assets. */
 const QUOTE_DEBOUNCE_MS = 400;
 
 /** How often a cross-chain swap's settlement is read while it is on its way. */
@@ -184,8 +183,7 @@ export function SwapModal({ onClose, initial, inline = false }: SwapModalProps) 
     buy: SwapAssetOption;
   } | null>(null);
 
-  // Fixed default slippage (0.5%). Exposed as a constant for now; an advanced
-  // control can drive this later without touching the quote/execute wiring.
+  // 0.5%.
   const slippageBps = 50;
 
   useEffect(() => {
@@ -255,7 +253,7 @@ export function SwapModal({ onClose, initial, inline = false }: SwapModalProps) 
   // Sell: native XLM + every asset the wallet has a trustline for, even at a 0
   // balance - so the user always sees what they hold and knows when to fund
   // (the amount field guards against overselling). Buy: app-enabled assets.
-  // Swap is Stellar-only, so the guard drops every non-Stellar balance and
+  // This is the Stellar list, so the guard drops every non-Stellar balance and
   // narrows `type` for toRef(). It has to test `chain`, not `type`: SOL/POL
   // report `type: 'native'` exactly like XLM, and a Solana/Polygon token reports
   // `type: 'token'` with no `trustlineRemoved`, so neither can be told apart
@@ -281,7 +279,7 @@ export function SwapModal({ onClose, initial, inline = false }: SwapModalProps) 
   // Buy list = the app's enabled assets, plus curated catalog tokens the app
   // opted into (deduped; catalog tokens the wallet may not trust yet). Exclude
   // whatever is being sold.
-  // Same Stellar-only guard as the sell list: the enabled-asset catalog is now
+  // Same Stellar guard as the sell list: the enabled-asset catalog is
   // multichain, and a Polygon/Solana token (type 'token') has no Stellar asset
   // ref to swap with. The predicate both drops them and narrows `type` for toRef().
   const enabledBuy: SwapAssetOption[] = assetRecords

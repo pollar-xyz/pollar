@@ -150,8 +150,8 @@ export function SendModal({ onClose, initial }: SendModalProps) {
   // Only the picked network's assets. The backend returns every chain in one
   // payload, so this is a local filter - switching networks costs no request.
   const allAssets = (balanceData?.balances ?? []).filter((b) => resolveChain(b.chain) === selectedChain);
-  // App assets first, then native XLM (always, even at 0, so the user knows to
-  // fund) and any other non-app asset the wallet actually holds.
+  // App assets first, then the chain's native asset (always, even at 0, so the
+  // user knows to fund) and any other non-app asset the wallet actually holds.
   const sortedAssets = [
     ...allAssets.filter((b) => b.enabledInApp),
     // An unreadable balance (null) is not a positive one, so it stays out.

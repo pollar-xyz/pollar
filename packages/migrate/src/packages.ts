@@ -18,7 +18,7 @@ const UNSUPPORTED: RuleSpec = {
   always: true,
 };
 
-/** Packages released on the 0.12 line, and the range each should be on. */
+/** Packages released on the 0.12 line. Each one goes to `TARGET_RANGE`. */
 const UPGRADED = [
   '@pollar/core',
   '@pollar/react',

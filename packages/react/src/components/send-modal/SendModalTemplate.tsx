@@ -214,7 +214,7 @@ export type SendMemoType = 'text' | 'id' | 'hash';
 export interface SendModalTemplateProps {
   theme: string;
   accentColor: string;
-  /** Per-app modal chrome overrides (background, card + button radius). */
+  /** Per-app modal chrome overrides (colors, card and button radius). */
   styleOverrides?: ModalStyleOverrides;
   /**
    * `create-account`: the Stellar destination has no account yet, so the user
@@ -233,7 +233,7 @@ export interface SendModalTemplateProps {
   chains?: WalletChain[];
   /** @deprecated The sender address is not shown; kept so existing templates compile. */
   walletAddress?: string;
-  /** Can a payment be built on {@link selectedChain}? Stellar and Solana only. */
+  /** Can a payment be built on {@link selectedChain}? */
   canSendOnChain: boolean;
   /**
    * Why the wallet cannot act on-chain right now (its Stellar account is still

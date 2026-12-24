@@ -275,8 +275,8 @@
   border: none;
   border-radius: var(--pollar-buttons-border-radius, 0.5rem);
   background-color: var(--pollar-accent);
-  /* Falls back to white - the hardcoded value this replaced - so a consumer
-   * mounting a template without the button vars keeps the original look. */
+  /* Falls back to white, so a template mounted without the button vars still
+   * shows a readable label on the accent. */
   color: var(--pollar-btn-primary-fg, #fff);
   font-size: 0.9375rem;
   font-weight: 700;
@@ -588,8 +588,7 @@
 }
 
 /* --- On/off switch ----------------------------------------------------------
-   One control for a binary state (currently trustlines), replacing the old
-   status-pill-plus-button pair. */
+   One control for a binary state (trustlines). */
 .pollar-switch {
   flex: none;
   width: 38px;
@@ -640,9 +639,9 @@
   color: var(--pollar-muted);
 }
 
-/* --- Network picker, shared by the send / balance / assets modals -----------
-   Sits directly above the address chip and drives what the rest of the modal
-   shows, so it hugs the chip instead of keeping the full field gap. */
+/* --- Network picker as a form field (`ChainSelect`) -------------------------
+   Drives what the fields under it show, so it hugs them instead of keeping the
+   full field gap. */
 .pollar-chain-field {
   margin-bottom: 0.75rem;
 }

@@ -139,7 +139,7 @@ function AssetChange({
 export interface EnabledAssetsModalTemplateProps {
   theme: string;
   accentColor: string;
-  /** Per-app modal chrome overrides (background, card + button radius). */
+  /** Per-app modal chrome overrides (colors, card and button radius). */
   styleOverrides?: ModalStyleOverrides;
   enabledAssets: EnabledAssetsState;
   /** Address of the wallet on {@link selectedChain}. */
@@ -297,7 +297,7 @@ export function EnabledAssetsModalTemplate({
 export interface CustomTrustlineModalTemplateProps {
   theme: string;
   accentColor: string;
-  /** Per-app modal chrome overrides (background, card + button radius). */
+  /** Per-app modal chrome overrides (colors, card and button radius). */
   styleOverrides?: ModalStyleOverrides;
   busy: boolean;
   outcome: AssetOutcome | null;

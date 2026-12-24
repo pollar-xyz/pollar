@@ -181,9 +181,9 @@ export class SolanaWalletStandardAdapter implements WalletAdapter {
   }
 
   /**
-   * Sign a serialized Solana transaction. Used by phase 2 (sponsored external
-   * transfers), where Pollar builds a durable-nonce transfer whose fee payer is
-   * the app GAS wallet and the user signs their part here.
+   * Sign a serialized Solana transaction that `@pollar/core` built or received: a
+   * send, a ramp leg, a swap or a card funding. The user signs their part here;
+   * the transaction comes back serialized, with any other signature it carried.
    */
   async signSolanaTransaction(transaction: Uint8Array, chain?: string): Promise<Uint8Array> {
     const account = await this._resolveAccount();

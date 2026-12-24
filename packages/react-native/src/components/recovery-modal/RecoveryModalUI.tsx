@@ -29,7 +29,6 @@ export interface RecoveryModalTemplateProps {
   codeSent: boolean;
   /** Seconds until the address in view may get another code; 0 when it may now. */
   sendWaitSeconds: number;
-  /** The recovery phrase, once exported. */
   phrase: string | null;
   onView: (view: RecoveryView) => void;
   onEmailDraft: (email: string) => void;

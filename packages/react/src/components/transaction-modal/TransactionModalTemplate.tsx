@@ -12,7 +12,7 @@ import { dialogProps } from '../dialog-props';
 export interface TransactionModalTemplateProps {
   theme: string;
   accentColor: string;
-  /** Per-app modal chrome overrides (background, card + button radius). */
+  /** Per-app modal chrome overrides (colors, card and button radius). */
   styleOverrides?: ModalStyleOverrides;
   transaction: TransactionState;
   showXdr: boolean;

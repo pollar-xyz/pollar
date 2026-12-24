@@ -55,7 +55,6 @@ interface EarnModalProps {
 /** The networks Earn runs on; the modal shows a selector when the app offers both. */
 export type EarnNetwork = 'STELLAR' | 'SOLANA';
 
-/** Poll interval (ms) for the live position + APY. */
 const POSITION_POLL_MS = 10000;
 
 const PROVIDER_LABELS: Record<EarnProviderId, string> = {
@@ -323,8 +322,8 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
   // needed, the deposit runs as two signatures: trustline, then deposit.
   const depositAssetRecord = (() => {
     if (!selectedOpportunity?.asset.issuer || enabledAssets.step !== 'loaded') return undefined;
-    // Stellar-only: the catalog is multichain now, and Earn (DeFindex/Blend)
-    // settles on Stellar. Chain is undefined on the v1 shape, so absent = Stellar.
+    // Stellar rows only: the catalog is multichain, and this deposit settles on
+    // Stellar. A record without a chain is a Stellar one.
     return enabledAssets.data.assets.find(
       (a) =>
         (a.chain === undefined || a.chain === 'STELLAR') &&
@@ -372,8 +371,8 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
         : copy.confirm;
 
   // Over-spend guard: deposit can't exceed the wallet's available balance;
-  // withdraw can't exceed the position. Skipped while the relevant figure is
-  // still unknown (`null`) so a slow balance read doesn't block a valid amount.
+  // withdraw can't exceed the position. Skipped when the figure is not known:
+  // not read yet (`undefined`) or unreadable (`null`), so neither blocks an amount.
   const parsedAmount = parseFloat(amount);
   const exceedsAvailable =
     tab === 'deposit'
@@ -441,7 +440,7 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
     // Deposit of an issued asset needs its trustline first (native never does).
     // Establish it, then deposit - two signatures, like swap.
     if (tab === 'deposit' && depositNeedsTrustline && selectedOpportunity?.asset.issuer) {
-      // Sponsorship is derived automatically from the app config now - no flag.
+      // No sponsorship flag: the server decides it from the app config.
       const tl = await track(setTrustline({ code: assetCode, issuer: selectedOpportunity.asset.issuer }));
       if (tl.status === 'error') {
         setFormError(copy.trustlineFailed(assetCode, failureText(tl, language, copy.unknownError)));

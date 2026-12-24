@@ -448,7 +448,7 @@
   margin: 0;
 }
 
-/* A route held back by KYC: not selectable as a whole, only its button acts. */
+/* A route the user cannot take yet: not selectable as a whole, only its button acts. */
 .pollar-ramp-route-card[data-locked] {
   cursor: default;
 }

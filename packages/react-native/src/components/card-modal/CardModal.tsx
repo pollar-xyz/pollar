@@ -131,7 +131,10 @@ function groupPan(pan: string): string {
     .trim();
 }
 
-/** The provider's own words when it rejected something; our code otherwise. */
+/**
+ * The sentence for a failed card call: the catalog's for a code it knows, else the provider's own words, else the
+ * server's message, else the transaction sentence of a funding that could not be signed or sent, else the code.
+ */
 function errorText(e: unknown, fallback: string, copy: CardCopy, language: PollarLanguage): string {
   if (isPollarApiError(e)) {
     const known = copy.errors[e.code];
@@ -215,7 +218,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
 
   const [providers, setProviders] = useState<CardProvider[] | null>(null);
   const [holder, setHolder] = useState<CardHolder | null | undefined>(undefined);
-  // undefined while loading; null when the provider has no steps or the server lacks the route.
+  // undefined while loading; null when the read failed, whatever the cause: the flow then shows no platform steps.
   const [requirements, setRequirements] = useState<CardRequirements | null | undefined>(undefined);
   const [pendingStep, setPendingStep] = useState<PendingCardStep | null>(null);
   const stepAttempt = useRef<PendingCardStep | null>(null);

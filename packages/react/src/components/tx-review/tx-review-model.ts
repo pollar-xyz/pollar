@@ -620,7 +620,8 @@ function identified(party: TxParty, known: { code: string; assetId: string } | u
 /**
  * A transaction the client built, as the review draws it. The build answers
  * its summary as `Label: value` lines; the known labels become the flow, and
- * every line stays in the details as the server wrote it.
+ * every line stays in the details: a known label in the user's language, the
+ * value and any other label as the server wrote them.
  */
 export function reviewFromBuild(
   build: TxBuildContent,

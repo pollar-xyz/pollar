@@ -84,19 +84,18 @@ const DEFAULT_APP_CONFIG: PollarConfig = {
   styles: {},
 };
 
-/**
- * Compares the fields of a persisted session that actually drive UI re-renders.
- * Replaces a per-listener `JSON.stringify(...) !== JSON.stringify(...)` call -
- * cheaper, allocation-free, and explicit about what counts as "changed".
- *
- * If a field is added to `PollarPersistedSession` that consumers read through
- * context, list it here too.
- */
 /** The session's wallets as one comparable string: a wallet derived after the login changes nothing else. */
 function walletsSignature(session: PollarPersistedSession | null): string {
   return (session?.wallets ?? []).map((w) => `${w.chain ?? ''}:${w.address ?? ''}:${w.type}:${w.provisioning ?? ''}`).join('|');
 }
 
+/**
+ * Compares the fields of a persisted session that drive UI re-renders, so a
+ * listener that gets the same session again does not re-render the tree.
+ *
+ * If a field is added to `PollarPersistedSession` that consumers read through
+ * context, list it here too.
+ */
 function sessionsEqual(a: PollarPersistedSession | null, b: PollarPersistedSession | null): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
@@ -128,10 +127,10 @@ interface PollarContextValue {
   wallet: WalletInfo | null;
   /**
    * Every wallet the user holds, one per chain - a superset of {@link wallet},
-   * with `chain` populated. `[]` when unauthenticated. Drives the network
-   * selector in the Send / Wallet Balance / Assets modals: each entry is a
-   * network the user can switch to, and the first one is the default. Rail
-   * wallets (`rail: true` in `getClient().getWallets()`) are left out.
+   * with `chain` populated. `[]` when unauthenticated. Rail wallets
+   * (`rail: true` in `getClient().getWallets()`) are left out. The modals'
+   * network picker offers these chains in the order of the app's own chain
+   * list (see `useChains`), not in the order of this array.
    */
   wallets: WalletInfo[];
   getClient: () => PollarClient;
@@ -243,8 +242,10 @@ interface PollarContextValue {
   ) => Promise<SubmitOutcome>;
   /**
    * Send a payment on any chain the user holds a wallet on. Stellar keeps the
-   * split flow (so external adapters and passkeys still work); a chain whose
-   * signature expires goes through one server-side call and is embedded-only.
+   * split flow (so external adapters and passkeys still work); any other
+   * chain goes through one server-side call, except a Solana wallet the user
+   * brings, which signs what the server built. An external Polygon wallet is
+   * refused.
    */
   sendPayment: (params: SendPaymentParams) => Promise<SubmitOutcome>;
   // network
@@ -446,8 +447,8 @@ interface PollarProviderProps {
    * to surface a UI hint that the session won't survive a reload, log to
    * telemetry, or fall back to a different storage strategy.
    *
-   * Fires at most once per provider lifetime; late mounts get the latched
-   * state replayed on subscribe.
+   * Fires at most once per client; a late subscriber gets the latched state
+   * replayed on subscribe.
    */
   onStorageDegrade?: OnStorageDegrade;
   children: ReactNode;

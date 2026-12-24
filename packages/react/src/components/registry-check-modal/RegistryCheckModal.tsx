@@ -14,7 +14,7 @@ import { StepBackButton } from '../StepBackButton';
 
 interface RegistryCheckModalProps {
   optionId: string;
-  /** Position of this step over the route's steps, when known. */
+  /** Position of this step among the steps of the flow that opened it, when known. */
   progress?: { position: number; total: number };
   onClose: () => void;
   /** Called once the registry confirmed the data. */

@@ -212,7 +212,8 @@ export function TxFeeBadge({
 
 /**
  * The transaction as a person reads it: who sends what to whom, drawn as a
- * flow, with the network fee as one badge. Addresses, chains, fees and the
+ * flow, with a badge for who pays the network fee when that is known.
+ * Addresses, chains, fees and the
  * raw transaction live behind "Show details".
  */
 export function TxReview({

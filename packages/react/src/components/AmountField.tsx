@@ -1,7 +1,7 @@
 'use client';
 
 // --- Shared amount field --------------------------------------------------------
-// The amount input every modal uses: label on the left, "Available: X CODE" on the
+// The amount input of the send, earn and card modals: label on the left, "Available: X CODE" on the
 // right, and Max + unit inside the input. Presentational: the balance comes in as
 // `available` (from `useWalletAvailable` for a wallet asset, or any other
 // spendable figure such as an Earn position).

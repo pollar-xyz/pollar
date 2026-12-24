@@ -11,8 +11,8 @@ import { GoogleButton } from './GoogleButton';
 import { LOGIN_COPY } from './login-copy';
 import { dialogProps } from '../dialog-props';
 
-// Re-exported from its old home so consumers that imported it from this module
-// (the dashboard's branding preview, among others) keep working.
+// Also exported from this module: consumers import it from here (the dashboard's
+// branding preview, among others).
 export { buildModalCssVars } from '../modal-theme';
 export type { ModalStyleOverrides } from '../modal-theme';
 
@@ -112,13 +112,13 @@ function authStateToStatus(step: AuthState['step']): StateStatus {
 export interface LoginModalTemplateProps {
   theme: string;
   accentColor: string;
-  /** Per-app modal chrome overrides (background, card + button radius). */
+  /** Per-app modal chrome overrides (colors, card and button radius). */
   styleOverrides?: ModalStyleOverrides;
   logoUrl: string | null;
   emailEnabled: boolean;
   embeddedWallets: boolean;
-  /** Show the "Smart Wallet" (passkey) option. Optional & defaults to off so
-   *  adding it isn't a breaking change for existing template consumers. */
+  /** Show the "Smart Wallet" (passkey) option. Optional and off by default, so a
+   *  template consumer that does not pass it keeps compiling. */
   smartWallet?: boolean;
   providers: {
     google: boolean;

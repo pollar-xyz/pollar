@@ -93,8 +93,6 @@ export class StellarWalletsKitAdapter implements WalletAdapter {
   }
 
   async signAuthEntry(entryXdr: string, options?: SignAuthEntryOptions): Promise<SignAuthEntryResponse> {
-    // Mirror signTransaction's guard: the kit is a global singleton bound to one
-    // network at init, so reject a per-call network override that doesn't match.
     if (options?.networkPassphrase !== undefined && options.networkPassphrase !== getInitNetwork()) {
       throw new Error(
         `[StellarWalletsKit] networkPassphrase override "${options.networkPassphrase}" does not match the network configured at init ("${getInitNetwork()}"). The kit is a global singleton — configure one network at \`stellarWalletsKitAdapters({ network })\` and use that for every call.`,
@@ -109,7 +107,6 @@ export class StellarWalletsKitAdapter implements WalletAdapter {
   }
 
   async signStellarMessage(message: string, options?: SignMessageOptions): Promise<SignMessageResponse> {
-    // Same singleton network guard as the other signing paths.
     if (options?.networkPassphrase !== undefined && options.networkPassphrase !== getInitNetwork()) {
       throw new Error(
         `[StellarWalletsKit] networkPassphrase override "${options.networkPassphrase}" does not match the network configured at init ("${getInitNetwork()}"). The kit is a global singleton — configure one network at \`stellarWalletsKitAdapters({ network })\` and use that for every call.`,
