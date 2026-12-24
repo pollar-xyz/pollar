@@ -14,7 +14,7 @@ npm install @pollar/react-native @pollar/core react-native-safe-area-context rea
 `react-native-safe-area-context >= 4` and `react-native-svg >= 13`. QR codes render with `react-native-qrcode-svg`, a
 regular dependency.
 
-> **0.12.1** is additive on 0.12.0: every modal in English, Spanish and Portuguese, Solana swaps in `usePollar()`,
+> **0.12.1** is mostly additive on 0.12.0: every modal in English, Spanish and Portuguese, Solana swaps in `usePollar()`,
 > card funding from Solana and copy buttons on the card details, "Change amount" and "Get a new quote" in
 > `<RampWidget>`, and adapter hooks that sign a Soroban auth entry. Coming from 0.11.x, read
 > [UPGRADE.md](https://github.com/pollar-xyz/pollar/blob/main/UPGRADE.md): on 0.12 `<RampWidget>` runs the v3 ramps API (the saved ramp in `usePollar()` is

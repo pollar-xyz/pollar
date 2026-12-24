@@ -150,6 +150,11 @@ const FINAL_STATES = ['completed', 'failed', 'refunded'];
 
 function delay(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
+    // A signal already aborted never fires its event: the wait would run to its end.
+    if (signal?.aborted) {
+      reject(abortError());
+      return;
+    }
     const timer = setTimeout(() => {
       signal?.removeEventListener('abort', onAbort);
       resolve();
@@ -217,6 +222,8 @@ export async function pollRampOrder(
       if (error instanceof PollarApiError && error.code === 'SDK_RAMPS_TX_NOT_FOUND') throw error;
       opts.onError?.(error);
     }
+    // The read does not take the signal: a caller that stopped while it was out hears nothing more of it.
+    throwIfAborted(opts.signal);
     if (order) {
       failedWaitMs = 0;
       opts.onUpdate?.(order);

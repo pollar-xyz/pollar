@@ -2,7 +2,7 @@
 
 ## 0.12.0 -> 0.12.1
 
-0.12.1 is additive on 0.12.0: x402 signing with the Pollar wallet
+0.12.1 is mostly additive on 0.12.0: x402 signing with the Pollar wallet
 (`client.stellar.authEntrySigner()`, the auth-entry adapter step), hash memos,
 swaps on Solana (and toward Polygon), Earn on Solana, USDC between the user's
 own wallets (`client.bridge`, `<BridgeModal>`), card funding from Solana and
@@ -13,6 +13,42 @@ sign-in and KYC inline in a page (`<LoginFlow>`, `<KycFlow>`). The
 `@pollar/react-native` together: `@pollar/react@0.12.1` and
 `@pollar/react-native@0.12.1` require `@pollar/core@^0.12.1`. The adapters stay
 at `0.12.0`.
+
+Closed unions gain a member, and code that covers every case of one stops
+compiling until it handles the new one:
+
+- `WalletChain`, `RampChain` and `RampAdapterChain` gain `HEDERA` (testnet). A
+  `Record` keyed by one of them needs the fourth key.
+- `client.stellar.sep10.sign` and `client.stellar.sep53.signMessage` can answer
+  `{ status: 'cosign_pending', request }` on a co-signed wallet
+  (`StellarMessageProof`, `Sep10Proof`), as `signAuthEntry`
+  (`SignAuthEntryOutcome`) and `fundCard` (`CardFundingOutcome`) do. Read
+  `status` before `signature` or `signedXdr`.
+- A send memo can be `'hash'` (`SendMemoType` in the Send template).
+
+The React Native adapters (`@pollar/core/adapters/expo`,
+`adapters/react-native-keychain`, `adapters/react-native-appstate`) import
+their peer statically. The factories are still async, but an app that imports
+an adapter without its peer installed fails when it is bundled, not when the
+factory runs: import only the adapters whose peer the app installs.
+
+A card provider registration waits up to 60 seconds, where it waited 30.
+
+Custom templates: `CosignModalTemplate` takes `explorerUrlOf(request)` in
+place of `explorerUrl` in `@pollar/react`, and in place of `copied` and
+`onCopyHash` in `@pollar/react-native`. `EnabledAssetsModalTemplate` takes
+`outcome` in place of `actionError`.
+
+An app that shows what `describeRampAction`, `rampNoRouteText` or
+`rampResolutionText` return gets new texts: a verification step carries its
+`note` beside its link, a route that is down reads as unavailable instead of
+asking for another amount, and a failed, refunded or held order has its own
+title.
+
+While an order waits for its fiat payment, `<RampWidget>` asks the provider
+once when the user comes back to the page or the app (at most every 10
+seconds). Nothing to change; an app that counts requests sees the
+`checkRampOrder` calls.
 
 `signAuthEntry` now passes the signature confirmation, like every other
 signature, so an x402 payment asks the user on an app that says to ask. An
@@ -52,7 +88,9 @@ error code (with the backend `code`, `EMAIL_DISPOSABLE_NOT_ALLOWED` or
 `EMAIL_BLOCKED`) instead of `EMAIL_SEND_FAILED`. A `switch` over the auth error
 codes that checks it covers every case needs the new one.
 
-The React and React Native providers open the recovery modal on two outcomes:
+The React and React Native providers open the recovery modal by themselves:
+once per session, right after sign-in, while a co-signed wallet has no recovery
+method (there is no option to turn this off), and on two outcomes:
 `SDK_WALLET_RECOVERY_REQUIRED` (a co-signed wallet without a recovery method,
 asked to sign) and `SDK_COSIGN_DEVICE_NOT_ENROLLED` (this browser origin or app
 install is not one of the wallet's devices). An app that already opens its own
@@ -64,7 +102,9 @@ listens with `client.onWalletRecoveryRequired(cb)` and
 A transaction that answers `pending` (no ledger confirmation after about 40
 seconds) is now read on in the background until it reaches `success` or
 `error` by itself. Meanwhile the state is `{ step: 'submitted', hash, slow: true }`,
-and past ten minutes it ends as `error` with the new code `TX_NOT_CONFIRMED`.
+and past ten minutes it ends as `error` with the new code `TX_NOT_CONFIRMED`,
+or with `TX_SUBMIT_UNCONFIRMED` when it could not be read: only the first says
+nothing moved.
 An app that polled `getTxStatus` after a `pending` outcome can listen to
 `onTransactionStateChange` instead. Code that maps the transaction error codes
 to its own texts meets a new value; `transactionErrorMessage` already words it
@@ -203,7 +243,7 @@ receives. Pollar's planner adds the swap and bridge legs.
 
 ### Ramp chain catalog
 
-`RampChain` is a closed enum with `STELLAR`, `POLYGON` and `SOLANA`, exported as
+`RampChain` is a closed enum with `STELLAR`, `POLYGON` and `SOLANA` (0.12.1 adds `HEDERA`), exported as
 both a type and a runtime constant from `@pollar/core`. It is independent of
 `WalletChain` / backend `WalletNetwork`. Quotes, route assets, terms,
 transactions and signing handlers use this same catalog. Lowercase values,

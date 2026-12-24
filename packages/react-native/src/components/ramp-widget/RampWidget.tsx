@@ -696,7 +696,10 @@ export function RampWidgetTemplate({
             {routesLoading ? (
               <ActivityIndicator color={accentColor} style={{ marginBottom: 16 }} />
             ) : countries.length === 0 ? (
-              <Text style={[styles.note, { color: colors.muted }]}>{noChains ? copy.noChains : copy.noRoutes}</Text>
+              <>
+                <Text style={[styles.note, { color: colors.muted }]}>{noChains ? copy.noChains : copy.noRoutes}</Text>
+                {!noChains && secondary(copy.quick.switchDirection, () => onDirectionChange(onramp ? 'OFFRAMP' : 'ONRAMP'))}
+              </>
             ) : (
               <>
                 {chips(
@@ -1227,7 +1230,8 @@ export function RampWidget({
   const [routeChoice, setRouteChoice] = useState<string>(BEST_ROUTE);
   const quoteRun = useRef(0);
   const quoteInput = step === 'input' && fiat && asset && DECIMAL.test(amount.trim()) && Number(amount) > 0;
-  const quoteKey = quoteInput ? `${direction}|${fiatKey(fiat)}|${assetKey(asset)}|${amount.trim()}` : null;
+  // The country is part of what is quoted: two countries can share a currency and a rail.
+  const quoteKey = quoteInput ? `${direction}|${fiat.country}|${fiatKey(fiat)}|${assetKey(asset)}|${amount.trim()}` : null;
   useEffect(() => {
     const run = ++quoteRun.current;
     if (!quoteKey || !fiat || !asset) {
@@ -1377,18 +1381,25 @@ export function RampWidget({
   useEffect(() => {
     if (!awaitingPayment || !orderId) return;
     let lastCheck = 0;
+    // A check answered after the order was left or replaced is dropped.
+    let live = true;
     const subscription = AppState.addEventListener('change', (state) => {
       if (state !== 'active' || Date.now() - lastCheck < RETURN_CHECK_MIN_GAP_MS) return;
       lastCheck = Date.now();
       client.checkRampOrder(orderId).then(
         (checked) => {
+          if (!live) return;
           setOrder(checked);
+          setPollTrouble(false);
           if (checked.pendingAction?.kind !== 'FIAT_PAYMENT') setPollKey((key) => key + 1);
         },
         () => {},
       );
     });
-    return () => subscription.remove();
+    return () => {
+      live = false;
+      subscription.remove();
+    };
   }, [client, orderId, awaitingPayment]);
 
   // A co-signed step of the order waits on the user's device: bring its request up the moment it appears.
@@ -1463,11 +1474,16 @@ export function RampWidget({
   }, [approvalRequest, resolvedRequest]);
 
   const unfinishedOrders = useRef(new Set<string>());
+  // An order is reported once, whatever copies of it arrive after.
+  const reportedOrders = useRef(new Set<string>());
   const onSuccess = initial?.onSuccess;
   useEffect(() => {
     if (!order) return;
     if (order.state !== 'completed') unfinishedOrders.current.add(order.id);
-    else if (unfinishedOrders.current.delete(order.id)) onSuccess?.(order);
+    else if (unfinishedOrders.current.delete(order.id) && !reportedOrders.current.has(order.id)) {
+      reportedOrders.current.add(order.id);
+      onSuccess?.(order);
+    }
   }, [order, onSuccess]);
 
   /** Quotes the entered amount and shows the routes; the routes found and the ones held back, none when it failed. */
@@ -1748,7 +1764,9 @@ export function RampWidget({
           language={languageProp}
           onClose={closeVerification}
           onApproved={done}
-          onVerifyAgain={(optionId) => handleVerifyRoute({ ...verifying, type: 'KYC', optionId }, verifyFromContinue.current)}
+          onVerifyAgain={(optionId) =>
+            handleVerifyRoute({ ...verifying, type: 'KYC', optionId }, verifyFromContinue.current, verifyFromOrder.current)
+          }
         />
       );
     if (verifying.type === 'PROVIDER_REGISTRATION')

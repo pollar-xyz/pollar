@@ -4008,6 +4008,7 @@ export class PollarClient {
   private _noteCosignRequest(request: CosignRequest): void {
     if (isStaleCosignCopy(request, { settled: this._settledCosign, proposed: this._proposedCosign })) return;
     if (request.activityId) this._proposedCosign.add(request.id);
+    const seenSettled = this._settledCosign.has(request.id);
     if (request.status !== 'PENDING') {
       // An approved derivation added a wallet on a new chain; the session
       // learns of it from the server, not from the request.
@@ -4032,7 +4033,11 @@ export class PollarClient {
     }
     const pending = this._cosignState.pending.filter((r) => r.id !== request.id);
     if (request.status === 'PENDING' && !this._autoHandling.has(request.id)) pending.push(request);
-    const lastResolved = request.status !== 'PENDING' ? request : this._cosignState.lastResolved;
+    // A request read again after it settled (its confirmation, followed until the chain answers) updates the last
+    // resolved one only while it still is that one: a late answer never takes the place of a request resolved since.
+    const shown = this._cosignState.lastResolved;
+    const takesOver = request.status !== 'PENDING' && (!seenSettled || !shown || shown.id === request.id);
+    const lastResolved = takesOver ? request : shown;
     this._cosignState = { pending, ...(lastResolved ? { lastResolved } : {}) };
     const snapshot = this.getCosignState();
     for (const cb of this._cosignStateListeners) {
@@ -4209,7 +4214,9 @@ export class PollarClient {
    * to `success` or `error` by itself, read further and further apart, so a
    * prompt showing it never stays on a spinner. The longest validity window
    * the server builds is five minutes: past {@link SLOW_TX_GIVE_UP_MS} the
-   * transaction can no longer land, and it ends as `TX_NOT_CONFIRMED`. Reading
+   * transaction can no longer land, and a read that still finds it pending
+   * ends it as `TX_NOT_CONFIRMED`; when that read fails it ends as
+   * `TX_SUBMIT_UNCONFIRMED`, since nothing says whether it landed. Reading
    * stops at logout, at destroy, and once another transaction replaces it.
    */
   private _watchSlowTx(
@@ -4238,24 +4245,25 @@ export class PollarClient {
     };
     const tick = async () => {
       if (!current()) return;
-      if (Date.now() - startedAt > SLOW_TX_GIVE_UP_MS) {
-        this._setTransactionState({
-          step: 'error',
-          phase: errorPhase,
-          ...(buildData && { buildData }),
-          code: 'TX_NOT_CONFIRMED',
-        });
-        return;
-      }
+      // The clock alone never ends it: a device asleep past the window wakes to a transaction that may have landed.
+      // "Nothing moved" is said only by a read that still finds it pending; with no read to go by, it ends as sent
+      // and unconfirmed, which tells the user to check before sending again.
+      const expired = Date.now() - startedAt > SLOW_TX_GIVE_UP_MS;
+      const giveUp = (code: 'TX_NOT_CONFIRMED' | 'TX_SUBMIT_UNCONFIRMED') =>
+        this._setTransactionState({ step: 'error', phase: errorPhase, ...(buildData && { buildData }), code });
       let status: Awaited<ReturnType<PollarClient['getTxStatus']>>;
       try {
         status = await this.getTxStatus(hash);
       } catch {
-        schedule(); // transient RPC / network blip; keep reading
+        if (!current()) return;
+        if (expired) giveUp('TX_SUBMIT_UNCONFIRMED');
+        else schedule(); // transient RPC / network blip; keep reading
         return;
       }
       if (!current()) return;
-      if (!this._settleTxStatus(status, hash, errorPhase, buildData, {})) schedule();
+      if (this._settleTxStatus(status, hash, errorPhase, buildData, {})) return;
+      if (expired) giveUp('TX_NOT_CONFIRMED');
+      else schedule();
     };
     schedule();
   }
@@ -6994,7 +7002,7 @@ export class PollarClient {
     const sameTx =
       prev.step === 'signed' ||
       prev.step === 'submitting' ||
-      (prev.step === 'submitted' && next.step === 'success' && prev.hash === next.hash);
+      (prev.step === 'submitted' && (next.step === 'success' || next.step === 'submitted') && prev.hash === next.hash);
     return sameTx ? { ...next, sponsored: prev.sponsored } : next;
   }
 

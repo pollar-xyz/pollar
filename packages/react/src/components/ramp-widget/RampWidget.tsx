@@ -282,7 +282,8 @@ export function RampWidget({ onClose, language: languageProp, initial, inline = 
   const [routeChoice, setRouteChoice] = useState<string>(BEST_ROUTE);
   const quoteRun = useRef(0);
   const quoteInput = step === 'input' && fiat && asset && DECIMAL.test(amount.trim()) && Number(amount) > 0;
-  const quoteKey = quoteInput ? `${direction}|${fiatKey(fiat)}|${assetKey(asset)}|${amount.trim()}` : null;
+  // The country is part of what is quoted: two countries can share a currency and a rail.
+  const quoteKey = quoteInput ? `${direction}|${fiat.country}|${fiatKey(fiat)}|${assetKey(asset)}|${amount.trim()}` : null;
   useEffect(() => {
     const run = ++quoteRun.current;
     if (!quoteKey || !fiat || !asset) {
@@ -421,13 +422,20 @@ export function RampWidget({ onClose, language: languageProp, initial, inline = 
       setPollKey((key) => key + 1);
       return;
     }
-    return startBackoffPoll(async () => {
+    // A check answered after the order was left or replaced is dropped.
+    let live = true;
+    const stop = startBackoffPoll(async () => {
       if (Date.now() >= paymentCheckUntil) {
         setPaymentCheckUntil(null);
         return;
       }
-      setOrder(await client.checkRampOrder(orderId));
+      const checked = await client.checkRampOrder(orderId);
+      if (live) setOrder(checked);
     }, PAYMENT_CHECK_EVERY_MS);
+    return () => {
+      live = false;
+      stop();
+    };
   }, [client, orderId, awaitingPayment, paymentCheckUntil]);
 
   // Back from the provider's page (a popup or another tab) the user has most likely just paid, and the polling
@@ -435,12 +443,16 @@ export function RampWidget({ onClose, language: languageProp, initial, inline = 
   useEffect(() => {
     if (!awaitingPayment || !orderId || typeof window === 'undefined') return;
     let lastCheck = 0;
+    // A check answered after the order was left or replaced is dropped.
+    let live = true;
     const checkOnReturn = () => {
       if (document.visibilityState !== 'visible' || Date.now() - lastCheck < RETURN_CHECK_MIN_GAP_MS) return;
       lastCheck = Date.now();
       client.checkRampOrder(orderId).then(
         (checked) => {
+          if (!live) return;
           setOrder(checked);
+          setPollTrouble(false);
           if (checked.pendingAction?.kind !== 'FIAT_PAYMENT') setPollKey((key) => key + 1);
         },
         () => {},
@@ -449,6 +461,7 @@ export function RampWidget({ onClose, language: languageProp, initial, inline = 
     window.addEventListener('focus', checkOnReturn);
     document.addEventListener('visibilitychange', checkOnReturn);
     return () => {
+      live = false;
       window.removeEventListener('focus', checkOnReturn);
       document.removeEventListener('visibilitychange', checkOnReturn);
     };
@@ -521,11 +534,16 @@ export function RampWidget({ onClose, language: languageProp, initial, inline = 
   }, [approvalRequest, resolvedRequest]);
 
   const unfinishedOrders = useRef(new Set<string>());
+  // An order is reported once, whatever copies of it arrive after.
+  const reportedOrders = useRef(new Set<string>());
   const onSuccess = initial?.onSuccess;
   useEffect(() => {
     if (!order) return;
     if (order.state !== 'completed') unfinishedOrders.current.add(order.id);
-    else if (unfinishedOrders.current.delete(order.id)) onSuccess?.(order);
+    else if (unfinishedOrders.current.delete(order.id) && !reportedOrders.current.has(order.id)) {
+      reportedOrders.current.add(order.id);
+      onSuccess?.(order);
+    }
   }, [order, onSuccess]);
 
   function handleDirectionChange(next: RampDirection) {
@@ -929,7 +947,9 @@ export function RampWidget({ onClose, language: languageProp, initial, inline = 
           {...placement}
           onClose={closeVerification}
           onApproved={done}
-          onVerifyAgain={(optionId) => handleVerifyRoute({ ...verifying, type: 'KYC', optionId }, verifyFromContinue.current)}
+          onVerifyAgain={(optionId) =>
+            handleVerifyRoute({ ...verifying, type: 'KYC', optionId }, verifyFromContinue.current, verifyFromOrder.current)
+          }
         />
       );
     if (verifying.type === 'PROVIDER_REGISTRATION')

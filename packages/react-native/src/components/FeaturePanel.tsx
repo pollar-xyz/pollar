@@ -437,12 +437,17 @@ export function WalletPanel() {
     </Card>
   );
 }
+/** Stellar when the user has a wallet there, else the chain of the first wallet: one chain shows no picker to change it. */
+function firstChain(wallets: ReadonlyArray<{ chain?: WalletChain | undefined }>): WalletChain {
+  if (wallets.some((w) => (w.chain ?? 'STELLAR') === 'STELLAR')) return 'STELLAR';
+  return wallets[0]?.chain ?? 'STELLAR';
+}
 export function ReceivePanel({ initial }: { initial?: ReceiveModalOptions | undefined }) {
   const p = usePollar();
   const copy = FEATURE_COPY[useModalLanguage()];
   const action = useAction();
   const seededChain = p.wallets.some((w) => (w.chain ?? 'STELLAR') === initial?.chain) ? initial?.chain : undefined;
-  const [chain, setChain] = useState<WalletChain>(seededChain ?? 'STELLAR');
+  const [chain, setChain] = useState<WalletChain>(seededChain ?? firstChain(p.wallets));
   const walletChains = useWalletChains();
   const address = p.wallets.find((w) => (w.chain ?? 'STELLAR') === chain)?.address;
   const evmAddress = chain === 'HEDERA' && address ? hederaEvmAddress(address) : null;
@@ -512,7 +517,7 @@ export function SendPanel({ initial }: { initial?: SendModalOptions | undefined 
   const action = useAction();
   const track = useTrackOwnCall();
   const seededChain = p.wallets.some((w) => (w.chain ?? 'STELLAR') === initial?.chain) ? initial?.chain : undefined;
-  const [chain, setChain] = useState<WalletChain>(seededChain ?? 'STELLAR');
+  const [chain, setChain] = useState<WalletChain>(seededChain ?? firstChain(p.wallets));
   const walletChains = useWalletChains();
   const [destination, setDestination] = useState(initial?.destination?.trim() ?? '');
   const [amount, setAmount] = useState(seededAmount(initial?.amount));

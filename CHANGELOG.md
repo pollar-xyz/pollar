@@ -2,8 +2,8 @@
 
 ## 0.12.1
 
-> `@pollar/core`, `@pollar/react` and `@pollar/react-native`. Additive on top of
-> 0.12.0: Soroban auth entries signed by the Pollar wallet for x402 and other
+> `@pollar/core`, `@pollar/react` and `@pollar/react-native`. Mostly additive on
+> top of 0.12.0: Soroban auth entries signed by the Pollar wallet for x402 and other
 > sponsored-fee flows, co-signed wallets signing those entries, hash memos,
 > swaps on Solana, every modal in English, Spanish and Portuguese, conditional
 > KYC form fields, ramp texts that name a route's limit, card funding from
@@ -11,11 +11,64 @@
 > wallets, a transaction review with a fee badge in every approval and status
 > screen, the sign-in and KYC inline in a page (`<LoginFlow>`, `<KycFlow>`),
 > swaps and ramps inline in a page (`<SwapModal inline>`, `<RampWidget inline>`),
-> and fixes. One call
-> an app may already make changes: `signAuthEntry` now passes the signature
-> confirmation (below). The Stellar Wallets Kit and
+> Hedera as a wallet chain on testnet, and fixes. The Stellar Wallets Kit and
 > Solana Wallet Standard adapters stay at `0.12.0`; their `^0.12.0` core range
 > accepts 0.12.1.
+>
+> What an app on 0.12.0 can notice, each with its step in
+> [UPGRADE.md](./UPGRADE.md#0120---0121):
+>
+> - `signAuthEntry` passes the signature confirmation.
+> - Closed unions gain a member, so an exhaustive `switch` or a `Record` over
+>   them needs the new case: `WalletChain`, `RampChain` and `RampAdapterChain`
+>   gain `HEDERA`; `StellarMessageProof`, `Sep10Proof`, `SignAuthEntryOutcome`
+>   and `CardFundingOutcome` gain `cosign_pending`; the send memo type gains
+>   `hash`; the transaction and auth error codes gain values.
+> - The React Native adapters import their peers statically: a missing peer
+>   fails when the bundler resolves the adapter, not when its factory runs.
+> - The providers open the recovery modal by themselves, once per session right
+>   after sign-in, while a co-signed wallet has no recovery method.
+> - A transaction past its confirmation window settles its state by itself.
+> - The ramp widget asks the provider about a payment when the user comes back
+>   to the page or the app.
+> - Texts the ramp helpers return changed (`describeRampAction`,
+>   `rampNoRouteText`, `rampResolutionText`), and a card provider registration
+>   waits up to 60s.
+> - Template props: `CosignModalTemplate` takes `explorerUrlOf` in place of
+>   `explorerUrl` (in React Native, in place of `copied` and `onCopyHash`), and
+>   `EnabledAssetsModalTemplate` takes `outcome` in place of `actionError`.
+
+- **A transaction is only called "not confirmed" by a read that says so.** Past
+  its ten minutes, a transaction ended as `TX_NOT_CONFIRMED` ("nothing moved,
+  try again") on the clock alone: a device asleep through the window, or reads
+  that kept failing, said so of a transfer that may have landed. The
+  transaction is now read first. Still pending past the window, it ends as
+  `TX_NOT_CONFIRMED`; when that read fails it ends as `TX_SUBMIT_UNCONFIRMED`
+  ("sent but not confirmed yet, check its status before sending again").
+- **A sponsored transaction stays sponsored while it is slow.** The state lost
+  `sponsored` on its way to `slow: true`, and the review showed a fee the user
+  did not pay.
+- **Stopping `pollRampOrder` stops it.** A signal aborted while a read was out
+  still delivered that read to `onUpdate` and held the promise for the whole
+  wait before the next one, up to a minute. It now rejects at once and
+  delivers nothing. In the widgets, an order the user had left could come back
+  over the one on screen, and `onSuccess` could run twice for one order.
+- **The ramp widget quotes the country on screen.** Two countries that share a
+  currency, a rail and an asset kept the quote of the one picked first, and
+  Continue started the order from it.
+- **The ramp widget offers the other direction when this one has no routes.**
+  An app with routes only for selling, opened without `direction`, stopped at
+  "no routes" with no way to Sell. Web and React Native.
+- **A check answered late no longer replaces the order on screen** in the ramp
+  widget, and a check that succeeds clears the "trouble reaching the server"
+  note. A verification opened from a failed order still starts again from the
+  amount when its registry check sends the user to another verification.
+- **React Native: Send and Receive open on the chain the user has.** With a
+  wallet on a single chain other than Stellar they opened on Stellar, with no
+  address, no assets and no picker to change it.
+- **The co-sign prompt keeps following the request it shows.** A late read of
+  a request confirmed earlier took the place of the one approved since, and
+  the prompt closed on the wrong one.
 
 - **New: `config.fetch`.** The `fetch` every request of the client goes out
   through: the Pollar API, the login status polling and the co-signing
@@ -609,9 +662,9 @@ SDK_WALLET_RECOVERY_REQUIRED` when a co-signed wallet without a recovery
   `{ step: 'submitted', hash, slow: true }`: the outcome strip says it is taking
   longer and that it updates there, and the send, swap and earn modals can be
   closed. Past ten minutes, twice the longest validity window sdk-api builds,
-  the transaction can no longer land and ends as `error` with the new code
-  `TX_NOT_CONFIRMED` ("The network did not confirm this transaction in time, so
-  nothing moved"). Reading stops at logout, at `destroy()` and once another
+  the transaction can no longer land: read once more and still pending, it ends
+  as `error` with the new code `TX_NOT_CONFIRMED` ("The network did not confirm
+  this transaction in time, so nothing moved"). Reading stops at logout, at `destroy()` and once another
   transaction replaces it. An app that polled `getTxStatus` after a `pending`
   outcome can listen to `onTransactionStateChange` instead.
 - **A transaction that asks for confirmation starts without the last outcome.**

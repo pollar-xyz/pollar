@@ -76,3 +76,17 @@ test('a failed read does not count as a change', async () => {
   const waits = await waitsOf([waiting, () => new Error('down'), waiting, done], { 2: 11 * MINUTE });
   assert.deepEqual(waits, [3_000, 1_000, 30_000]);
 });
+
+test('a caller that stops while a read is out hears nothing more of it, and is told at once', async () => {
+  const controller = new AbortController();
+  const updates: RampOrder[] = [];
+  const api = {
+    GET: () => new Promise((resolve) => setTimeout(() => resolve({ data: { content: waiting(Date.now()) } }), 20)),
+  } as unknown as PollarApiClient;
+  const started = Date.now();
+  const polling = pollRampOrder(api, 'o1', { signal: controller.signal, onUpdate: (next) => updates.push(next) });
+  setTimeout(() => controller.abort(), 5);
+  await assert.rejects(polling, { name: 'AbortError' });
+  assert.equal(updates.length, 0);
+  assert.ok(Date.now() - started < 1_000, 'the wait before the next read is not served');
+});

@@ -784,7 +784,18 @@ export function RampWidgetTemplate({
               <span>{copy.loadingRoutes}</span>
             </div>
           ) : countries.length === 0 ? (
-            <div className="pollar-modal-error">{noChains ? copy.noChains : copy.noRoutes}</div>
+            <>
+              <div className="pollar-modal-error">{noChains ? copy.noChains : copy.noRoutes}</div>
+              {!noChains && (
+                <button
+                  type="button"
+                  className="pollar-btn-secondary"
+                  onClick={() => onDirectionChange(onramp ? 'OFFRAMP' : 'ONRAMP')}
+                >
+                  {copy.quick.switchDirection}
+                </button>
+              )}
+            </>
           ) : (
             <>
               <label className="pollar-swap-route-wrap pollar-swap-chain-wrap">

@@ -53,11 +53,12 @@ each; balances, sends and ramps name the chain they act on.
 
 ## Packages
 
-> **0.12.1** is the current release of `@pollar/core`, `@pollar/react` and `@pollar/react-native`, additive on 0.12.0:
+> **0.12.1** is the current release of `@pollar/core`, `@pollar/react` and `@pollar/react-native`, mostly additive on 0.12.0:
 > x402 signing with the Pollar wallet, swaps and Earn on Solana, USDC between the user's own wallets, card funding
-> from Solana, and every modal in English, Spanish and Portuguese. One call changes behavior: `signAuthEntry` asks for
-> the signature confirmation. Coming from 0.11.x or earlier, 0.12 has breaking changes (API v3, ramps as orders): read
-> [UPGRADE.md](./UPGRADE.md) or run `npx @pollar/migrate`. The [CHANGELOG](./CHANGELOG.md) has every release.
+> from Solana, and every modal in English, Spanish and Portuguese. `signAuthEntry` asks for the signature
+> confirmation, and a few closed unions gain a member (`HEDERA`, `cosign_pending`):
+> [UPGRADE.md](./UPGRADE.md#0120---0121) lists what an app on 0.12.0 can notice. Coming from 0.11.x or earlier, 0.12
+> has breaking changes (API v3, ramps as orders): read [UPGRADE.md](./UPGRADE.md) or run `npx @pollar/migrate`. The [CHANGELOG](./CHANGELOG.md) has every release.
 
 ### [`@pollar/core`](./packages/core)
 
