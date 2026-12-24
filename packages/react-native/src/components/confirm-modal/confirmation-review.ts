@@ -18,6 +18,19 @@ export function confirmationReview(
 ): TxReviewData {
   const copy = CONFIRM_COPY[language];
   const reviewCopy = TX_REVIEW_COPY[language];
+  // Neither is a transaction: there is no flow to draw, only what is signed or shown.
+  if (confirmation.kind === 'export_wallet') {
+    return { kind: 'other', title: labelOf(confirmation, copy), lead: copy.exportLead, rows: [] };
+  }
+  if (confirmation.kind === 'sign_message') {
+    return {
+      kind: 'other',
+      title: labelOf(confirmation, copy),
+      lead: copy.messageLead,
+      message: confirmation.message ?? '',
+      rows: [],
+    };
+  }
   return confirmation.buildData
     ? reviewFromBuild(confirmation.buildData, reviewCopy, labelOf(confirmation, copy))
     : reviewFromRequest(

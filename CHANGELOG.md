@@ -22,7 +22,11 @@
 > - `signAuthEntry` passes the signature confirmation, and so does `fundCard`:
 >   a headless app under `'prompt'` with nothing subscribed gets
 >   `SDK_CONFIRMATION_UNAVAILABLE`, and a `cancelled` funding outcome may carry
->   no `funding`.
+>   no `funding`. `fundCard` throws for a failed signature where it answered
+>   `cancelled`.
+> - `client.stellar.sep53.signMessage` and `cosign.recovery.exportWallet` ask
+>   the user first; `cosign.relay`, `relayStamped` and `stamp` are private;
+>   `ConfirmationRequest.kind` gains `sign_message` and `export_wallet`.
 > - Closed unions gain a member, so an exhaustive `switch` or a `Record` over
 >   them needs the new case: `WalletChain`, `RampChain` and `RampAdapterChain`
 >   gain `HEDERA`; `StellarMessageProof`, `Sep10Proof`, `SignAuthEntryOutcome`
@@ -53,6 +57,69 @@
 > - `useCosign().loaded` stays false after a failed read (`loadFailed` says
 >   so), and the co-sign prompt stays open on one.
 
+- **The recovery phrase is shown only after the user confirms, and the device's
+  raw relay is private.** `client.cosign.recovery.exportWallet()` reveals the
+  key to every account of the wallet, and it ran on the call alone. It asks
+  first, under every policy (`'auto'` and an open window included): the prompt
+  is a `ConfirmationRequest` of the new kind `export_wallet`, a no throws
+  `SDK_CONFIRMATION_DECLINED`, and a client with nothing subscribed throws
+  `SDK_CONFIRMATION_UNAVAILABLE`. The recovery modals (web and React Native)
+  show the prompt over themselves and stay as they were on a no.
+  `client.cosign.relay()`, `relayStamped()` and `stamp()` are private: with
+  them any script in the page could have the device stamp an activity of its
+  own choosing (an export, a new credential). Every activity the SDK needs has
+  its own method, and that method builds the one body it is for.
+- **A SEP-53 message is shown before it is signed.**
+  `client.stellar.sep53.signMessage()` passes the signature confirmation, with
+  the message in the prompt (`ConfirmationRequest.kind: 'sign_message'`,
+  `message`); it signed on the call alone, whatever the policy. A wallet that
+  cannot sign a message is told so before any prompt. Two signatures stay
+  outside the confirmation, and `PollarClientConfig.confirmation` says so: a
+  smart (passkey) wallet's send, which the device's passkey prompt confirms,
+  and a SEP-10 challenge, which moves nothing.
+- **`fundCard` answers `cancelled` only when the user declines.** A decline is
+  a no at the confirmation, in the user's own wallet, or a rejected co-sign
+  request. On an external Stellar wallet every other outcome read as
+  `cancelled` too: a wallet that was not connected, a signature the backend
+  refused. Those throw now, a `PollarApiError` with the failure's code when it
+  has one, as the co-signed and bridge paths do (they threw an `Error` whose
+  message was the code). An external Solana wallet's decline is read off the
+  signing call itself, where it was read off the shared transaction state and
+  missed after a fresh login. The card modals show the failure's sentence in
+  the modal's language.
+- **`sendPayment` off Stellar takes an `idempotencyKey`.** On Solana, Polygon
+  and Hedera the key was minted inside the call, so a retry after a response
+  that never arrived was a second payment. Pass the same key when retrying and
+  the backend answers with the transfer it already sent.
+- **The confirmation shows the memo and a token's own amount, values an
+  external wallet's payment, and is not asked for what cannot be signed.** A
+  Stellar payment's memo (text, id or hash) is in the prompt's details. An auth
+  entry for a token transfer shows a decimal amount only when its contract is
+  a known Stellar asset contract; any other token shows the integer the
+  contract counts in (`details.amountBaseUnits`), where every contract was
+  read with 7 decimals. Under a confirmation window, the payment an external
+  Stellar wallet is about to sign counts by its value, read from the built
+  envelope (one payment and nothing else), and a Polygon token is priced
+  whatever the case of its address. `signAuthEntry` and `swapSolana` check
+  that the wallet can sign before they ask. A Stellar transaction the network
+  refuses at once carries its `code` in the outcome and in the transaction
+  state (`TX_INSUFFICIENT_BALANCE`, `TX_NO_TRUSTLINE`), where it had only the
+  raw `resultCode`.
+- **Co-sign: the quorum check names the user's identity, a rejection reads the
+  signing provider first, and recovery keeps the server's codes.**
+  `inspectQuorum()` counted the device as registered when its key hung from
+  any user of the wallet's organization; it must be a credential of the user's
+  own identity, and that identity a root user. `cosign.reject()` reads the
+  request from the signing provider before it cancels, so a vote that
+  completed while its call timed out is not cancelled. A read of the pending
+  requests that left before a vote is not handed to the next caller.
+  `cosign.recovery.status()`, `requestDeviceEnrollment()` and `rejectDevice()`
+  throw the code sdk-api answered with (`RATE_LIMITED`, a suspended user)
+  where every refusal was `SDK_COSIGN_UPSTREAM_ERROR` or
+  `SDK_COSIGN_REQUEST_NOT_FOUND`. Confirming the address the wallet already
+  holds clears it and sets it again: when the second step is refused the
+  address goes back. The throwaway keys of an email recovery and of an export
+  are kept as bytes and overwritten when the call ends.
 - **React Native: a Copy button without a clipboard says so.** The package has
   no clipboard module: copying goes through `platform.copyText`, and
   `usePollar().copyText` rejects when the app passed none. The copy buttons on

@@ -342,6 +342,13 @@ export function TxReview({
       {!detailsOnly && (
         <>
           {data.lead ? <Text style={[styles.lead, { color: colors.muted }]}>{data.lead}</Text> : null}
+          {data.message !== undefined ? (
+            <ScrollView style={[styles.message, { backgroundColor: colors.inputBg }]} nestedScrollEnabled>
+              <Text selectable style={[styles.mono, styles.messageText, { color: colors.text }]}>
+                {data.message}
+              </Text>
+            </ScrollView>
+          ) : null}
           {/* A permission moves nothing: an arrow from the wallet would say otherwise. */}
           {from && to && kind !== 'approve' && (
             <View style={[styles.flow, { backgroundColor: colors.inputBg }]}>
@@ -484,6 +491,8 @@ const styles = StyleSheet.create({
   caption: { fontSize: 13, textAlign: 'center', maxWidth: '100%' },
   arrow: { flexDirection: 'row', alignItems: 'center', height: 44, minWidth: 40, maxWidth: 72, flexBasis: 56, flexShrink: 1 },
   lead: { fontSize: 14, lineHeight: 20, marginTop: -4 },
+  message: { maxHeight: 180, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 },
+  messageText: { fontSize: 13, lineHeight: 19 },
   signIn: { alignItems: 'center', gap: 10, paddingVertical: 16, paddingHorizontal: 12, borderRadius: 10 },
   signInBody: { fontSize: 14, lineHeight: 20, textAlign: 'center' },
   assurances: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 16, rowGap: 6 },

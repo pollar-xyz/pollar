@@ -30,6 +30,8 @@ function harness(
     state?: Partial<typeof STATE>;
     otpInit?: () => Response;
     otpVerify?: () => Response | undefined;
+    confirmExport?: () => Promise<void>;
+    relayFails?: (path: string, body: Record<string, unknown>) => boolean;
   } = {},
 ) {
   const relays: Array<{ path: string; body: Record<string, unknown> }> = [];
@@ -42,9 +44,10 @@ function harness(
       POST: async (_path: string) => ({ data: { content: { id: 'enr-1', expiresAt: 'later' } } }),
     } as never,
     publicKeyHex: async () => DEVICE,
-    stamp: async () => 'device-stamp',
+    confirmExport: extra.confirmExport ?? (async () => undefined),
     relay: async (path, body) => {
       relays.push({ path, body });
+      if (extra.relayFails?.(path, body)) return { status: 400, body: { message: 'refused' } };
       return path === '/public/v1/submit/export_wallet'
         ? {
             status: 200,
@@ -264,4 +267,61 @@ test('a wrong code is its own code, not a raw provider refusal, and the right co
   await assert.rejects(recovery.confirmEmail('user@fixture.invalid'), { code: 'SDK_COSIGN_OTP_INVALID' });
   wrong = false;
   await recovery.confirmEmail('123456789');
+});
+
+test('an export asks the user first: a no reveals nothing and nothing is relayed', async () => {
+  const declined = harness({
+    confirmExport: async () => {
+      throw Object.assign(new Error('SDK_CONFIRMATION_DECLINED'), { code: 'SDK_CONFIRMATION_DECLINED' });
+    },
+  });
+  await assert.rejects(declined.recovery.exportWallet(), { code: 'SDK_CONFIRMATION_DECLINED' });
+  assert.deepEqual(declined.relays, []);
+  assert.equal(declined.crypto.length, 0);
+});
+
+test('a recovery built with nothing to ask the user exports nothing', async () => {
+  const recovery = new CosignRecovery({
+    api: { GET: async () => ({ data: { content: STATE } }) } as never,
+    publicKeyHex: async () => DEVICE,
+    relay: async () => assert.fail('nothing is relayed'),
+    relayStamped: async () => assert.fail('nothing is relayed'),
+    devices: async () => assert.fail('not read'),
+  });
+  await assert.rejects(recovery.exportWallet(), { code: 'SDK_CONFIRMATION_UNAVAILABLE' });
+});
+
+test('an address cleared to confirm it goes back when the confirmed one is refused', async () => {
+  const { recovery, relays } = harness({
+    state: { email: { address: 'User@Fixture.invalid', verified: false } } as never,
+    relayFails: (_path, body) => !!(body.parameters as { verificationToken?: string }).verificationToken,
+  });
+  await recovery.startEmail('user@fixture.invalid');
+  await assert.rejects(recovery.confirmEmail('123456789'), { code: 'SDK_COSIGN_UPSTREAM_ERROR' });
+  assert.deepEqual(
+    relays.map((r) => (r.body.parameters as { userEmail: string }).userEmail),
+    ['', 'user@fixture.invalid', 'User@Fixture.invalid'],
+    'cleared, refused with the code, then put back as it was',
+  );
+});
+
+test("a refusal from sdk-api keeps its own code, and falls back to the call's when it has none", async () => {
+  const refusing = (error: unknown) =>
+    new CosignRecovery({
+      api: {
+        GET: async () => ({ error, response: { status: 403 } }),
+        POST: async () => ({ error, response: { status: 403 } }),
+      } as never,
+      publicKeyHex: async () => DEVICE,
+      relay: async () => assert.fail('nothing is relayed'),
+      relayStamped: async () => assert.fail('nothing is relayed'),
+      devices: async () => assert.fail('not read'),
+    });
+  await assert.rejects(refusing({ code: 'SDK_USER_SUSPENDED' }).status(), { code: 'SDK_USER_SUSPENDED' });
+  await assert.rejects(refusing({ code: 'RATE_LIMITED' }).requestDeviceEnrollment(), { code: 'RATE_LIMITED' });
+  await assert.rejects(refusing({ code: 'SDK_COSIGN_DEVICE_NOT_ENROLLED' }).rejectDevice('enr-1'), {
+    code: 'SDK_COSIGN_DEVICE_NOT_ENROLLED',
+  });
+  await assert.rejects(refusing({}).status(), { code: 'SDK_COSIGN_UPSTREAM_ERROR' });
+  await assert.rejects(refusing({}).rejectDevice('enr-1'), { code: 'SDK_COSIGN_REQUEST_NOT_FOUND' });
 });

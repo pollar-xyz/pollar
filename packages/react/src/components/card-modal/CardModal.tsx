@@ -4,6 +4,7 @@ import {
   isPollarApiError,
   isPollarNetworkError,
   startBackoffPoll,
+  transactionErrorMessage,
   type CardBalance,
   type CardDepositAddress,
   type CardFunding,
@@ -138,7 +139,7 @@ function groupPan(pan: string): string {
 }
 
 /** The provider's own words when it rejected something; our code otherwise. */
-function errorText(e: unknown, fallback: string, copy: CardCopy): string {
+function errorText(e: unknown, fallback: string, copy: CardCopy, language: PollarLanguage): string {
   if (isPollarApiError(e)) {
     const known = copy.errors[e.code];
     if (known) return known;
@@ -157,7 +158,9 @@ function errorText(e: unknown, fallback: string, copy: CardCopy): string {
     if (typeof providerMessage === 'string' && providerMessage) return providerMessage;
     const message = e.body.message;
     if (typeof message === 'string' && message) return message;
-    return e.code;
+    // A funding payment that could not be signed or sent fails with a transaction code: its sentence, when it has one.
+    const signing = transactionErrorMessage(e.code, e.details, language);
+    return signing === transactionErrorMessage(null, null, language) ? e.code : signing;
   }
   if (isPollarNetworkError(e)) return copy.networkError;
   return e instanceof Error && e.message ? e.message : fallback;
@@ -221,6 +224,8 @@ export function CardModal({ onClose, initial }: CardModalProps) {
   // Read by the first load's error: a language that settles later must not load the card again.
   const copyRef = useRef(copy);
   copyRef.current = copy;
+  const languageRef = useRef(language);
+  languageRef.current = language;
 
   // --- Loading ----------------------------------------------------------------
   const loadHolder = useCallback(async () => {
@@ -272,7 +277,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
       } catch (e) {
         if (!cancelled) {
           setProviders((cur) => cur ?? []);
-          setError(errorText(e, copyRef.current.failed.load, copyRef.current));
+          setError(errorText(e, copyRef.current.failed.load, copyRef.current, languageRef.current));
           setLoadFailed(true);
         }
       }
@@ -338,7 +343,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
       // A step the platform asks for opens in place of the modal; anything else is shown.
       const step = requiredCardStep(e);
       if (step) openStep(step);
-      else setError(errorText(e, fallback, copy));
+      else setError(errorText(e, fallback, copy, language));
     } finally {
       setBusy(null);
     }

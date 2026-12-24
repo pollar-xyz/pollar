@@ -1180,6 +1180,8 @@ Stellar, Solana and Polygon request on the device before voting (Hedera testnet 
 - `client.cosign.switchCustody(to)` moves the wallet between co-signed and self-custody, and
   `client.cosign.migrateWallets(custody?)` moves the wallets Pollar still holds to co-signed custody.
 - `client.cosign.recovery` adds and uses recovery methods (passkeys, email code, device enrollment, phrase export).
+  `exportWallet()` asks the user before it reveals the phrase, under every policy: a `ConfirmationRequest` of kind
+  `export_wallet`, `SDK_CONFIRMATION_DECLINED` on a no, `SDK_CONFIRMATION_UNAVAILABLE` with nothing subscribed.
 - `getCosignState()` / `onCosignStateChange()` report the co-sign state.
 - Each browser origin and each app install holds its own device key, so the same user on another site or install starts
   out not enrolled. `client.cosign.isDeviceEnrolled()` says whether this device is one of the wallet's devices. A
@@ -1209,7 +1211,9 @@ client.onConfirmationRequest((pending) => {
 ```
 
 Under `'prompt'` a signing call fails with `SDK_CONFIRMATION_UNAVAILABLE` while nothing is subscribed, rather than
-signing unasked. `getPendingConfirmations()` returns the current list. `cosignRefusalMessage()` and
+signing unasked. A SEP-53 message (`kind: 'sign_message'`, the text in `request.message`) passes it like a transaction.
+Two signatures do not: a smart (passkey) wallet's send, which the device's passkey prompt confirms, and a SEP-10
+challenge, which proves the account and moves nothing. `getPendingConfirmations()` returns the current list. `cosignRefusalMessage()` and
 `appUnavailableMessage()` turn a refused co-sign or an unavailable app into text for the user.
 
 ---

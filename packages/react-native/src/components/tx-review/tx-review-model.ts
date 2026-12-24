@@ -44,6 +44,8 @@ export interface TxReviewData {
     | 'other';
   /** One line under the title that says what the action is for, when the title alone does not. */
   lead?: string;
+  /** A text the wallet signs as it is, shown whole: the user reads it before confirming. */
+  message?: string;
   from?: TxParty;
   to?: TxParty;
   /**
@@ -449,6 +451,19 @@ export function reviewFromRequest(parts: SigningRequestParts, copy: TxReviewCopy
   if (data.kind !== 'other' && data.from?.amount) rows.push({ label: copy.rows.amount, value: withAsset(data.from) });
   if (data.kind === 'swap' && data.to?.amount)
     rows.push({ label: data.to.minimum ? copy.rows.receiveMin : copy.rows.amount, value: withAsset(data.to) });
+  const baseUnits = asString(details.amountBaseUnits);
+  if (baseUnits) rows.push({ label: copy.rows.amountBaseUnits, value: baseUnits, mono: true });
+  // A memo is `{ type, value }` on a Stellar payment; an id or a hash says which it is, since it routes the funds.
+  const memo = details.memo as { type?: unknown; value?: unknown } | undefined;
+  const memoValue = asString(memo?.value);
+  if (memoValue) {
+    const memoType = asString(memo?.type);
+    rows.push({
+      label: copy.rows.memo,
+      value: memoType && memoType !== 'text' ? `${memoValue} (${memoType})` : memoValue,
+      copyValue: memoValue,
+    });
+  }
   if (via) rows.push({ label: copy.rows.via, value: displayName(via) });
   rows.push(...mintRows);
   const contract = asString(details.contractId);

@@ -37,6 +37,47 @@ unattended sets `AUTO` in the dashboard, or `WINDOW` with a USD cap. When the
 user says no the outcome is `{ status: 'cancelled' }` without `funding`
 (`CardFundingOutcome`), so read `funding` only after checking it.
 
+`fundCard` answers `{ status: 'cancelled' }` only when the user declined: at
+the confirmation, in their own wallet, or by rejecting the co-sign request. Any
+other failure to sign or send the payment throws, a `PollarApiError` with the
+failure's `code` when it has one and an `Error` otherwise. On an external
+Stellar wallet those failures used to come back as `cancelled`, so an app that
+treated `cancelled` as "try again later" for them now catches the error; the
+co-signed and bridge paths, which threw an `Error` whose message was the code,
+throw a `PollarApiError` with that code.
+
+Two more calls ask the user before they act. `client.stellar.sep53.signMessage`
+passes the signature confirmation with the message shown, and
+`client.cosign.recovery.exportWallet()` asks before it reveals the recovery
+phrase, under every policy, `'auto'` included. With the provider mounted the
+prompt appears by itself. A headless client shows it from
+`client.onConfirmationRequest()`: `ConfirmationRequest.kind` gains
+`'sign_message'` (the text is in `message`) and `'export_wallet'`, so a
+`switch` over `kind` needs both. With nothing subscribed `signMessage` answers
+`{ status: 'error', code: 'SDK_CONFIRMATION_UNAVAILABLE' }` under `'prompt'`
+and `exportWallet` throws that code under any policy; a no is
+`SDK_CONFIRMATION_DECLINED` in both. Two signatures do not pass through the
+confirmation: a smart (passkey) wallet's send, which the passkey prompt of the
+device confirms, and a SEP-10 challenge (`client.stellar.sep10.sign`), which
+proves the account and moves nothing.
+
+`client.cosign.relay()`, `relayStamped()` and `stamp()` are no longer public.
+They let any caller have the device stamp an arbitrary activity. Use the
+method for what you were relaying: `cosign.approve()` and `reject()` for a
+request, `cosign.recovery.*` for passkeys, email, devices and the export,
+`cosign.revokeDevice()`, `cosign.switchCustody()` and `cosign.inspectQuorum()`.
+
+`cosign.recovery.status()`, `requestDeviceEnrollment()` and `rejectDevice()`
+throw the code the server answered with when it sent one (for example
+`RATE_LIMITED`); code that matched `SDK_COSIGN_UPSTREAM_ERROR` or
+`SDK_COSIGN_REQUEST_NOT_FOUND` on them keeps those as the fallback when the
+answer carries no code.
+
+`sendPayment` on Solana, Polygon and Hedera takes an optional
+`idempotencyKey`. An app that retries a payment after a timeout passes the same
+key on the retry, and the backend answers with the transfer it already sent.
+Nothing changes for a call without it.
+
 On a co-signed wallet the device now reads a Stellar transaction and refuses
 one that is not what its request describes, and a signing call refuses a
 request that is not what it asked for: both end in

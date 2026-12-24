@@ -14,6 +14,7 @@ import type {
   RecoveryPasskeyCeremony,
 } from '../types';
 import { PollarApiError } from '../types';
+import { content } from './api-content';
 import { bytesToHex, compressedPublicKeyHex, encodeStamp, rawSignatureToDer } from './encoding';
 import { checkCustodySwitchStep, type CustodySwitchStep } from './custody';
 import { CosignRecovery } from './recovery';
@@ -61,6 +62,8 @@ export interface CosignManagerDeps {
   recoveryPasskey?: RecoveryPasskeyCeremony;
   /** PollarClientConfig.fetch, for the recovery calls that go out without the API client. */
   fetch?: typeof fetch;
+  /** Asks the user before the recovery phrase is revealed; rejects when they decline. Without it nothing is exported. */
+  confirmExport?: () => Promise<void>;
 }
 
 const SCHEME = 'SIGNATURE_SCHEME_TK_API_P256';
@@ -97,16 +100,6 @@ function accountsOf(value: unknown): { walletId: string; accounts: Array<Record<
   return { walletId, accounts };
 }
 
-function apiError(error: unknown, fallback: string, httpStatus?: number): PollarApiError {
-  const body = isRecord(error) ? error : {};
-  return new PollarApiError(stringField(body, 'code') ?? fallback, httpStatus ? { ...body, httpStatus } : body);
-}
-
-function content<T>(res: { data?: { content?: T }; error?: unknown; response?: Response }, fallback: string): T {
-  if (res.error || res.data?.content === undefined) throw apiError(res.error, fallback, res.response?.status);
-  return res.data.content;
-}
-
 export class CosignManager {
   private readonly deps: CosignManagerDeps;
   private _publicKeyHex: string | null = null;
@@ -118,12 +111,12 @@ export class CosignManager {
     this.recovery = new CosignRecovery({
       api: deps.api,
       publicKeyHex: () => this.publicKeyHex(),
-      stamp: (body) => this.stamp(body),
       relay: (path, body) => this.relay(path, body),
       relayStamped: (path, body, stamp, stampHeader) => this.relayStamped(path, body, stamp, stampHeader),
       devices: () => this.devices(),
       ...(deps.recoveryPasskey ? { passkey: deps.recoveryPasskey } : {}),
       ...(deps.fetch ? { fetch: deps.fetch } : {}),
+      ...(deps.confirmExport ? { confirmExport: deps.confirmExport } : {}),
     });
   }
 
@@ -148,7 +141,7 @@ export class CosignManager {
   }
 
   /** The `X-Stamp` value for a request body this device signs. */
-  async stamp(body: string): Promise<string> {
+  private async stamp(body: string): Promise<string> {
     const publicKey = await this.publicKeyHex();
     const raw = await this.deps.keyManager.sign(new TextEncoder().encode(body));
     return encodeStamp({ publicKey, scheme: SCHEME, signature: bytesToHex(rawSignatureToDer(raw)) });
@@ -164,9 +157,10 @@ export class CosignManager {
     // One read at a time: the provider and a modal both ask on mount (twice
     // each under React's strict mode).
     if (!this._pendingRead) {
-      this._pendingRead = this.readPending().finally(() => {
-        this._pendingRead = null;
+      const read = this.readPending().finally(() => {
+        if (this._pendingRead === read) this._pendingRead = null;
       });
+      this._pendingRead = read;
     }
     return this._pendingRead;
   }
@@ -197,6 +191,8 @@ export class CosignManager {
       await this.deps.api.POST('/cosign/requests/{id}/cancel', { params: { path: { id } } }),
       'SDK_COSIGN_REQUEST_NOT_FOUND',
     );
+    // A read that left before this answer lists the request as pending: the next caller reads again.
+    this._pendingRead = null;
     this.deps.onRequest(request);
     return request;
   }
@@ -209,8 +205,10 @@ export class CosignManager {
    * Stamp a signing request with the device key and hand it to sdk-api to
    * forward. The body is serialized once here; the stamp covers those exact
    * bytes, so nothing between the device and the signing provider can change them.
+   * Private: a caller that could relay any body would have this device sign any
+   * activity without the user; each public method builds the one body it is for.
    */
-  async relay(
+  private async relay(
     path: CosignRelayPath,
     body: Record<string, unknown>,
     options?: { requestId?: string },
@@ -226,12 +224,14 @@ export class CosignManager {
       }),
       'SDK_COSIGN_UPSTREAM_ERROR',
     );
+    // A read that left before this vote lists the request as pending: the next caller reads again.
+    if (options?.requestId) this._pendingRead = null;
     if (result.request) this.deps.onRequest(result.request);
     return result;
   }
 
   /** Forward a body another credential stamped (a passkey, an OTP session), unchanged. */
-  async relayStamped(
+  private async relayStamped(
     path: CosignRelayPath,
     body: string,
     stamp: string,
@@ -481,11 +481,12 @@ export class CosignManager {
 
   /**
    * Vote no. Final: a rejected request can never be approved. The request is
-   * read first: a copy the caller holds can be stale (a vote that completed
-   * while its call timed out), and only a request still pending is cancelled.
+   * read first, from the signing provider: a copy the caller holds can be stale
+   * (a vote that completed while its call timed out), and so can sdk-api's until
+   * it reads the activity. Only a request still pending is cancelled.
    */
   async reject(target: CosignRequest | string): Promise<CosignRequest> {
-    const request = await this.get(typeof target === 'string' ? target : target.id);
+    const request = await this.get(typeof target === 'string' ? target : target.id, { sync: true });
     if (request.status !== 'PENDING') throw new PollarApiError('SDK_COSIGN_REQUEST_NOT_PENDING', { status: request.status });
     return this.cancel(request.id);
   }
@@ -666,7 +667,7 @@ export class CosignManager {
   }
 
   private async readQuorum(): Promise<CosignQuorumReport> {
-    const { subOrgId, custody, devices } = await this.devices();
+    const { subOrgId, endUserId, custody, devices } = await this.devices();
     if (!subOrgId || !custody) return { ok: false, reason: 'this user has no co-signed wallet' };
     // The relay forwards only an enrolled device's stamp, so a device that is
     // not enrolled cannot read the quorum. No threshold in the report keeps
@@ -688,21 +689,31 @@ export class CosignManager {
     if (!isRecord(data)) return { ok: false, reason: `the signing provider answered ${res.status} without organization data` };
     const quorum = isRecord(data.rootQuorum) ? data.rootQuorum : {};
     const threshold = typeof quorum.threshold === 'number' ? quorum.threshold : 0;
-    const rootUsers = Array.isArray(quorum.userIds) ? quorum.userIds.length : 0;
+    const rootUserIds: unknown[] = Array.isArray(quorum.userIds) ? quorum.userIds : [];
+    const rootUsers = rootUserIds.length;
     const devicePublicKey = (await this.publicKeyHex()).toLowerCase();
     const users: unknown[] = Array.isArray(data.users) ? data.users : [];
-    const deviceRegistered = users.some((user) => {
-      const keys: unknown[] = isRecord(user) && Array.isArray(user.apiKeys) ? user.apiKeys : [];
-      return keys.some(
-        (key) => (stringField(isRecord(key) ? key.credential : undefined, 'publicKey') ?? '').toLowerCase() === devicePublicKey,
-      );
-    });
+    // The key counts only on the user's own identity, and only while that identity is a root user: a key on any
+    // other user of the sub-org votes for nobody.
+    const deviceRegistered =
+      !!endUserId &&
+      rootUserIds.includes(endUserId) &&
+      users.some((user) => {
+        if (stringField(user, 'userId') !== endUserId) return false;
+        const keys: unknown[] = isRecord(user) && Array.isArray(user.apiKeys) ? user.apiKeys : [];
+        return keys.some(
+          (key) =>
+            (stringField(isRecord(key) ? key.credential : undefined, 'publicKey') ?? '').toLowerCase() === devicePublicKey,
+        );
+      });
     const ok = threshold === expected.threshold && rootUsers === expected.rootUsers && deviceRegistered;
     return ok
       ? { ok: true, custody, threshold, rootUsers, deviceRegistered }
       : {
           ok: false,
-          reason: `the sub-organization is not the expected ${expected.threshold}-of-${expected.rootUsers} quorum`,
+          reason: deviceRegistered
+            ? `the sub-organization is not the expected ${expected.threshold}-of-${expected.rootUsers} quorum`
+            : "this device's key is not a credential of the wallet's root user",
           custody,
           threshold,
           rootUsers,

@@ -231,7 +231,13 @@ export function RecoveryModal({ onClose }: RecoveryModalProps) {
         }
         onExport={() =>
           void run('export', async () => {
-            setPhrase(await recovery.exportWallet());
+            try {
+              setPhrase(await recovery.exportWallet());
+            } catch (err) {
+              // The user said no at the prompt: there is nothing to report back to them.
+              if (isPollarApiError(err) && err.code === 'SDK_CONFIRMATION_DECLINED') return;
+              throw err;
+            }
           })
         }
         onClose={onClose}

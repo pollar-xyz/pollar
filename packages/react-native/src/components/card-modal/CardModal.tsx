@@ -2,6 +2,7 @@ import {
   isPollarApiError,
   isPollarNetworkError,
   startBackoffPoll,
+  transactionErrorMessage,
   type CardBalance,
   type CardDepositAddress,
   type CardFunding,
@@ -16,6 +17,7 @@ import {
   type CardRequirements,
   type CardSecrets,
   type CardTransaction,
+  type PollarLanguage,
 } from '@pollar/core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -130,7 +132,7 @@ function groupPan(pan: string): string {
 }
 
 /** The provider's own words when it rejected something; our code otherwise. */
-function errorText(e: unknown, fallback: string, copy: CardCopy): string {
+function errorText(e: unknown, fallback: string, copy: CardCopy, language: PollarLanguage): string {
   if (isPollarApiError(e)) {
     const known = copy.errors[e.code];
     if (known) return known;
@@ -149,7 +151,9 @@ function errorText(e: unknown, fallback: string, copy: CardCopy): string {
     if (typeof providerMessage === 'string' && providerMessage) return providerMessage;
     const message = e.body.message;
     if (typeof message === 'string' && message) return message;
-    return e.code;
+    // A funding payment that could not be signed or sent fails with a transaction code: its sentence, when it has one.
+    const signing = transactionErrorMessage(e.code, e.details, language);
+    return signing === transactionErrorMessage(null, null, language) ? e.code : signing;
   }
   if (isPollarNetworkError(e)) return copy.networkError;
   return e instanceof Error && e.message ? e.message : fallback;
@@ -319,7 +323,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
       } catch (e) {
         if (!mounted.current) return;
         setProviders((cur) => cur ?? []);
-        setError(errorText(e, copy.failed.load, copy));
+        setError(errorText(e, copy.failed.load, copy, language));
         setLoadFailed(true);
       }
     })();
@@ -383,7 +387,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
       if (!mounted.current) return;
       const step = requiredCardStep(e);
       if (step) openStep(step);
-      else setError(errorText(e, fallback, copy));
+      else setError(errorText(e, fallback, copy, language));
     } finally {
       if (mounted.current) setBusy(null);
     }

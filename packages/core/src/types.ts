@@ -404,8 +404,15 @@ export interface PollarClientConfig {
    * Unset, the app's dashboard setting applies, and that defaults to
    * `'prompt'`. Set, the stricter of this and the dashboard setting applies.
    * A ramp leg always asks, whatever the policy, except a provider's sign-in,
-   * which moves nothing: `'auto'` approves it (`autoApproveSignIn`). The same
-   * code works on testnet and mainnet.
+   * which moves nothing: `'auto'` approves it (`autoApproveSignIn`). Showing
+   * the wallet's recovery phrase (`cosign.recovery.exportWallet`) always asks
+   * too. The same code works on testnet and mainnet.
+   *
+   * Two signatures do not pass through it. A smart (passkey) wallet's send is
+   * confirmed by the passkey prompt of the device, which is the signature
+   * itself. A SEP-10 challenge (`stellar.sep10.sign`) proves the account to a
+   * verifier and moves nothing: the backend refuses one the network could
+   * accept as a transaction, and an external wallet shows it in its own prompt.
    */
   confirmation?: ConfirmationPolicy;
   /**
@@ -422,12 +429,18 @@ export type ConfirmationPolicy = 'auto' | 'prompt' | { window: { seconds: number
 /** What a signing call is about to do, shown to the user under `confirmation: 'prompt'`. */
 export interface ConfirmationRequest {
   id: string;
-  kind: 'sign' | 'sign_and_send' | 'build_sign_submit' | 'sign_auth_entry';
+  /**
+   * `sign_message`: a SEP-53 message, in `message`. `export_wallet`: the wallet's recovery phrase is about to be
+   * shown; it signs nothing, and it asks under every policy.
+   */
+  kind: 'sign' | 'sign_and_send' | 'build_sign_submit' | 'sign_auth_entry' | 'sign_message' | 'export_wallet';
   network: 'STELLAR' | 'SOLANA' | 'POLYGON' | 'HEDERA';
   /** The unsigned Stellar envelope, when the call carries one. */
   unsignedXdr?: string;
   /** `sign_auth_entry`: the unsigned Soroban authorization entry (base64 XDR). */
   authEntryXdr?: string;
+  /** `sign_message`: the text the wallet signs. */
+  message?: string;
   /** The build this signature completes, when the client built it. */
   buildData?: TxBuildContent;
   operation?: string;
@@ -942,6 +955,8 @@ export type SendPaymentParams =
       /** Omit for native SOL; otherwise the SPL mint to transfer. */
       mint?: string | null;
       options?: undefined;
+      /** Names this one payment: a retry with the same key returns the transfer already sent. */
+      idempotencyKey?: string;
     }
   | {
       chain: 'POLYGON';
@@ -951,6 +966,8 @@ export type SendPaymentParams =
       /** Omit for native POL; otherwise the ERC-20 contract to transfer (named `mint` like Solana's). */
       mint?: string | null;
       options?: undefined;
+      /** Names this one payment: a retry with the same key returns the transfer already sent. */
+      idempotencyKey?: string;
     }
   | {
       chain: 'HEDERA';
@@ -961,6 +978,8 @@ export type SendPaymentParams =
       /** Omit for HBAR; otherwise the HTS token id (`0.0.N`) to transfer (named `mint` like Solana's). */
       mint?: string | null;
       options?: undefined;
+      /** Names this one payment: a retry with the same key returns the transfer already sent. */
+      idempotencyKey?: string;
     };
 
 export type SubmitOutcome =
@@ -1841,7 +1860,7 @@ export type CardProviderRegistrationSubmitted = Pick<CardProviderRegistration, '
 /**
  * Outcome of {@link PollarClient.fundCard}: `cancelled` when the user declined,
  * at the confirmation (no funding was created, so there is none to return) or
- * when signing (an external wallet, or a co-signed wallet's request rejected), and
+ * when signing (in their own wallet, or by rejecting a co-signed wallet's request), and
  * `cosign_pending` when a co-signed wallet's request waits for the app to vote it
  * (`cosignManual: true`); the funding goes on by itself once it is approved.
  */

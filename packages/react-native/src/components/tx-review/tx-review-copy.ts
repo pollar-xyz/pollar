@@ -69,6 +69,9 @@ export const TX_REVIEW_COPY: Record<
       rawTx: string;
       txHash: string;
       deliversTo: string;
+      memo: string;
+      /** An amount whose token decimals are not known: the integer the contract counts in. */
+      amountBaseUnits: string;
       call: (n: number) => string;
     };
     viewOnExplorer: string;
@@ -142,6 +145,8 @@ export const TX_REVIEW_COPY: Record<
       rawTx: 'Raw transaction',
       txHash: 'Transaction hash',
       deliversTo: 'Delivers to',
+      memo: 'Memo',
+      amountBaseUnits: 'Amount (smallest units of the token)',
       call: (n) => `Call ${n}`,
     },
     viewOnExplorer: 'View on explorer',
@@ -214,6 +219,8 @@ export const TX_REVIEW_COPY: Record<
       rawTx: 'Transacción en bruto',
       txHash: 'Hash de la transacción',
       deliversTo: 'Entrega en',
+      memo: 'Memo',
+      amountBaseUnits: 'Monto (unidades mínimas del token)',
       call: (n) => `Llamada ${n}`,
     },
     viewOnExplorer: 'Ver en el explorador',
@@ -286,6 +293,8 @@ export const TX_REVIEW_COPY: Record<
       rawTx: 'Transação bruta',
       txHash: 'Hash da transação',
       deliversTo: 'Entrega em',
+      memo: 'Memo',
+      amountBaseUnits: 'Valor (unidades mínimas do token)',
       call: (n) => `Chamada ${n}`,
     },
     viewOnExplorer: 'Ver no explorador',

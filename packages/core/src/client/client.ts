@@ -883,6 +883,7 @@ export class PollarClient {
       onRequest: (request) => this._noteCosignRequest(request),
       ...(config.recoveryPasskey ? { recoveryPasskey: config.recoveryPasskey } : {}),
       ...(this._fetch ? { fetch: this._fetch } : {}),
+      confirmExport: () => this._confirmWalletExport(),
     });
 
     // Stellar SEP ownership-proof namespace. Thin object over the private
@@ -3348,6 +3349,26 @@ export class PollarClient {
    * `getWallet` and `getWallets` so the two can never disagree about how a
    * given custody is presented.
    */
+  /**
+   * The outcomes that ended in the user's own wallet: it was asked to sign and did not. A caller that tells a
+   * decline from a failure ({@link fundCard}) asks here, since the outcome itself reads like any other error.
+   */
+  private readonly _walletRefusals = new WeakSet<object>();
+
+  private _walletRefused<T extends { status: 'error' }>(outcome: T): T {
+    this._walletRefusals.add(outcome);
+    return outcome;
+  }
+
+  /** A funding payment that failed for a reason other than a decline: an error with its code when it has one. */
+  private _fundingError(outcome: { code?: string | undefined; details?: string; message?: string }): Error {
+    if (!outcome.code) return new Error(outcome.message ?? outcome.details ?? 'Failed to send the funding payment');
+    return new PollarApiError(outcome.code, {
+      ...(outcome.details && { details: outcome.details }),
+      ...(outcome.message && { message: outcome.message }),
+    });
+  }
+
   /** The outcome a signing call returns for a user with no wallet yet. */
   private _walletRequired(): { status: 'error'; code: string; details: string } {
     return { status: 'error', code: WALLET_REQUIRED_CODE, details: 'This user has no wallet yet. Call createWallet().' };
@@ -3499,7 +3520,7 @@ export class PollarClient {
           ...(buildData && { buildData }),
           ...(details && { details }),
         });
-        return { status: 'error', ...(details && { details }) };
+        return this._walletRefused({ status: 'error', ...(details && { details }) });
       }
     }
 
@@ -3610,19 +3631,29 @@ export class PollarClient {
   async signAuthEntry(entryXdr: string, options: { validUntilLedger: number }): Promise<SignAuthEntryOutcome> {
     const noSigner = this._externalSignerMissing();
     if (noSigner) return noSigner;
-    if (this._stellarWallet()?.type !== 'smart') {
-      const answer = await this._confirm(await this._authEntryConfirmation(entryXdr));
-      if (!answer.ok) return { status: 'error', code: answer.code, details: answer.details };
+    // Smart-wallet (C-address/passkey) sessions sign auth entries with their
+    // passkey credential, NOT the embedded endpoint. Standalone signAuthEntry
+    // doesn't run that ceremony, so return an explicit, actionable error instead
+    // of silently POSTing to /tx/sign-auth-entry (which would sign with the wrong
+    // key / 4xx). Mirrors the smart guards on the signing paths.
+    if (this._stellarWallet()?.type === 'smart') {
+      return {
+        status: 'error',
+        details: 'signAuthEntry is not supported for smart (passkey) wallets in this SDK build.',
+      };
     }
-    // External adapter: the provider signs the entry directly. Skip it for a
-    // smart-wallet session (passkey-signed) so a stale/foreign adapter can't
-    // hijack signing - consistent with the type-first signing paths.
+    // Before the prompt: a user with no wallet, or a wallet that cannot sign an entry, is never asked to confirm one.
     const stellarAdapter = this._stellarAdapter();
-    if (stellarAdapter) {
-      const accountToSign = this._stellarWallet()?.address;
-      if (!stellarAdapter.signAuthEntry) {
-        throw new Error(`[PollarClient] wallet adapter "${stellarAdapter.type}" cannot sign a Soroban auth entry`);
-      }
+    if (stellarAdapter && !stellarAdapter.signAuthEntry) {
+      throw new Error(`[PollarClient] wallet adapter "${stellarAdapter.type}" cannot sign a Soroban auth entry`);
+    }
+    const address = this._stellarWallet()?.address;
+    if (!stellarAdapter && !address) return this._walletRequired();
+    const answer = await this._confirm(await this._authEntryConfirmation(entryXdr));
+    if (!answer.ok) return { status: 'error', code: answer.code, details: answer.details };
+    // External adapter: the provider signs the entry directly.
+    if (stellarAdapter?.signAuthEntry) {
+      const accountToSign = address;
       try {
         const { signedAuthEntry } = await stellarAdapter.signAuthEntry(entryXdr, {
           // Pass the CURRENT network (like signTx) so an external adapter signs
@@ -3638,20 +3669,7 @@ export class PollarClient {
       }
     }
 
-    // Smart-wallet (C-address/passkey) sessions sign auth entries with their
-    // passkey credential, NOT the embedded endpoint. Standalone signAuthEntry
-    // doesn't run that ceremony, so return an explicit, actionable error instead
-    // of silently POSTing to /tx/sign-auth-entry (which would sign with the wrong
-    // key / 4xx). Mirrors the smart guards on the signing paths.
-    if (this._stellarWallet()?.type === 'smart') {
-      return {
-        status: 'error',
-        details: 'signAuthEntry is not supported for smart (passkey) wallets in this SDK build.',
-      };
-    }
-
     // Embedded path: backend enforces the app's auth-entry policy, then signs.
-    const address = this._stellarWallet()?.address;
     if (!address) return this._walletRequired();
     try {
       const { data, error } = await this._api.POST('/tx/sign-auth-entry', {
@@ -3695,10 +3713,13 @@ export class PollarClient {
 
     // External adapter signs directly (smart already returned above).
     const stellarAdapter = this._stellarAdapter();
-    if (stellarAdapter) {
-      if (!stellarAdapter.signStellarMessage) {
-        return { status: 'error', details: `Wallet "${stellarAdapter.type}" does not support message signing (SEP-53).` };
-      }
+    if (stellarAdapter && !stellarAdapter.signStellarMessage) {
+      return { status: 'error', details: `Wallet "${stellarAdapter.type}" does not support message signing (SEP-53).` };
+    }
+    // A signed message can stand for the user anywhere it is accepted: they read it first, like a transaction.
+    const answer = await this._confirm({ kind: 'sign_message', network: 'STELLAR', operation: 'sign_message', message });
+    if (!answer.ok) return { status: 'error', code: answer.code, details: answer.details };
+    if (stellarAdapter?.signStellarMessage) {
       try {
         const { signature, signerAddress } = await stellarAdapter.signStellarMessage(message, {
           networkPassphrase: this._networkPassphrase(),
@@ -3963,6 +3984,16 @@ export class PollarClient {
     }
   }
 
+  /**
+   * Revealing the recovery phrase asks under every policy, `'auto'` and an open window included: no amount bounds
+   * what the phrase gives away.
+   */
+  private async _confirmWalletExport(): Promise<void> {
+    const network = this.getWallets()[0]?.chain ?? 'STELLAR';
+    const answer = await this._askUser({ kind: 'export_wallet', network, operation: 'export_wallet' });
+    if (!answer.ok) throw new PollarApiError(answer.code, { details: answer.details });
+  }
+
   private _askUser(input: Omit<ConfirmationRequest, 'id' | 'createdAt'>): Promise<ConfirmationAnswer> {
     if (this._confirmationListeners.size === 0) {
       return Promise.resolve({
@@ -4078,21 +4109,17 @@ export class PollarClient {
 
   /**
    * What the confirmation shows for an auth entry: a token transfer with its
-   * destination and amount, and the asset when the contract is the Stellar asset
-   * contract of a priced asset (the window counts it then); otherwise the bare
-   * entry, which always asks.
+   * destination, and its asset and decimal amount when the contract is the
+   * Stellar asset contract of a priced asset (the window counts it then). A
+   * transfer on any other contract shows the amount in the token's base units
+   * (`amountBaseUnits`), and any other entry is shown bare; both always ask.
    */
   private async _authEntryConfirmation(entryXdr: string): Promise<Omit<ConfirmationRequest, 'id' | 'createdAt'>> {
     const base = { kind: 'sign_auth_entry' as const, network: 'STELLAR' as const, authEntryXdr: entryXdr };
     const transfer = authEntryTransfer(entryXdr);
     if (!transfer) return { ...base, operation: 'invoke_contract' };
     const contract = encodeStellarAddress('contract', transfer.contract);
-    const details: Record<string, unknown> = {
-      destination: transfer.to,
-      amount: formatStroops(transfer.amount),
-      asset: contract,
-      contract,
-    };
+    const details: Record<string, unknown> = { destination: transfer.to, asset: contract, contract };
     const passphrase = this._networkPassphrase();
     for (const price of await this._usdPrices()) {
       if (price.chain !== 'STELLAR') continue;
@@ -4100,9 +4127,12 @@ export class PollarClient {
       if (id && id.every((b, i) => b === transfer.contract[i])) {
         details.asset = price.asset === 'native' ? 'XLM' : price.asset.split(':')[0];
         details.assetKey = price.asset;
+        // A Stellar asset contract counts in stroops; any other token's decimals are not known here.
+        details.amount = formatStroops(transfer.amount);
         break;
       }
     }
+    if (details.amount === undefined) details.amountBaseUnits = transfer.amount.toString();
     return { ...base, operation: 'transfer', details };
   }
 
@@ -4569,17 +4599,20 @@ export class PollarClient {
           });
           return this._awaitTxConfirmation(hash, 'submitting', buildData, outcomeExtra);
         }
+        const code = onChainErrorCode(resultCode);
         this._setTransactionState({
           step: 'error',
           phase: 'submitting',
           ...(buildData && { buildData }),
           ...(resultCode && { details: resultCode }),
+          ...(code && { code }),
         });
         return {
           status: 'error',
           hash,
           ...outcomeExtra,
           ...(resultCode && { details: resultCode, resultCode }),
+          ...(code && { code }),
         };
       }
       const { details, code, message } = this._resolveTxApiError(error, data);
@@ -4709,17 +4742,20 @@ export class PollarClient {
           return this._awaitTxConfirmation(hash, 'signing-submitting', buildData, outcomeExtra);
         }
         // backendStatus === 'FAILED'
+        const code = onChainErrorCode(resultCode);
         this._setTransactionState({
           step: 'error',
           phase: 'signing-submitting',
           ...(buildData && { buildData }),
           ...(resultCode && { details: resultCode }),
+          ...(code && { code }),
         });
         return {
           status: 'error',
           hash,
           ...outcomeExtra,
           ...(resultCode && { details: resultCode, resultCode }),
+          ...(code && { code }),
         };
       }
       const pendingRequest = this._cosignPendingOf(data);
@@ -4816,7 +4852,8 @@ export class PollarClient {
       kind: 'build_sign_submit',
       network: 'STELLAR',
       operation,
-      details: params as Record<string, unknown>,
+      // The memo routes the funds at an exchange: it is part of what the user confirms.
+      details: { ...(params as Record<string, unknown>), ...(options?.memo && { memo: options.memo }) },
     });
     if (!answer.ok) return this._declined('building-signing-submitting', undefined, answer);
     this._setTransactionState({ step: 'building-signing-submitting' });
@@ -4849,12 +4886,14 @@ export class PollarClient {
           this._setTransactionState({ step: 'submitted', hash, ...(sponsored !== undefined && { sponsored }) });
           return this._awaitTxConfirmation(hash, 'building-signing-submitting', undefined, {});
         }
+        const code = onChainErrorCode(resultCode);
         this._setTransactionState({
           step: 'error',
           phase: 'building-signing-submitting',
           ...(resultCode && { details: resultCode }),
+          ...(code && { code }),
         });
-        return { status: 'error', hash, ...(resultCode && { details: resultCode, resultCode }) };
+        return { status: 'error', hash, ...(resultCode && { details: resultCode, resultCode }), ...(code && { code }) };
       }
       const pendingRequest = this._cosignPendingOf(data);
       if (pendingRequest) {
@@ -4898,6 +4937,11 @@ export class PollarClient {
    * exception to the single call: the backend builds, the wallet signs here,
    * the backend submits ({@link _sendSolanaExternal}). Polygon has no wallet the
    * user brings: its wallets are custodial or co-signed, both sent in one call.
+   *
+   * Off Stellar, `idempotencyKey` names one payment the user means to make: send
+   * the same key when retrying it (a response that never arrived) and the
+   * backend answers with the transfer it already sent instead of sending again.
+   * Without one, every call is a new payment.
    */
   async sendPayment(params: SendPaymentParams): Promise<SubmitOutcome> {
     if (params.chain === undefined || params.chain === 'STELLAR') {
@@ -4948,10 +4992,9 @@ export class PollarClient {
             // ERC-20 contract on Polygon, an HTS token id on Hedera (`token` on the wire for both).
             ...(send.mint ? (chain === 'SOLANA' ? { mint: send.mint } : { token: send.mint }) : {}),
           },
-          // Required on both: the submit is a single non-idempotent shot, so the
-          // backend dedupes on this key. Minted per call so a transport retry
-          // converges on the original transfer instead of sending twice.
-          idempotencyKey: randomUUID(),
+          // The submit is a single shot and the backend dedupes on this key: the caller's own key makes a
+          // retry of the same payment return the transfer it already sent.
+          idempotencyKey: send.idempotencyKey ?? randomUUID(),
           waitForConfirmation: false,
         },
         headers: { 'x-pollar-timeout-ms': String(this._submitTimeoutMs) },
@@ -5016,7 +5059,7 @@ export class PollarClient {
       this._setTransactionState({ step: 'error', phase: 'building', details });
       return { status: 'error', details };
     }
-    const idempotencyKey = randomUUID();
+    const idempotencyKey = params.idempotencyKey ?? randomUUID();
     const body = {
       chain: 'SOLANA' as const,
       operation: 'payment' as const,
@@ -5069,7 +5112,7 @@ export class PollarClient {
     } catch (err) {
       const details = err instanceof Error ? err.message : undefined;
       this._setTransactionState({ step: 'error', phase: 'signing', ...(details && { details }) });
-      return { status: 'error', ...(details && { details }) };
+      return this._walletRefused({ status: 'error', ...(details && { details }) });
     }
 
     this._setTransactionState({ step: 'submitting' });
@@ -5254,13 +5297,21 @@ export class PollarClient {
           this._setTransactionState({ step: 'submitted', hash, ...(sponsored !== undefined && { sponsored }), buildData });
           return this._awaitTxConfirmation(hash, 'submitting', buildData, outcomeExtra);
         }
+        const code = onChainErrorCode(resultCode);
         this._setTransactionState({
           step: 'error',
           phase: 'submitting',
           buildData,
           ...(resultCode && { details: resultCode }),
+          ...(code && { code }),
         });
-        return { status: 'error', hash, ...outcomeExtra, ...(resultCode && { details: resultCode, resultCode }) };
+        return {
+          status: 'error',
+          hash,
+          ...outcomeExtra,
+          ...(resultCode && { details: resultCode, resultCode }),
+          ...(code && { code }),
+        };
       }
       const { details, code, message } = this._resolveTxApiError(error, data);
       this._setTransactionState({
@@ -5802,6 +5853,22 @@ export class PollarClient {
     }
     const destinationChain =
       quote.destinationChain !== undefined && quote.destinationChain !== 'SOLANA' ? quote.destinationChain : undefined;
+    // Before the prompt: a wallet that cannot sign the swap is never asked to confirm one. A custodial wallet
+    // reads like a co-signed one here, so the backend is the one that refuses it.
+    const external = wallet.custody === 'external';
+    const adapter = this._walletAdapter;
+    if (external) {
+      const noSigner = this._externalSignerMissing('SOLANA');
+      if (noSigner) {
+        this._setTransactionState({ step: 'error', phase: 'building', details: noSigner.details });
+        return noSigner;
+      }
+      if (!adapter?.signSolanaTransaction) {
+        const details = `Wallet "${adapter?.type}" cannot sign a Solana transaction.`;
+        this._setTransactionState({ step: 'error', phase: 'building', details });
+        return { status: 'error', details };
+      }
+    }
     const answer = await this._confirm({
       kind: 'build_sign_submit',
       network: 'SOLANA',
@@ -5819,21 +5886,6 @@ export class PollarClient {
       },
     });
     if (!answer.ok) return this._declined('building', undefined, answer);
-
-    const external = wallet.custody === 'external';
-    const adapter = this._walletAdapter;
-    if (external) {
-      const noSigner = this._externalSignerMissing('SOLANA');
-      if (noSigner) {
-        this._setTransactionState({ step: 'error', phase: 'building', details: noSigner.details });
-        return noSigner;
-      }
-      if (!adapter?.signSolanaTransaction) {
-        const details = `Wallet "${adapter?.type}" cannot sign a Solana transaction.`;
-        this._setTransactionState({ step: 'error', phase: 'building', details });
-        return { status: 'error', details };
-      }
-    }
 
     // One key ties the build to its submit (external) or to the co-sign request.
     const idempotencyKey = opts?.idempotencyKey ?? randomUUID();
@@ -6297,7 +6349,9 @@ export class PollarClient {
    * any funding exists. Then a custodial wallet pays at once; an external
    * wallet, Stellar or Solana, signs the payment here; a co-signed wallet
    * approves the request on this device. `cancelled` means the user declined:
-   * at the confirmation, where there is no funding yet, or in the wallet.
+   * at the confirmation, where there is no funding yet, in their own wallet,
+   * or by rejecting the co-sign request. Any other failure to sign or send
+   * throws: a {@link PollarApiError} with the failure's code when it has one.
    * The returned funding then advances on its own; follow it with
    * {@link getCardFunding}.
    *
@@ -6355,7 +6409,7 @@ export class PollarClient {
       }
       if (settled.status === 'error') {
         if (settled.code === 'SDK_COSIGN_REJECTED') return { status: 'cancelled', funding: started.funding };
-        throw new Error(settled.message ?? settled.details ?? settled.code ?? 'Failed to send the funding payment');
+        throw this._fundingError(settled);
       }
       // The payment is out; the server moves the funding from here.
       return { status: 'ok', funding: (await getCardFunding(this._api, started.funding.id)).funding };
@@ -6378,18 +6432,21 @@ export class PollarClient {
       );
       if (sent.status === 'error') {
         // Nothing went out when the wallet did not sign: the user declined.
-        const state = this.getTransactionState();
-        if (!sent.hash && state?.step === 'error' && state.phase === 'signing') {
-          return { status: 'cancelled', funding: started.funding };
-        }
-        throw new Error(sent.message ?? sent.details ?? sent.code ?? 'Failed to send the funding payment');
+        if (this._walletRefusals.has(sent)) return { status: 'cancelled', funding: started.funding };
+        throw this._fundingError(sent);
       }
       return { status: 'ok', funding: (await getCardFunding(this._api, started.funding.id)).funding };
     }
 
     // Already confirmed above: the wallet's own prompt is the only one left.
     const signed = await this._signTx(pending.unsignedXdr, undefined, false);
-    if (signed.status !== 'signed') return { status: 'cancelled', funding: started.funding };
+    if (signed.status === 'cosign_pending') {
+      return { status: 'cosign_pending', funding: started.funding, request: signed.request };
+    }
+    if (signed.status === 'error') {
+      if (this._walletRefusals.has(signed)) return { status: 'cancelled', funding: started.funding };
+      throw this._fundingError(signed);
+    }
     const { funding } = await submitCardFundingSignature(this._api, started.funding.id, { signedXdr: signed.signedXdr });
     return { status: 'ok', funding };
   }
@@ -6410,7 +6467,9 @@ export class PollarClient {
       const transfer = await pollBridgeTransfer(this._api, transferId, {
         until: (t) => t.status !== 'PENDING' && (t.pendingAction?.actionId ?? null) !== previous,
       });
-      if (transfer.status === 'FAILED') throw new Error(transfer.failure?.code ?? 'The funding payment failed');
+      if (transfer.status === 'FAILED') {
+        throw this._fundingError({ code: transfer.failure?.code, details: 'The funding payment failed' });
+      }
       const action = transfer.pendingAction;
       if (!action) return { status: 'ok', funding: (await getCardFunding(this._api, funding.id)).funding };
       seen = action.actionId;
@@ -6423,7 +6482,7 @@ export class PollarClient {
       if (settled.status === 'cosign_pending') return { status: 'cosign_pending', funding, request: settled.request };
       if (settled.status === 'error') {
         if (settled.code === 'SDK_COSIGN_REJECTED') return { status: 'cancelled', funding };
-        throw new Error(settled.message ?? settled.details ?? settled.code ?? 'Failed to send the funding payment');
+        throw this._fundingError(settled);
       }
     }
   }

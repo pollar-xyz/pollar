@@ -223,6 +223,7 @@ export function TxReview({
       {!detailsOnly && (
         <>
           {data.lead && <p className="pollar-txr-lead">{data.lead}</p>}
+          {data.message !== undefined && <pre className="pollar-txr-message">{data.message}</pre>}
           {/* A permission moves nothing: an arrow from the wallet would say otherwise. */}
           {from && to && kind !== 'approve' && (
             <div className="pollar-txr-flow">
