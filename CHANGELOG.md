@@ -57,6 +57,37 @@
 > - `useCosign().loaded` stays false after a failed read (`loadFailed` says
 >   so), and the co-sign prompt stays open on one.
 
+- **The device holds a co-sign request to the call that opened it, and to a fee
+  ceiling on Polygon.** The device picks how it reads a Solana payload by the
+  request's `operation`, a label the server sets: a swap may call a router it
+  cannot read into, a program call any program the request names. A signing
+  call now refuses a request whose label is not its own (`sendPayment` wants
+  `transfer`, `swapSolana` `swap`, `solana.callProgram` `program_call`, Earn
+  its deposit or withdrawal), with `SDK_COSIGN_VERIFICATION_FAILED`. A Polygon
+  request whose `gas * maxFeePerGas` passes 2 POL is refused: the device read
+  both numbers and bounded neither, so a request could burn the wallet's POL
+  in fees while its call matched. In a Solana transfer the rent of the
+  recipient's token account must come from the fee payer or the sender. A hex
+  payload with a character that is not hex is refused, where it was read as
+  zeros. `recognizedSetupRequest()` no longer reads a `change_trust` with a
+  limit of 0, which removes a trustline, as wallet setup.
+- **`client.stellar.authEntrySigner()` checks the signature it hands back.**
+  Given a preimage, it answers a raw signature for stellar-sdk or x402 to put
+  in the entry. That signature is verified here against the preimage and the
+  wallet's key, whether the backend or the user's own wallet made it, and a
+  wrong one throws before the caller builds a transaction on it.
+- **A co-sign request the call leaves open goes back to the prompt, and a ramp
+  leg's signature waits for the leg.** A vote that got no answer twice, hit a
+  rate limit, or was still unsettled after the wait ends in `cosign_pending`;
+  the request had been kept out of the co-sign state for the vote and stayed
+  out, so no prompt offered it. It is put back and the pending requests are
+  read again. `signRampLeg` sends the signature with the submit timeout
+  (`submitTimeoutMs`, 30 s by default) where it had the 10 s default, since the
+  server runs the leg before it answers; with no answer the order is read
+  again and returned when it moved past the action, so the user is not asked
+  to sign a leg that already ran. A Stellar wallet login connects the wallet
+  before it opens the login session, as the Solana one does: a wallet that
+  opens a window to connect is no longer blocked by the browser.
 - **The recovery phrase is shown only after the user confirms, and the device's
   raw relay is private.** `client.cosign.recovery.exportWallet()` reveals the
   key to every account of the wallet, and it ran on the call alone. It asks

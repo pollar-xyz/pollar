@@ -59,15 +59,17 @@ export async function loginWithAdapter(adapter: WalletAdapter, deps: FlowDeps): 
       return;
     }
 
-    // Mint the server session only AFTER confirming the wallet is installed, so
-    // tapping "connect" without the extension doesn't orphan an unauthenticated
-    // /auth/session each time.
+    // Connect before the first round trip to the server: a wallet that opens
+    // a window to connect needs the user's click to still count, and a browser
+    // stops counting it a moment after the click.
+    const { address } = await withSignal(adapter.connect(), signal);
+    connectedWallet = address;
+
+    // The server session is minted only for a wallet that is installed and connected, so tapping "connect"
+    // without the extension, or closing its window, leaves no unauthenticated /auth/session behind.
     const sid = await createAuthSession(deps);
     if (!sid) return;
     clientSessionId = sid;
-
-    const { address } = await withSignal(adapter.connect(), signal);
-    connectedWallet = address;
 
     // SEP-10 challenge-response: prove control of the wallet key. Get a
     // server-signed challenge tx, have the wallet counter-sign it, and send the

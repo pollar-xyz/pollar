@@ -1,5 +1,7 @@
+import { ed25519 } from '@noble/curves/ed25519';
 import { stellarAccountBytes } from '../cosign/recognize';
 import { base64urlEncode } from '../lib/base64url';
+import { sha256 } from '../lib/sha256';
 import { base64ToBytes, networkIdOf } from '../cosign/stellar-hash';
 import type { SignAuthEntryOutcome } from '../types';
 
@@ -215,6 +217,25 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 /**
+ * Refuses a signature that is not the account's over the preimage the caller handed in. The network refuses it
+ * too, but only once the transaction is sent; here the caller learns it before building on it.
+ */
+async function assertSignsPreimage(signature: Uint8Array, preimageBase64: string, accountKey: Uint8Array): Promise<void> {
+  const digest = await sha256(base64ToBytes(preimageBase64));
+  // noble throws on bytes that are not a signature at all; that is a signature that does not verify.
+  const verifies = () => {
+    try {
+      return ed25519.verify(signature, digest, accountKey);
+    } catch {
+      return false;
+    }
+  };
+  if (signature.length !== 64 || !verifies()) {
+    throw new Error("the signature returned is not this wallet's signature over the auth entry");
+  }
+}
+
+/**
  * The SEP-43 `signAuthEntry` function `client.stellar.authEntrySigner()` returns, built over a wallet of the caller's
  * own (`deps`): it takes the authorization preimage a contract client hands out, checks it against `options`, and
  * answers the signature with the signer's address.
@@ -244,9 +265,18 @@ export function createAuthEntrySigner(deps: AuthEntrySignerDeps, options: AuthEn
         if (!sameBytes(networkId, await networkIdOf(passphrase))) {
           throw new Error("the auth entry is for another network than the client's");
         }
+        const accountKey = stellarAccountBytes(account);
+        if (!accountKey) throw new Error(`${account} is not a Stellar account address`);
         const own = await deps.signPreimage?.(authEntry, entryXdr);
         if (own) {
           if (own.status !== 'signed') throw outcomeError(own);
+          let signature: Uint8Array;
+          try {
+            signature = base64ToBytes(own.signedAuthEntry);
+          } catch {
+            signature = new Uint8Array(0);
+          }
+          await assertSignsPreimage(signature, authEntry, accountKey);
           return { signedAuthEntry: own.signedAuthEntry, signerAddress: account };
         }
         const outcome = await deps.sign(entryXdr, { validUntilLedger });
@@ -259,12 +289,13 @@ export function createAuthEntrySigner(deps: AuthEntrySignerDeps, options: AuthEn
         // A wallet that moved out of Pollar's custody kept its address and
         // signs with another key. The network accepts that key, but this path hands
         // back only the signature, which stellar-sdk checks against the address.
-        if (!sameBytes(signed.publicKey, stellarAccountBytes(account)!)) {
+        if (!sameBytes(signed.publicKey, accountKey)) {
           throw new Error(
             "this wallet signs with a key other than its address, and stellar-sdk's signAuthEntries only accepts the " +
               "address's own key: sign the entry with pollar.signAuthEntry() and put it in the transaction yourself",
           );
         }
+        await assertSignsPreimage(signed.signature, authEntry, accountKey);
         return { signedAuthEntry: bytesToBase64(signed.signature), signerAddress: account };
       }
 

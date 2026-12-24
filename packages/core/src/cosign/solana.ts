@@ -348,9 +348,11 @@ function checkSolanaTransfer(
     if (ix.program === PODS_TRACKING_PROGRAM && providerBuilt) continue;
     if (ix.program === ASSOCIATED_TOKEN_PROGRAM) {
       // [payer, associated account, owner, mint, system program, token program]; Create or CreateIdempotent.
+      // The rent comes from the fee payer or the sender: any other payer is an account this transfer has no say over.
       const createsRecipient =
         mint !== null &&
         (ix.data.length === 0 || (ix.data.length === 1 && ix.data[0] === 1)) &&
+        (ix.accounts[0] === tx.feePayer || ix.accounts[0] === sender) &&
         ix.accounts[1] === destinationAccount &&
         ix.accounts[2] === destination &&
         ix.accounts[3] === mint &&

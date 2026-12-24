@@ -301,3 +301,38 @@ test('a wallet that signs by itself is handed the preimage, and its signature ve
   assert.deepEqual(handed, [preimageXdr]);
   assert.equal(signed.credentials().address().signatureExpirationLedger(), VALID_UNTIL);
 });
+
+test("a signature that is not the wallet's over the preimage is refused, from the backend or from a wallet", async () => {
+  const entry = simulatedEntry();
+  const preimage = xdr.HashIdPreimage.envelopeTypeSorobanAuthorization(
+    new xdr.HashIdPreimageSorobanAuthorization({
+      networkId: hash(Buffer.from(Networks.PUBLIC)),
+      nonce: entry.credentials().address().nonce(),
+      signatureExpirationLedger: VALID_UNTIL,
+      invocation: entry.rootInvocation(),
+    }),
+  ).toXDR('base64');
+
+  // The backend answers a well-formed entry, signed by the account, for another invocation.
+  const swapped = signerWith(async (_entryXdr, options) => {
+    const other = simulatedEntry();
+    other.credentials().address().nonce(new xdr.Int64(8));
+    const signed = await authorizeEntry(other, user, options.validUntilLedger, Networks.PUBLIC);
+    return { status: 'signed', signedAuthEntry: signed.toXDR('base64') };
+  });
+  await assert.rejects(swapped.signAuthEntry(preimage), /not this wallet's signature/);
+
+  // A wallet that signs by itself answers something that is not a signature over the preimage.
+  const walletWith = (answer: (preimageXdr: string) => string) =>
+    createAuthEntrySigner({
+      address: () => user.publicKey(),
+      networkPassphrase: () => Networks.PUBLIC,
+      sign: async () => assert.fail('the entry path is not taken'),
+      signPreimage: async (preimageXdr) => ({ status: 'signed', signedAuthEntry: answer(preimageXdr) }),
+    });
+  const stranger = Keypair.random();
+  const sign = (key: Keypair) => (preimageXdr: string) => key.sign(hash(Buffer.from(preimageXdr, 'base64'))).toString('base64');
+  await assert.rejects(walletWith(sign(stranger)).signAuthEntry(preimage), /not this wallet's signature/);
+  await assert.rejects(walletWith(() => 'AAAA').signAuthEntry(preimage), /not this wallet's signature/);
+  assert.equal((await walletWith(sign(user)).signAuthEntry(preimage)).signerAddress, user.publicKey());
+});

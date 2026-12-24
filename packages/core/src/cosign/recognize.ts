@@ -129,6 +129,8 @@ interface ParsedOp {
   source: Uint8Array | null;
   destination?: Uint8Array;
   sponsored?: Uint8Array;
+  /** `change_trust` with a limit of 0: it removes the trustline. */
+  removesTrustline?: boolean;
 }
 
 /** The source, sequence and operations of a v1 transaction envelope; throws on anything this reader does not know. */
@@ -177,8 +179,8 @@ function parseTransaction(envelopeXdrBase64: string): { source: Uint8Array; sequ
         r.take(12);
         r.accountId();
       } else if (asset !== 0) throw new Error('xdr: unsupported change_trust asset');
-      r.skip(8);
-      ops.push({ type, source: opSource });
+      const removesTrustline = r.take(8).every((byte) => byte === 0);
+      ops.push({ type, source: opSource, removesTrustline });
     } else if (type === OP_BEGIN_SPONSORING) {
       ops.push({ type, source: opSource, sponsored: r.accountId() });
     } else if (type === OP_END_SPONSORING) {
@@ -244,6 +246,7 @@ export function recognizedSetupRequest(request: CosignRequest): SetupRecognition
       setupOps++;
     } else if (op.type === OP_CHANGE_TRUST) {
       if (!same(op.source ?? parsed.source, me)) return { ok: false, reason: 'a trustline on another account' };
+      if (op.removesTrustline) return { ok: false, reason: 'a trustline removed, which is not setup' };
       setupOps++;
     } else {
       return { ok: false, reason: 'an operation that is not setup' };

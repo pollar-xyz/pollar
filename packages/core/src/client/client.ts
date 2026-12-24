@@ -307,9 +307,19 @@ function sameStellarTransaction(unsignedXdr: string): (request: CosignRequest) =
   };
 }
 
+/**
+ * The request is of the kind this call opened. The device picks how it reads a payload by this label (a swap may
+ * call a router it cannot read into, a program call any program the request names), so the label is the call's to
+ * set, not the answer's.
+ */
+function operationIs(expected: string): (request: CosignRequest) => string | null {
+  return (request) => (request.operation === expected ? null : NOT_ASKED);
+}
+
 /** A transfer off Stellar, in base units: the request names the destination and the amount the caller asked for. */
 function sameTransfer(asked: { destination: string; amount: string }): (request: CosignRequest) => string | null {
   return (request) => {
+    if (request.operation !== 'transfer') return NOT_ASKED;
     const details = (request.details ?? {}) as Record<string, unknown>;
     const destination = typeof details.destination === 'string' ? details.destination : '';
     // An EVM address reads the same in either case.
@@ -325,6 +335,7 @@ function sameSwap(asked: {
   inAmount: string;
 }): (request: CosignRequest) => string | null {
   return (request) => {
+    if (request.operation !== 'swap') return NOT_ASKED;
     const details = (request.details ?? {}) as Record<string, unknown>;
     return details.inputMint === asked.inputMint &&
       details.outputMint === asked.outputMint &&
@@ -1586,8 +1597,12 @@ export class PollarClient {
     // `x-pollar-timeout-ms` header was already stripped upstream, so key off the
     // URL here); otherwise a first-submit-after-login nonce retry would fall
     // back to the 10s default and could cut a submit that is actually working.
-    // KYC session creation waits on the vendor and gets the same budget.
-    const isSubmit = /\/(tx\/(submit|sign-and-send|build-sign-submit)|kyc\/start)(\?|$)/.test(originalRequest.url);
+    // KYC session creation waits on the vendor, and a ramp leg's signature on the leg the server
+    // runs before it answers: both get the same budget.
+    const isSubmit =
+      /\/(tx\/(submit|sign-and-send|build-sign-submit)|kyc\/start|ramps\/orders\/[^/]+\/legs\/\d+\/signature)(\?|$)/.test(
+        originalRequest.url,
+      );
     return fetchWithTimeout(retried, isSubmit ? this._submitTimeoutMs : this._requestTimeoutMs, this._fetch);
   }
 
@@ -4038,6 +4053,18 @@ export class PollarClient {
   }
 
   /**
+   * A request this call stops voting while it is still open. It was kept out of the store for the vote; it goes
+   * back in, and the pending requests are read again, so the prompt offers what the call leaves behind.
+   */
+  private _reopenCosign(request: CosignRequest): void {
+    this._autoHandling.delete(request.id);
+    this._noteCosignRequest(request);
+    void this.cosign.pending().catch((err) => {
+      this._log.warn('[PollarClient] could not read the co-sign requests left open', err);
+    });
+  }
+
+  /**
    * What a signing call does with the 202 a co-signed wallet answers with.
    * `cosignManual` hands the request back as `cosign_pending`. Otherwise the
    * device votes here: `approve` refreshes, verifies the payload against what
@@ -4069,6 +4096,7 @@ export class PollarClient {
     try {
       await this._assertDeviceEnrolled();
       const resolved = await this.cosign.settle(await this.cosign.approve(request));
+      if (resolved.status === 'PENDING') this._reopenCosign(resolved);
       return await this._outcomeOfCosign(resolved, ctx);
     } catch (err) {
       // A call that never answered says nothing about the vote: it may have landed
@@ -4076,13 +4104,19 @@ export class PollarClient {
       // what happened; rejecting it here could report a send that succeeded as failed.
       if (isRetryableTransportError(err)) {
         try {
-          return await this._outcomeOfCosign(await this.cosign.settle(await this.cosign.get(request.id, { sync: true })), ctx);
+          const resolved = await this.cosign.settle(await this.cosign.get(request.id, { sync: true }));
+          if (resolved.status === 'PENDING') this._reopenCosign(resolved);
+          return await this._outcomeOfCosign(resolved, ctx);
         } catch {
+          this._reopenCosign(request);
           return { status: 'cosign_pending', request, ...(buildData && { buildData }) };
         }
       }
       // A rate limit refused the vote, not the request: it stays open for the user to approve in a moment.
-      if (isRateLimited(err)) return { status: 'cosign_pending', request, ...(buildData && { buildData }) };
+      if (isRateLimited(err)) {
+        this._reopenCosign(request);
+        return { status: 'cosign_pending', request, ...(buildData && { buildData }) };
+      }
       const code = err instanceof PollarApiError ? err.code : undefined;
       let details = err instanceof Error ? err.message : undefined;
       if (err instanceof PollarApiError && code === 'SDK_COSIGN_VERIFICATION_FAILED') {
@@ -4163,16 +4197,24 @@ export class PollarClient {
     this._autoHandling.add(request.id);
     try {
       await this._assertDeviceEnrolled();
-      return authEntryOutcomeOf(await this.cosign.settle(await this.cosign.approve(request)));
+      const resolved = await this.cosign.settle(await this.cosign.approve(request));
+      if (resolved.status === 'PENDING') this._reopenCosign(resolved);
+      return authEntryOutcomeOf(resolved);
     } catch (err) {
       if (isRetryableTransportError(err)) {
         try {
-          return authEntryOutcomeOf(await this.cosign.settle(await this.cosign.get(request.id, { sync: true })));
+          const resolved = await this.cosign.settle(await this.cosign.get(request.id, { sync: true }));
+          if (resolved.status === 'PENDING') this._reopenCosign(resolved);
+          return authEntryOutcomeOf(resolved);
         } catch {
+          this._reopenCosign(request);
           return { status: 'cosign_pending', request };
         }
       }
-      if (isRateLimited(err)) return { status: 'cosign_pending', request };
+      if (isRateLimited(err)) {
+        this._reopenCosign(request);
+        return { status: 'cosign_pending', request };
+      }
       const code = err instanceof PollarApiError ? err.code : undefined;
       let details = err instanceof Error ? err.message : undefined;
       if (err instanceof PollarApiError && code === 'SDK_COSIGN_VERIFICATION_FAILED') {
@@ -4198,7 +4240,10 @@ export class PollarClient {
   ): Promise<T | { status: 'cosign_pending'; request: CosignRequest } | { status: 'error'; details?: string; code?: string }> {
     if (this._cosignManual) return { status: 'cosign_pending', request };
     const read = (resolved: CosignRequest) => {
-      if (resolved.status === 'PENDING') return { status: 'cosign_pending' as const, request: resolved };
+      if (resolved.status === 'PENDING') {
+        this._reopenCosign(resolved);
+        return { status: 'cosign_pending' as const, request: resolved };
+      }
       if (resolved.status !== 'APPROVED') {
         return {
           status: 'error' as const,
@@ -4217,10 +4262,14 @@ export class PollarClient {
         try {
           return read(await this.cosign.settle(await this.cosign.get(request.id, { sync: true })));
         } catch {
+          this._reopenCosign(request);
           return { status: 'cosign_pending', request };
         }
       }
-      if (isRateLimited(err)) return { status: 'cosign_pending', request };
+      if (isRateLimited(err)) {
+        this._reopenCosign(request);
+        return { status: 'cosign_pending', request };
+      }
       const code = err instanceof PollarApiError ? err.code : undefined;
       let details = err instanceof Error ? err.message : undefined;
       if (err instanceof PollarApiError && code === 'SDK_COSIGN_VERIFICATION_FAILED') {
@@ -5557,6 +5606,9 @@ export class PollarClient {
    * chain and encoding, and sends it. Call it only from the user's explicit
    * Authorize: the action is read again and must still be the one the user saw
    * (`actionId`). Every pair, `STELLAR`/`xdr` included, needs a registered handler.
+   * The server runs the leg before it answers, so the call waits as long as a
+   * submit does; when it still gets no answer the order is read again, and
+   * returned if it moved past this action.
    */
   async signRampLeg(orderId: string, actionId: string): Promise<RampOrder> {
     const order = await getRampOrder(this._api, orderId);
@@ -5574,7 +5626,22 @@ export class PollarClient {
     } finally {
       this._rampSigning--;
     }
-    return submitRampLegSignature(this._api, orderId, action.legIndex, { actionId, signedPayload });
+    try {
+      return await submitRampLegSignature(
+        this._api,
+        orderId,
+        action.legIndex,
+        { actionId, signedPayload },
+        { timeoutMs: this._submitTimeoutMs },
+      );
+    } catch (err) {
+      if (!isRetryableTransportError(err)) throw err;
+      // The call never answered, and the server may have taken the signature and run the leg. The order says:
+      // one that no longer waits on this action moved on, and signing again would be a second payment.
+      const after = await getRampOrder(this._api, orderId).catch(() => null);
+      if (!after || after.pendingAction?.actionId === actionId) throw err;
+      return after;
+    }
   }
 
   // --- Bridge (USDC between the user's own wallets) -------------------------
@@ -6001,7 +6068,11 @@ export class PollarClient {
       const { data, error } = await callSolanaProgram(this._api, { ...body, idempotencyKey, waitForConfirmation: false });
       const pendingRequest = this._cosignPendingOf(data);
       if (pendingRequest) {
-        return this._settleCosign(pendingRequest, { intent: 'sign_and_send', phase: 'building-signing-submitting' });
+        return this._settleCosign(pendingRequest, {
+          intent: 'sign_and_send',
+          phase: 'building-signing-submitting',
+          expect: operationIs('program_call'),
+        });
       }
       const content = !error && data?.success && data.content && 'kind' in data.content ? data.content : null;
       if (!content) {
@@ -6223,7 +6294,11 @@ export class PollarClient {
       const { data, error } = built;
       const pendingRequest = this._cosignPendingOf(data);
       if (pendingRequest) {
-        return this._settleCosign(pendingRequest, { intent: 'sign_and_send', phase: 'building-signing-submitting' });
+        return this._settleCosign(pendingRequest, {
+          intent: 'sign_and_send',
+          phase: 'building-signing-submitting',
+          expect: operationIs(action === 'deposit' ? 'earn_deposit' : 'earn_withdraw'),
+        });
       }
       const content = !error && data?.success && data.content && 'unsignedTransaction' in data.content ? data.content : null;
       if (!content) {

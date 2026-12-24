@@ -154,13 +154,22 @@ export function polygonChainIdFor(networkPassphrase: string): bigint {
   return networkPassphrase.startsWith('Public Global Stellar Network') ? 137n : 80002n;
 }
 
+/**
+ * The most a request may burn in fees, `gas * maxFeePerGas`: 2 POL. Custody refuses to build above its own cap
+ * (POLYGON_MAX_TX_FEE_WEI, 0.5 POL); the device's ceiling sits above it, so a change of that setting does not stop
+ * an honest request, and still bounds a gas limit or a price set by whoever built the transaction, which would
+ * pass every other check while the wallet pays for it.
+ */
+export const EVM_MAX_FEE_WEI = 2_000_000_000_000_000_000n;
+
 export type EvmRequestCheck =
   | { ok: true; kind: EvmCallKind | 'execute_batch'; tx: UnsignedEip1559 }
   | { ok: false; reason: string };
 
 /**
  * Check a Polygon request's payload on its own terms: it decodes as an unsigned
- * EIP-1559 transaction for this network's chain, it makes a call this device
+ * EIP-1559 transaction for this network's chain, its fee stays under
+ * {@link EVM_MAX_FEE_WEI}, it makes a call this device
  * recognizes, and its destination, value and calldata are exactly the ones the
  * request says it carries (`details.to`, `details.value`, `details.data`), so
  * what the user is shown is what gets signed.
@@ -181,6 +190,10 @@ export function checkEvmRequest(
     return { ok: false, reason: `the transaction is for chain ${tx.chainId}, not ${expectedChainId}` };
   }
   if (tx.accessListLength !== 0) return { ok: false, reason: 'an access list is never part of a platform transaction' };
+  const maxFeeWei = tx.gas * tx.maxFeePerGas;
+  if (maxFeeWei > EVM_MAX_FEE_WEI) {
+    return { ok: false, reason: `the fee can reach ${maxFeeWei} wei, above the ${EVM_MAX_FEE_WEI} cap` };
+  }
   const recognized =
     tx.data.startsWith(EXECUTE_BATCH_SELECTOR) || details?.calls !== undefined
       ? checkExecuteBatch(tx, details, signWith)

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { json, makeClient, settle } from './helpers/client-runtime';
 import { loginWithSolanaAdapter } from '../src/client/auth/solanaWalletFlow';
+import { loginWithAdapter } from '../src/client/auth/walletFlow';
 import type { FlowDeps } from '../src/client/auth/deps';
 import { AUTH_ERROR_CODES, type AuthState } from '../src/types';
 import type { WalletAdapter } from '../src/wallets';
@@ -121,4 +122,54 @@ test('with both, the opener gets the URL of the login session', async () => {
   assert.match(urls[0] ?? '', /\/auth\/google\?.*redirect_uri=myapp%3A%2F%2Fauth/);
   made.client.cancelLogin();
   made.client.destroy();
+});
+
+test('a Stellar wallet connects before the login session is requested, and one not connected asks for nothing', async () => {
+  const order: string[] = [];
+  const adapterThat = (connect: () => Promise<{ address: string }>) =>
+    ({
+      type: 'probe',
+      chain: 'STELLAR',
+      isAvailable: async () => true,
+      connect: async () => {
+        order.push('connect');
+        return connect();
+      },
+      signTransaction: async () => {
+        order.push('signTransaction');
+        throw new Error('stop here');
+      },
+    }) as unknown as WalletAdapter;
+  const states: AuthState[] = [];
+  const deps = {
+    api: {
+      POST: async (path: string) => {
+        order.push(`POST ${path}`);
+        if (path === '/auth/session') return { data: { success: true, content: { clientSessionId: 'cs_1' } } };
+        return { data: { success: false } };
+      },
+    },
+    logger: { debug() {}, info() {}, warn() {}, error() {} },
+    signal: new AbortController().signal,
+    setAuthState: (state: AuthState) => states.push(state),
+  } as unknown as FlowDeps;
+
+  await loginWithAdapter(
+    adapterThat(async () => ({ address: 'GADDRESS' })),
+    deps,
+  );
+  assert.deepEqual(order.slice(0, 3), ['connect', 'POST /auth/session', 'POST /auth/wallet/challenge']);
+
+  order.length = 0;
+  states.length = 0;
+  await loginWithAdapter(
+    adapterThat(async () => {
+      throw new Error('The user closed the window');
+    }),
+    deps,
+  );
+  assert.deepEqual(order, ['connect'], 'no session is opened for a wallet that did not connect');
+  const last = states[states.length - 1] as { step: string; errorCode?: string };
+  assert.equal(last.step, 'error');
+  assert.equal(last.errorCode, AUTH_ERROR_CODES.WALLET_CONNECT_FAILED);
 });

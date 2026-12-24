@@ -539,3 +539,13 @@ test('a swap whose priority fee can pass the cap is refused', () => {
   const payload = serializeSwap({ payer: GAS, instructions: [swapLimitIx, pricey, routerIx()] });
   assert.match(String((swapRequest(payload) as { reason: string }).reason), /above the .* cap/);
 });
+
+test("the rent of the recipient's token account comes from the fee payer or the sender, never a third account", () => {
+  const paidBy = (payer: string): Ix => ({ ...createAtaIx(), accounts: [payer, DEST_ATA, DEST, USDC, SYSTEM, TOKEN] });
+  assert.deepEqual(transferRequest([paidBy(GAS), transferCheckedIx()]), { ok: true });
+  assert.deepEqual(transferRequest([paidBy(USER), transferCheckedIx()]), { ok: true });
+  assert.deepEqual(transferRequest([paidBy(USER), transferCheckedIx()], {}, USER), { ok: true });
+  const third = transferRequest([paidBy(OTHER), transferCheckedIx()]);
+  assert.equal(third.ok, false);
+  assert.match((third as { reason: string }).reason, /recipient's token account/);
+});

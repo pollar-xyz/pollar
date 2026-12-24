@@ -84,6 +84,11 @@ request that is not what it asked for: both end in
 `SDK_COSIGN_VERIFICATION_FAILED`, with the reason in `details`. An app that
 calls `client.cosign.verify()` itself can read the new `partial` on a passing
 result: the payload matches its hash, but its summary may not be all it does.
+A request is also held to the kind of call that opened it (a transfer cannot
+be answered with a request labelled as a swap or a program call), a Polygon
+request to a fee of at most 2 POL, and `recognizedSetupRequest()` answers
+`ok: false` for a `change_trust` that removes a trustline. An app that votes
+requests itself under `cosignManual` sees those as a failed `verify()`.
 
 `swap()` can answer `cosign_pending` for the trustline it needs first, under
 `cosignManual`: approve that request, then swap again.

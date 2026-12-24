@@ -139,10 +139,13 @@ export async function submitRampLegSignature(
   id: string,
   index: number,
   body: { actionId: string; signedPayload: string },
+  opts?: { timeoutMs?: number },
 ): Promise<RampOrder> {
   const { data, error } = await api.POST('/ramps/orders/{id}/legs/{index}/signature', {
     params: { path: { id, index } },
     body,
+    // The server runs the leg inline (sign, submit, the provider's own call) before it answers.
+    ...(opts?.timeoutMs !== undefined ? { headers: { 'x-pollar-timeout-ms': String(opts.timeoutMs) } } : {}),
   });
   if (!data?.content || error) throw rampApiError(error, 'Failed to submit the ramp signature');
   return data.content;

@@ -642,7 +642,7 @@ export class CosignManager {
     for (let round = 0; round < 8; round++) {
       if (state.done) return this.inspectQuorum();
       if (!state.step) throw new PollarApiError('SDK_COSIGN_UPSTREAM_ERROR', { reason: 'no step and not done' });
-      const step = state.step as CustodySwitchStep;
+      const step: CustodySwitchStep = state.step;
       const check = checkCustodySwitchStep(step, to, state.endUserId);
       if (!check.ok) throw new PollarApiError('SDK_COSIGN_VERIFICATION_FAILED', { verification: check, step });
       const body = JSON.stringify({
