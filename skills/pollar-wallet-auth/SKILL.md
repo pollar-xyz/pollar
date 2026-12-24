@@ -303,7 +303,7 @@ app's dashboard policy says otherwise, a `confirmation` set in code and the dash
 to the stricter of the two, and a ramp leg always asks. `0.11.x` added Solana alongside Stellar;
 `0.11.4` is where `wallet.provisioning`, `onWalletStateChange()` and `isWalletNotReady()` come from (on
 an older SDK the background-creation window exists but nothing in the client describes it), and
-`0.11.5` adds Turnkey co-signed wallets. Two
+`0.11.5` adds co-signed wallets. Two
 earlier breaks matter if an existing integration is being upgraded: `0.11.1` made balances nullable, and `0.10.0` replaced the
 singular `walletAdapter` resolver and `loginWallet(id)` with a `walletAdapters: WalletAdapter[]` array. Check
 [UPGRADE.md](https://github.com/pollar-xyz/pollar/blob/main/UPGRADE.md) before bumping versions.

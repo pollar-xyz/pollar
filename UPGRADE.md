@@ -348,14 +348,14 @@ consents under 0.11.5 drops them on its first start with this version.
 
 ### Co-signed activity proposed by the device
 
-sdk-api no longer opens the Turnkey activity of a co-signed request: the device
-reads the unsigned payload, builds the Turnkey request from the values it
+sdk-api no longer opens the signing activity of a co-signed request: the device
+reads the unsigned payload, builds the signing request from the values it
 checked and proposes it, and Pollar's approver votes second. The hosted sdk-api
 serves this relay. An app that uses the built-in
 `<CosignModal>` or `client.cosign.approve(request)` changes nothing. Code that
 drives the verification itself:
 
-- `client.cosign.verify(request)` returns `proposal` (the Turnkey request the
+- `client.cosign.verify(request)` returns `proposal` (the signing request the
   device will relay) instead of `turnkeyPayload`.
 - `client.cosign.approve(request)` has no `verify` option: it always verifies.
 - `readActivityIntent()` and `readActivityPayload()` are removed; read what the
@@ -366,7 +366,7 @@ drives the verification itself:
 
 No code change is needed, but the provider shows two new screens when the
 server asks for them. When sdk-api reports that the user's custodial wallets
-must move to Turnkey, `<CustodyMigrationModal>` opens after login, before
+must move to a co-signed wallet, `<CustodyMigrationModal>` opens after login, before
 anything else, and the user can leave it for later. When the wallet requires a
 recovery method and has none, `recoveryLocked` is true: the wallet menu shows
 the lock with a way to fix it and the receive modal hides the address until
@@ -423,10 +423,10 @@ stay at 0.11.2: their `@pollar/core@^0.11.2` range already accepts 0.11.5.
 `@pollar/solana-wallet-standard-adapter` is published for the first time, as
 `0.11.5`, with the same `^0.11.2` range.
 
-### Co-signed wallets (Turnkey)
+### Co-signed wallets
 
 No code change is needed. Under the default `confirmation: 'auto'` a co-signed
-wallet's device verifies each request against Turnkey and votes on its own, so
+wallet's device verifies each request against the signing provider and votes on its own, so
 `signTx`, `signAndSubmitTx` and `buildAndSignAndSubmitTx` end in `signed` /
 `success` or an error, exactly as for a custodial wallet. A request the device
 does not settle (a setup it does not recognize) opens `<CosignModal>`.
