@@ -36,8 +36,8 @@ interface CosignModalProps {
 }
 
 /**
- * The approval prompt of a Turnkey co-signed wallet. Verifies each request
- * against Turnkey before enabling Approve, so the user only ever confirms a
+ * The approval prompt of a co-signed wallet. Verifies each request
+ * against the signing provider before enabling Approve, so the user only ever confirms a
  * transaction the device checked itself.
  */
 export function CosignModal(props: CosignModalProps) {
@@ -67,7 +67,7 @@ export function CosignPrompt({ nextStep = null, onClose, inline = false }: Cosig
   // The request whose approval just failed. Approving it again cannot succeed
   // until something changes (a balance, a fresh request), so Approve stays off.
   const [approveFailedFor, setApproveFailedFor] = useState<string | null>(null);
-  // The quorum as this device read it from Turnkey, once per open. Approving
+  // The quorum as this device read it from the signing provider, once per open. Approving
   // anything on a sub-organization that is not the promised 2-of-2 would be a
   // vote on a wallet someone else can also control, so a bad reading fails
   // every verification below.

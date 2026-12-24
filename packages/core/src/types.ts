@@ -379,14 +379,14 @@ export interface PollarClientConfig {
    */
   passkeySign?: PasskeySigner;
   /**
-   * The device key of a Turnkey co-signed wallet. Defaults to a second
+   * The device key of a co-signed wallet. Defaults to a second
    * `defaultKeyManager` under the `cosign` namespace, kept across logouts so
    * the user's vote survives signing out. Pass your own to hold it in
    * hardware-backed storage.
    */
   cosignKeyManager?: KeyManager;
   /**
-   * The passkey ceremonies a Turnkey wallet's recovery uses (add a passkey,
+   * The passkey ceremonies a co-signed or self-custody wallet's recovery uses (add a passkey,
    * recover with one). Injected by `@pollar/react` with the browser's
    * WebAuthn; a React Native app passes its own, or the passkey methods of
    * `client.cosign.recovery` are unavailable.
@@ -441,7 +441,7 @@ export interface PendingConfirmation extends ConfirmationRequest {
   reject: () => void;
 }
 
-// --- Turnkey co-signed wallets (client.cosign.*) --------------------------------
+// --- Co-signed wallets (client.cosign.*) ---------------------------------------
 
 /** A signing activity Pollar opened on the user's co-signed wallet. */
 export type CosignRequest =
@@ -459,15 +459,16 @@ export type CosignPendingContent = pollarPaths['/tx/sign']['post']['responses'][
 
 /**
  * Whether the user's Stellar wallet, one Pollar custodies, has to move to
- * Turnkey because the app's wallets live there, and where the move stands.
+ * a co-signed or self-custody wallet because the app's wallets are co-signed or self-custody,
+ * and where the move stands.
  */
 export type CustodyMigrationState =
   pollarPaths['/cosign/custody/migration']['get']['responses'][200]['content']['application/json']['content'];
 
-/** A chain whose custodial wallet can move to Turnkey. */
+/** A chain whose custodial wallet can move to a co-signed or self-custody wallet. */
 export type CustodyMigrationChain = CustodyMigrationState['wallets'][number]['chain'];
 
-/** Whether the user's Turnkey wallet can be recovered without this device, and the methods it has. */
+/** Whether the user's co-signed or self-custody wallet can be recovered without this device, and the methods it has. */
 export type RecoveryState = pollarPaths['/cosign/recovery']['get']['responses'][200]['content']['application/json']['content'];
 
 /**
@@ -499,7 +500,7 @@ export interface CosignState {
   lastResolved?: CosignRequest;
 }
 
-/** The Turnkey request a device submits to propose a co-signed request, built from what it verified. */
+/** The signing request a device submits to propose a co-signed request, built from what it verified. */
 export interface CosignProposal {
   path: Extract<
     CosignRelayPath,
@@ -521,7 +522,7 @@ export type CosignVerification =
     }
   | { ok: false; reason: string; localHash?: string };
 
-/** The custody of the user's Turnkey wallet: co-signed (2-of-2 with Pollar's approver) or self-custody (1-of-1). */
+/** The custody of the user's co-signed or self-custody wallet: co-signed (2-of-2 with Pollar's approver) or self-custody (1-of-1). */
 export type CosignCustody = NonNullable<CosignDevicesContent['custody']>;
 
 export type CosignQuorumReport =
@@ -816,7 +817,7 @@ export type BuildOutcome =
 
 export type SignOutcome =
   | { status: 'signed'; signedXdr: string; submissionToken?: string; expiresAt?: number; sponsored?: boolean }
-  // A co-signed (Turnkey) wallet: no signature exists until the user's device
+  // A co-signed wallet: no signature exists until the user's device
   // votes. The request is what `client.cosign.approve()` takes.
   | { status: 'cosign_pending'; request: CosignRequest }
   | { status: 'error'; details?: string; code?: string; message?: string };
@@ -828,7 +829,7 @@ export type SignOutcome =
  */
 export type SignAuthEntryOutcome =
   | { status: 'signed'; signedAuthEntry: string }
-  // A co-signed (Turnkey) wallet with `cosignManual`, or a vote Turnkey has not
+  // A co-signed wallet with `cosignManual`, or a vote the signing provider has not
   // settled yet: the request is what `client.cosign.approve()` takes.
   | { status: 'cosign_pending'; request: CosignRequest }
   | { status: 'error'; details?: string; code?: string };
@@ -843,7 +844,7 @@ export type SignAuthEntryOutcome =
  */
 export type StellarMessageProof =
   | { status: 'signed'; signature: string; signerAddress: string; scheme: 'sep53' }
-  // A co-signed (Turnkey) wallet with `cosignManual`, or a vote Turnkey has not
+  // A co-signed wallet with `cosignManual`, or a vote the signing provider has not
   // settled yet: the request is what `client.cosign.approve()` takes.
   | { status: 'cosign_pending'; request: CosignRequest }
   | { status: 'error'; details?: string; code?: string };
@@ -861,7 +862,7 @@ export interface Sep10SignParams {
 /** Result of {@link StellarSepApi.sep10}.sign - the challenge with the user's signature. */
 export type Sep10Proof =
   | { status: 'signed'; signedXdr: string; signerAddress: string }
-  // A co-signed (Turnkey) wallet with `cosignManual`, or a vote Turnkey has not
+  // A co-signed wallet with `cosignManual`, or a vote the signing provider has not
   // settled yet: the request is what `client.cosign.approve()` takes.
   | { status: 'cosign_pending'; request: CosignRequest }
   | { status: 'error'; details?: string; code?: string };

@@ -112,7 +112,7 @@ export async function cancelRampOrder(api: PollarApiClient, id: string): Promise
 
 /**
  * POST /ramps/wallets/{chain}: sets up the user's wallet on a chain a route passes
- * through, with `devicePublicKey` as its Turnkey wallet's first credential.
+ * through, with `devicePublicKey` as its co-signed or self-custody wallet's first credential.
  */
 export async function setUpRampWallet(
   api: PollarApiClient,

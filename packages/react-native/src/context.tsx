@@ -178,7 +178,7 @@ export type PollarContextValue = Methods &
     privyAdapter?: InteractiveAuthAdapter;
     ramp: NativeRampState | null;
     setRamp: (value: NativeRampState | null) => void;
-    /** Requests of a co-signed (Turnkey) wallet waiting for this device's vote. */
+    /** Requests of a co-signed wallet waiting for this device's vote. */
     cosign: CosignState;
     /** Open the approval prompt of a co-signed wallet. Opens by itself when a request arrives. */
     openCosignModal: () => void;
@@ -189,7 +189,7 @@ export type PollarContextValue = Methods &
      */
     setCosignNextStep: (next: string | null) => void;
     /**
-     * The recovery state of the user's Turnkey wallet: null until read, or for a
+     * The recovery state of the user's co-signed or self-custody wallet: null until read, or for a
      * session without one. `recoveryLocked` is true while the wallet has no way
      * to be recovered without this device: it signs nothing but its own setup.
      */
@@ -201,7 +201,7 @@ export type PollarContextValue = Methods &
     openRecoveryModal: () => void;
     /**
      * Whether the user's wallet, one Pollar custodies, has to move to this
-     * device because the app keeps its wallets in Turnkey. While `required`, the
+     * device because the app keeps its wallets co-signed or self-custody. While `required`, the
      * provider shows the move and nothing else; null until read.
      */
     custodyMigration: CustodyMigrationState | null;
@@ -375,9 +375,9 @@ function ClientProvider({
   // where it gets added (another device, a passkey or the email).
   useEffect(() => client.onCosignDeviceNotEnrolled(() => setRecoveryModalOpen(true)), [client]);
   useEffect(() => client.onWalletRecoveryRequired(() => setRecoveryModalOpen(true)), [client]);
-  // The recovery state of a Turnkey wallet, read once signed in and again when
+  // The recovery state of a co-signed or self-custody wallet, read once signed in and again when
   // the wallet changes, so a locked wallet says so before the user tries to
-  // send. A user without a Turnkey wallet reads `required: false`.
+  // send. A user without a co-signed or self-custody wallet reads `required: false`.
   const [recovery, setRecovery] = useState<RecoveryState | null>(null);
   const [recoveryTick, setRecoveryTick] = useState(0);
   const refreshRecovery = useCallback(() => setRecoveryTick((t) => t + 1), []);

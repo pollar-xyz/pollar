@@ -96,7 +96,7 @@ function harness(
       }
       return Response.json({ session: 'jwt' });
     }) as never,
-    turnkeyCrypto: async () =>
+    signerCrypto: async () =>
       ({
         encryptOtpCodeToBundle: async (...args: unknown[]) => {
           crypto.push(['encryptOtp', args]);

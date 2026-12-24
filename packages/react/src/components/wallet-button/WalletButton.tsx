@@ -210,7 +210,7 @@ export function WalletButton() {
       onReceive={handleReceive}
       onSessions={handleSessions}
       recoveryLocked={recoveryLocked}
-      // Only a Turnkey wallet has recovery methods to manage.
+      // Only a co-signed or self-custody wallet has recovery methods to manage.
       {...(recovery?.required ? { onRecovery: handleRecovery } : {})}
       onKyc={handleKyc}
       onRamp={handleRamp}

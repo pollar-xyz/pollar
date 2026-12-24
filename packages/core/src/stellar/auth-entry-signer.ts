@@ -256,7 +256,7 @@ export function createAuthEntrySigner(deps: AuthEntrySignerDeps, options: AuthEn
         if (signed.validUntilLedger !== validUntilLedger) {
           throw new Error(`the entry was signed to expire at ledger ${signed.validUntilLedger}, not ${validUntilLedger}`);
         }
-        // A wallet that moved from Pollar's custody to Turnkey kept its address and
+        // A wallet that moved out of Pollar's custody kept its address and
         // signs with another key. The network accepts that key, but this path hands
         // back only the signature, which stellar-sdk checks against the address.
         if (!sameBytes(signed.publicKey, stellarAccountBytes(account)!)) {

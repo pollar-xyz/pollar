@@ -24,7 +24,7 @@ export interface PublicEcJwk {
  */
 /**
  * Options every `KeyManager` implementation accepts. `namespace` keeps a second
- * key of the same api key apart from the DPoP key in storage: the Turnkey
+ * key of the same api key apart from the DPoP key in storage: the co-signing
  * device key uses `'cosign'`, so logging out (which resets the DPoP key) leaves
  * the user's co-signing credential in place.
  */

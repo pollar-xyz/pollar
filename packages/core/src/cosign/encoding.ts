@@ -2,10 +2,10 @@ import { base64urlDecode, base64urlEncode } from '../lib/base64url';
 import type { PublicEcJwk } from '../keys/types';
 
 /**
- * Byte-level helpers for the Turnkey API-key credential the device key plays:
+ * Byte-level helpers for the API-key credential the device key plays:
  * the public key in SEC1 compressed form and the signature in DER, which is
- * what a Turnkey stamp carries. Kept dependency-free so the SDK ships no
- * `@turnkey/*` package.
+ * what a signing-provider stamp carries. Kept dependency-free so the SDK ships no
+ * package of the signing provider.
  */
 
 const HEX = '0123456789abcdef';
@@ -66,7 +66,7 @@ export function rawSignatureToDer(raw: Uint8Array): Uint8Array {
   return out;
 }
 
-/** The `X-Stamp` header value Turnkey expects: base64url of the stamp JSON. */
+/** The `X-Stamp` header value the signing provider expects: base64url of the stamp JSON. */
 export function encodeStamp(stamp: { publicKey: string; scheme: string; signature: string }): string {
   return base64urlEncode(new TextEncoder().encode(JSON.stringify(stamp)));
 }

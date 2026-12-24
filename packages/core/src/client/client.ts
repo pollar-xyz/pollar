@@ -689,7 +689,7 @@ export class PollarClient {
   readonly stellar: StellarSepApi;
   /** Solana-only calls: `client.solana.callProgram(...)`. */
   readonly solana: SolanaApi;
-  /** The user's half of a Turnkey co-signed wallet: pending requests, votes, devices. */
+  /** The user's half of a co-signed wallet: pending requests, votes, devices. */
   readonly cosign: CosignManager;
   private _cosignState: CosignState = { pending: [] };
   private _cosignStateListeners = new Set<(state: CosignState) => void>();
@@ -708,7 +708,7 @@ export class PollarClient {
   private readonly _autoHandling = new Set<string>();
   /** Requests already seen in a final state: a pending copy arriving later is stale, never a reopening. */
   private readonly _settledCosign = new Set<string>();
-  /** Requests already seen with their Turnkey activity: a copy from before the proposal is stale. */
+  /** Requests already seen with their signing activity: a copy from before the proposal is stale. */
   private readonly _proposedCosign = new Set<string>();
   private readonly _confirmations = new Map<string, PendingConfirmation>();
   private readonly _confirmationListeners = new Set<(pending: PendingConfirmation[]) => void>();
@@ -3098,7 +3098,7 @@ export class PollarClient {
   /**
    * The authenticated user's Stellar wallet as a {@link WalletInfo} discriminated union,
    * or `null` when there's no session (or the user holds no Stellar wallet yet). After a
-   * login with a wallet on another chain it is the Turnkey wallet created beside it.
+   * login with a wallet on another chain it is the co-signed or self-custody wallet created beside it.
    *
    * `custody` strictly determines `provider` (the mapping is 1:1 and fixed at
    * account creation server-side): `external` reports the connected adapter id
@@ -3160,7 +3160,7 @@ export class PollarClient {
   async createWallet(options?: { custody?: CosignCustody }): Promise<WalletInfo> {
     if (!this._session) throw new PollarApiError('SDK_AUTH_INVALID_TOKEN');
     const gen = this._sessionGeneration;
-    // Only a Turnkey wallet needs the device key; a custodial app ignores it.
+    // Only a co-signed or self-custody wallet needs the device key; a custodial app ignores it.
     const devicePublicKey = await this.cosign.publicKeyHex().catch(() => undefined);
     const { data, error } = await this._api.POST('/wallet/provision', {
       body: {
@@ -3252,7 +3252,7 @@ export class PollarClient {
   /**
    * The user's Stellar wallet. `session.wallet` is it by contract, except after
    * a login with a wallet on another chain, whose `wallet` has no address: the
-   * Turnkey wallet the platform creates beside it is listed in `wallets[]`.
+   * co-signed or self-custody wallet the platform creates beside it is listed in `wallets[]`.
    */
   private _stellarWallet(): PollarPersistedWallet | null {
     const session = this._session;
@@ -3270,7 +3270,7 @@ export class PollarClient {
   /**
    * The adapter that signs on Stellar: the connected one, only while the
    * user's Stellar wallet is their own. Any other Stellar wallet (custodial,
-   * Turnkey) signs through the platform even when an adapter for another chain
+   * co-signed or self-custody) signs through the platform even when an adapter for another chain
    * is connected.
    */
   private _stellarAdapter(): WalletAdapter | null {
@@ -3450,7 +3450,7 @@ export class PollarClient {
    *   entry's invocation tree against the app's contract/function allowlist and
    *   caps the validity window - entries touching a non-allowlisted contract or
    *   function, or expiring too far ahead, are rejected.
-   * - Co-signed (Turnkey) wallets pass the same checks, then the device votes:
+   * - Co-signed wallets pass the same checks, then the device votes:
    *   it recomputes the entry's hash itself before approving, like a
    *   transaction. With `cosignManual` the outcome is `cosign_pending`.
    *
@@ -3893,11 +3893,11 @@ export class PollarClient {
    * What a signing call does with the 202 a co-signed wallet answers with.
    * `cosignManual` hands the request back as `cosign_pending`. Otherwise the
    * device votes here: `approve` refreshes, verifies the payload against what
-   * Turnkey is about to sign and stamps the approval; that vote completes the
+   * the signing provider is about to sign and stamps the approval; that vote completes the
    * quorum, so the request normally comes back final and the call ends the way
    * a custodial one does. Any failure on the way (a payload that does not
    * match what was asked, a rebuild that fails) rejects the request, which
-   * ends it for good. Turnkey finishing late is polled
+   * ends it for good. The signing provider finishing late is polled
    * a few times; past that the request is returned pending and
    * `client.cosign.get(id, { sync: true })` reads its outcome.
    */
@@ -3924,7 +3924,7 @@ export class PollarClient {
       return await this._outcomeOfCosign(resolved, ctx);
     } catch (err) {
       // A call that never answered says nothing about the vote: it may have landed
-      // (Turnkey signed, Pollar voted, the transaction went out). The request says
+      // (the signing provider signed, Pollar voted, the transaction went out). The request says
       // what happened; rejecting it here could report a send that succeeded as failed.
       if (isRetryableTransportError(err)) {
         try {
@@ -4043,7 +4043,7 @@ export class PollarClient {
 
   /**
    * Vote a co-sign request for an ownership proof (SEP-10, SEP-53) on this device
-   * and read what Turnkey signed; `outcomeOf` reads the proof off the approved request.
+   * and read what the signing provider signed; `outcomeOf` reads the proof off the approved request.
    */
   private async _settleCosignProof<T extends { status: string }>(
     request: CosignRequest,
@@ -5326,9 +5326,9 @@ export class PollarClient {
 
   /**
    * Sets up the user's wallet on a chain a dropped route passes through
-   * (`set_up_wallet`, the chain in the failure's `detail`): a Turnkey wallet with
+   * (`set_up_wallet`, the chain in the failure's `detail`): a co-signed or self-custody wallet with
    * this device as its first credential, in the app's custody. `custody` is the
-   * user's pick when the app leaves it to them. Like any new Turnkey wallet, it
+   * user's pick when the app leaves it to them. Like any new co-signed or self-custody wallet, it
    * signs once it has a recovery method (`recoveryConfigured`); then quote again.
    */
   async setUpRampWallet(chain: RampWalletSetupChain, custody?: CosignCustody): Promise<RampWalletSetup> {
@@ -5344,7 +5344,7 @@ export class PollarClient {
    * Runs the wallet step a dropped route asks for (`rampWalletStep`): creates the
    * wallet on the app's chains, sets one up on the route's chain, or moves the
    * wallets Pollar still holds to the app's custody. `custody` is the user's pick
-   * when the app leaves it to them. `recoveryRequired` when the Turnkey wallet it
+   * when the app leaves it to them. `recoveryRequired` when the co-signed or self-custody wallet it
    * leaves needs a recovery method before it signs: the route quotes, but its
    * steps would wait on it. A `set_up_recovery` step does nothing itself: its
    * `recoveryRequired` tells the caller to open the recovery flow.
@@ -7102,7 +7102,7 @@ export class PollarClient {
     // account creation, a trustline the app enabled): read the list once the
     // session is in place so the store, and the UI, show it. Custodial wallets
     // get an empty list back. A user who signed in with their own wallet holds
-    // their Turnkey wallets in `wallets[]` only, and the request that adds a
+    // their co-signed and self-custody wallets in `wallets[]` only, and the request that adds a
     // chain to them waits there too.
     const holdsPlatformWallet = (w: PollarPersistedWallet | undefined) => w?.type === 'internal' && !!w.address;
     if (

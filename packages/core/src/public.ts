@@ -30,7 +30,7 @@ export { WebCryptoKeyManager } from './keys/web-crypto';
 export { computeJwkThumbprint, canonicalEcJwk } from './keys/thumbprint';
 export { buildProof, normalizeHtu } from './dpop';
 
-// --- Turnkey co-signed wallets ---------------------------------------------
+// --- Co-signed wallets ---------------------------------------------------
 export { CosignManager } from './cosign/manager';
 export { compressedPublicKeyHex, rawSignatureToDer, encodeStamp } from './cosign/encoding';
 export { stellarTransactionHashHex } from './cosign/stellar-hash';

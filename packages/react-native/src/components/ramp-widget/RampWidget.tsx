@@ -1614,7 +1614,7 @@ export function RampWidget({
 
   /**
    * Runs the wallet step a dropped route asks for (create, set up or move the wallet),
-   * then quotes again and goes on like the trustline does. A new Turnkey wallet first
+   * then quotes again and goes on like the trustline does. A new co-signed or self-custody wallet first
    * gets a recovery method: it signs nothing until it has one.
    */
   async function handleWalletStep(walletStep: RampWalletStep, index: number, custody?: CosignCustody) {

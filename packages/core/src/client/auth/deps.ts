@@ -70,7 +70,7 @@ export type FlowDeps = {
   /**
    * The co-signing device key (SEC1 compressed P-256, hex). Sent with the login
    * so a mainnet app in COSIGNED custody can register it as the user's root
-   * credential when it creates their Turnkey wallet. `undefined` when the key
+   * credential when it creates their co-signed or self-custody wallet. `undefined` when the key
    * could not be produced; the login goes on without it.
    */
   getDevicePublicKey?: () => Promise<string | undefined>;

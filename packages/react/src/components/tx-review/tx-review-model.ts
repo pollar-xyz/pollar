@@ -71,7 +71,7 @@ export function shortAddress(address: string): string {
   return address.length <= 12 ? address : `${address.slice(0, 4)}...${address.slice(-4)}`;
 }
 
-/** A provider slug (`mesadepagos`) or a venue constant (`UNISWAP_V3`) as a name. */
+/** A provider slug (`some_provider`) or a venue constant (`UNISWAP_V3`) as a name. */
 function displayName(label: string): string {
   if (/[A-Z]/.test(label) && /[a-z]/.test(label)) return label;
   return label

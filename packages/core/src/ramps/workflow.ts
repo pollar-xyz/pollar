@@ -418,7 +418,7 @@ export function rampLegTitle(leg: Pick<RampOrderLeg, 'kind' | 'from' | 'to'>, la
 
 /**
  * A line under a leg's title when the provider paid out an accepted substitute
- * (Stereum's USDT for USDC): the swap after it converts the funds, and the user
+ * (a provider's USDT for USDC): the swap after it converts the funds, and the user
  * should not read the other asset as a loss. Null when the leg delivered what it planned.
  */
 export function rampLegNote(

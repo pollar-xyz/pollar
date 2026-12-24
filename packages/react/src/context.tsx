@@ -155,7 +155,7 @@ interface PollarContextValue {
   sessions: SessionsState;
   /** Open the active-sessions modal. */
   openSessionsModal: () => void;
-  // cosign (Turnkey co-signed wallets)
+  // cosign (co-signed wallets)
   /** Requests waiting for this device's vote. */
   cosign: CosignState;
   /** Open the approval prompt of a co-signed wallet. Opens by itself when a request arrives. */
@@ -167,7 +167,7 @@ interface PollarContextValue {
    */
   setCosignNextStep: (next: string | null) => void;
   /**
-   * The recovery state of the user's Turnkey wallet: null until read, or for a
+   * The recovery state of the user's co-signed or self-custody wallet: null until read, or for a
    * session without one. `recoveryLocked` is true while the wallet has no way
    * to be recovered without this device: it signs nothing but its own setup.
    */
@@ -179,7 +179,7 @@ interface PollarContextValue {
   openRecoveryModal: () => void;
   /**
    * Whether the user's wallet, one Pollar custodies, has to move to this
-   * device because the app keeps its wallets in Turnkey. While `required`, the
+   * device because the app keeps its wallets co-signed or self-custody. While `required`, the
    * provider shows the move and nothing else; null until read.
    */
   custodyMigration: CustodyMigrationState | null;
@@ -818,9 +818,9 @@ export function PollarProvider({
   const hasSession = sessionState !== null;
   const getClient = useCallback(() => pollarClient, [pollarClient]);
 
-  // The recovery state of a Turnkey wallet, read once a session exists and
+  // The recovery state of a co-signed or self-custody wallet, read once a session exists and
   // again when the wallet changes, so a locked wallet says so before the user
-  // tries to send. A user without a Turnkey wallet reads `required: false`.
+  // tries to send. A user without a co-signed or self-custody wallet reads `required: false`.
   const [recovery, setRecovery] = useState<RecoveryState | null>(null);
   const [recoveryTick, setRecoveryTick] = useState(0);
   const refreshRecovery = useCallback(() => setRecoveryTick((t) => t + 1), []);

@@ -29,8 +29,8 @@ interface CosignModalProps {
 }
 
 /**
- * The approval prompt of a Turnkey co-signed wallet. Verifies each request
- * against Turnkey before enabling Approve.
+ * The approval prompt of a co-signed wallet. Verifies each request
+ * against the signing provider before enabling Approve.
  */
 export function CosignModal({ nextStep = null, onClose }: CosignModalProps) {
   const { getClient, styles, cosign, copyText, network, openRecoveryModal, recovery } = usePollar();
@@ -98,7 +98,7 @@ export function CosignModal({ nextStep = null, onClose }: CosignModalProps) {
     setHistory((list) => [...list.filter((r) => r.id !== lastResolved.id), lastResolved]);
   }, [lastResolved]);
 
-  // The quorum as this device read it from Turnkey, once per open; a bad
+  // The quorum as this device read it from the signing provider, once per open; a bad
   // reading fails every verification so nothing is approved on it.
   const [quorumFailure, setQuorumFailure] = useState<string | null>(null);
   // Another install of the same user holds its own key: until it is added,

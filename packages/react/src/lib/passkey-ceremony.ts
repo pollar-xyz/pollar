@@ -89,11 +89,11 @@ export const browserPasskeySigner: PasskeySigner = async ({ credentialId, challe
 };
 
 /**
- * Browser passkey ceremonies for a Turnkey wallet's recovery: register a
- * passkey as a way back in, and sign a Turnkey request with one to add a new
+ * Browser passkey ceremonies for a co-signed or self-custody wallet's recovery: register a
+ * passkey as a way back in, and sign a signing request with one to add a new
  * device. rpId is the page's hostname, like the smart-wallet ceremony, so a
  * passkey made on the app's domain recovers the wallet on that domain.
- * `challenge` arrives base64url already: for `get()` it is what Turnkey checks
+ * `challenge` arrives base64url already: for `get()` it is what the signing provider checks
  * (the hex SHA-256 of the request body).
  */
 export const browserRecoveryPasskey: RecoveryPasskeyCeremony = {

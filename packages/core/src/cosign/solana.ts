@@ -40,10 +40,10 @@ const WRAP_SURPLUS_LAMPORTS = 5_000_000n;
 const SYSTEM_TRANSFER = 2;
 /** SPL Token's TransferChecked, a one-byte discriminator. */
 const TOKEN_TRANSFER_CHECKED = 12;
-/** SPL Token's plain Transfer, which names no mint: Pods builds its sales with it. */
+/** SPL Token's plain Transfer, which names no mint: a ramp provider builds its sales with it. */
 const TOKEN_TRANSFER = 3;
 /**
- * Pods' tracking program: a no-op that carries the order id Pods credits the sale by. Allowed only
+ * A ramp provider's tracking program: a no-op that carries the order id the provider credits the sale by. Allowed only
  * in a transaction the platform marks as built by the ramp provider (`details.providerBuilt`).
  */
 const PODS_TRACKING_PROGRAM = 'G7WyTTDWEFDefk7BYcqriqSdkRmXXGapUGc7CeA4GYPN';

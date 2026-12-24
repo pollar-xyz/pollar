@@ -223,7 +223,7 @@ export function recognizedSetupRequest(request: CosignRequest): SetupRecognition
         : null;
   if (!setupKind) return { ok: false, reason: 'not a setup operation' };
   // A wallet that moved from Pollar's custody keeps its own address, and the
-  // Turnkey key only signs for it: the setup is checked against the account.
+  // signing provider's key only signs for it: the setup is checked against the account.
   const me = stellarAccountBytes(request.account ?? request.signWith);
   if (!me) return { ok: false, reason: 'the account is not a Stellar address' };
 

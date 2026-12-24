@@ -20,13 +20,13 @@ export interface UseCosignResult {
   loaded: boolean;
   /** Re-read the pending requests from the API. */
   refresh: () => Promise<void>;
-  /** Verify the request against Turnkey and, when it checks out, vote yes. */
+  /** Verify the request against the signing provider and, when it checks out, vote yes. */
   approve: (request: CosignRequest) => Promise<CosignRequest>;
   /** Vote no. Final. */
   reject: (request: CosignRequest) => Promise<CosignRequest>;
   /** The verification a UI can show before the user decides. */
   verify: (request: CosignRequest) => Promise<CosignVerification>;
-  /** Read the sub-organization from Turnkey with the device key and record whether it is the quorum its custody promises. */
+  /** Read the sub-organization from the signing provider with the device key and record whether it is the quorum its custody promises. */
   inspectQuorum: () => Promise<CosignQuorumReport>;
   /** The user's enrolled devices and the quorum state as sdk-api records it. */
   devices: () => Promise<CosignDevicesContent>;
@@ -37,7 +37,7 @@ export interface UseCosignResult {
 }
 
 /**
- * The user's side of a Turnkey co-signed wallet, for an app that renders its
+ * The user's side of a co-signed wallet, for an app that renders its
  * own confirmation UI instead of the provider's modal. Subscribes to the
  * client's co-sign store and loads the pending requests once on mount.
  */
