@@ -72,7 +72,7 @@ Pollar authentication and multichain (Stellar, Solana, Polygon) transactions int
 
 - Authentication via Google, GitHub, Email OTP, Stellar wallets (Freighter, Albedo), and Solana wallets
   (Phantom, Solflare, Backpack)
-- **DPoP-bound access + refresh tokens** (RFC 9449): stolen tokens are useless without the per-session keypair. Web
+- **DPoP-bound access + refresh tokens** (RFC 9449): stolen tokens are useless without the per-device keypair. Web
   keypair is non-extractable; React Native keypair lives in Keychain / EncryptedSharedPreferences
 - **Pluggable `Storage` adapter**: autodetects `localStorage` on web with in-memory fallback; first-class adapters for
   Expo SecureStore and `react-native-keychain` shipped as sub-path exports
@@ -195,7 +195,7 @@ drop-in authentication in React applications.
 - `<WalletBalanceModal>` - multichain wallet balances (Stellar, Solana, Polygon, Hedera): a `<ChainSelect>` picks the network and the rows are scoped to it; an unreadable chain shows a dash, never `0`
 - `<EnabledAssetsModal>` - the app's dashboard-enabled assets for the network picked in the header, with per-asset
   trustline state; establish/remove trustlines (Stellar only; other chains are informational)
-- `<DistributionRulesModal>` - manage the wallet's distribution rules
+- `<DistributionRulesModal>` - lists the app's distribution rules for the wallet and claims the claimable ones
 - `<CardModal>` - cards from the app's card providers: the provider's steps, sign-up, issuing, the card with its balance
   and movements, funding from the wallet on Stellar, Solana or Polygon, revealing and copying the details; `openCardModal()`
   from `usePollar()`

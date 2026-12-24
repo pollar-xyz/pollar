@@ -62,6 +62,18 @@
 > - The wallet adapters at `0.12.1` require `@pollar/core@^0.12.1`, and the kit
 >   adapter `@creit.tech/stellar-wallets-kit@^2.2.0`.
 
+- **Texts: a fee the network refuses says so, and the history names its
+  operations in English.** `TX_INSUFFICIENT_FEE` reads "The network fee was
+  too low for the network right now. Please try again." in the three
+  languages wherever the SDK resolves it; one of its two catalogs said the
+  wallet lacked XLM, which is another failure (`TX_INSUFFICIENT_BALANCE`).
+  The transaction history labels an operation in English the way it does in
+  Spanish and Portuguese ("trustline", "contract call", "buy") instead of
+  showing its id (`change_trust`). `createAccount()` on an embedded wallet
+  answers "Embedded wallets are created on the server". On React Native the
+  spinner shown while the client starts is announced as "Loading" in the
+  user's language. The finding `@pollar/migrate` prints for
+  `TransactionState` dates `awaiting_cosign` at 0.11.5.
 - **Web modals: errors read as sentences, every card is a dialog, and one
   explorer per chain.** A failure with a code the catalog does not know shows
   the modal's own text, never the bare code (the swap quote, distribution
@@ -935,7 +947,7 @@ amount, mint? })` sends HBAR, or an HTS token when `mint` is its token id
   and the `PollarLanguage` type, and `client.getLocale()`. The functions that
   write user-facing text take a trailing optional language (`'en'` by default,
   so their output is unchanged without it): `transactionErrorMessage`,
-  `cosignRefusalMessage`, `appUnavailableMessage`, `resolveAuthError`, every
+  `cosignRefusalMessage`, `appUnavailableMessage`, every
   ramp text (`rampLegTitle`, `rampStepTitle`, `rampStepStatusText`,
   `rampNextApproval`, `rampFieldError`, `rampResolutionText`,
   `rampOrderResolutionText`, `rampRequirementCopy`, `rampTrustlineErrorText`,
@@ -1049,7 +1061,7 @@ amount, mint? })` sends HBAR, or an HTS token when `mint` is its token id
   of the payload is not the user (the Stellar source or fee-bump source, the
   first Solana key). `<CosignModal>` then shows "The app pays the network fee" before
   the vote; any other request shows the badge only after the signature.
-- The email code input takes a one-time code the browser or keyboard
+- `@pollar/react`'s email code input takes a one-time code the browser or keyboard
   autofills, and spreads it across the six boxes; a paste, or a code typed next
   to a digit already there, fills them the same way
   ([#89](https://github.com/pollar-xyz/pollar/pull/89)).

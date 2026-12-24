@@ -119,8 +119,9 @@ configured chain and show a network picker; a single-chain app gets no picker.
 
 To keep the data wiring but replace the chrome, use the `Template` companion of any modal
 (`<SendModalTemplate>`, `<LoginModalTemplate>`, and so on). `<TxHistoryModal>` and `<TransactionModal>`
-are not exported as wrappers, only as templates. The wallet-balance, enabled-assets, send, and receive
-templates each need `chains`, `selectedChain`, and `onSelectChain`.
+are not exported as wrappers, only as templates. The enabled-assets and history templates require `chains`,
+`selectedChain` and `onSelectChain`; the wallet-balance, send and receive templates require `selectedChain`
+and take `chains` and `onSelectChain` as optional (pass both to show the network picker).
 
 ## Multichain UI
 

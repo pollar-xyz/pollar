@@ -61,8 +61,9 @@ Requires Node 20+ in the toolchain and React 18+ for `@pollar/react`.
 
 ## Mental model
 
-Every authenticated session carries a wallet with one of three custody types. Almost every branch in an
-integration comes down to which one the user has, so read it once and keep it:
+A wallet has one of three custody types. Almost every branch in an integration comes down to which one
+the user has, so read it once and keep it. A session holds one wallet per chain the app enabled, and none
+at all on an app that creates wallets on demand (`client.hasWallet()` is `false` until `createWallet()`):
 
 | `custody`  | What it is                                                                                                   | Address | Signing                                   |
 | ---------- | ------------------------------------------------------------------------------------------------------------ | ------- | ----------------------------------------- |
@@ -78,8 +79,11 @@ if (wallet?.custody === 'internal') {
 ```
 
 There is no `isAuthenticated()` on the core client. A session exists when `getAuthState().step` is
-`'authenticated'`, or equivalently when `getWallet()` is non-null. `@pollar/react` exposes the boolean
-as `isAuthenticated`.
+`'authenticated'`. `getWallet()` can still be `null` then: a signed-in user of an app that creates wallets
+on demand has no wallet yet. `@pollar/react` exposes the boolean as `isAuthenticated`.
+
+An `internal` wallet can also be co-signed: the user's device approves each signature before the signing
+provider signs (`client.cosign`), and no signature goes out without it.
 
 ---
 
@@ -131,7 +135,8 @@ await client.ready(); // keypair initialised and any persisted session restored
 ```
 
 On the web, storage (`localStorage` with an in-memory fallback) and the DPoP key manager
-(non-extractable WebCrypto P-256) are autodetected. React Native has to inject both.
+(non-extractable WebCrypto P-256) are autodetected. React Native has to inject the storage; its key manager
+(`NobleKeyManager`) is picked for it.
 
 ### 4. Decide the funding mode
 
@@ -205,7 +210,7 @@ client.createSmartWallet(); // new user, WebAuthn create plus sponsored deploy
 ```ts
 const unsubscribe = client.onAuthStateChange((state) => {
   // state.step: 'idle' | 'authenticating' | ... | 'authenticated' | 'error'
-  render(state.step, state.errorCode);
+  render(state.step, state.step === 'error' ? state.errorCode : undefined);
 });
 ```
 
@@ -231,7 +236,7 @@ await client.logout(); // this device
 await client.logout({ everywhere: true }); // every session for this user
 ```
 
-Every authenticated request is signed with a DPoP proof (RFC 9449) bound to a per-session keypair, so a
+Every authenticated request is signed with a DPoP proof (RFC 9449) bound to a per-device keypair, so a
 stolen access token is useless on its own. `client.refresh()` is race safe: concurrent 401s coalesce
 into a single refresh.
 
@@ -251,8 +256,8 @@ if (state.step === 'loaded') {
 }
 ```
 
-The wallet exposes `address` only. There is no `publicKey` field, and `address` can be `null` when the
-wallet has no address yet.
+The wallet exposes `address` only, always a string. There is no `publicKey` field. A user without a wallet
+has no `WalletInfo` at all: `getWallet()` returns `null`.
 
 `WalletBalanceState` is a union on `step` with no top-level `balance` field: balances exist only in
 `data.balances` once `step === 'loaded'`. Each record is tagged by `chain` and may carry `decimals`,

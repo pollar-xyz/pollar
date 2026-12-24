@@ -13,7 +13,7 @@ Each finding links to the section of the [upgrade guide](https://docs.pollar.xyz
 
 1. Finds every `package.json` and source file (`.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts`, `.cts`; not `.d.ts`) under the directory, skipping `node_modules`, build output and native folders. Monorepos are covered.
 2. Reads the release the app is on from what is installed in `node_modules`, or from the ranges in `package.json`. Pass `--from` to set it yourself.
-3. Checks only the files that import an SDK package (`@pollar/core`, `@pollar/react`, `@pollar/react-native` and the adapters), and reports only the changes made after your release.
+3. Checks only the files that import an SDK package (`@pollar/core`, `@pollar/react`, `@pollar/react-native` and the adapters), and reports only the changes made after your release. A direct call to SDK API v1 or v2 is looked for in every source file, with or without such an import.
 
 With `--fix` it applies the changes it can make safely:
 

@@ -287,8 +287,9 @@ API, and the ramps entries of this release describe what changed there. A
 custom `fetch`, a proxy allow-list or a test mock that matched `/v2/...` paths
 must match `/v3/...`.
 
-`@pollar/core` 0.11.x keeps calling `/v1` and `/v2`. sdk-api v1 retires on
-2026-11-30 (planned brownouts before that date answer `410`); v2 stays frozen.
+`@pollar/core` 0.11.x keeps calling `/v2`, which stays frozen. Releases before
+0.11.0 call `/v1`, which retires on 2026-11-30 (planned brownouts before that
+date answer `410`).
 A client that receives the `Deprecation` header logs one warning naming the
 `Sunset` date and the migration guide, whatever the version it is on.
 
@@ -524,28 +525,33 @@ template uses.
 
 ### Signature confirmation
 
-The default is now `'prompt'`: every signing call waits for the user, whatever
-the wallet's custody, unless the app's dashboard says otherwise. From 0.12.1
-that includes `signAuthEntry`, and with it every x402 payment. A headless
+The default is now `'prompt'`: every signing call waits for the user, whoever
+holds the key, unless the app's dashboard says otherwise. From 0.12.1 that
+includes `signAuthEntry` (and with it every x402 payment), `fundCard` and a
+SEP-53 `signMessage`. Two signatures do not pass through it: a smart (passkey)
+wallet's send, which the passkey prompt of the device confirms, and a SEP-10
+challenge, which proves the account and moves nothing. A headless
 app with nothing subscribed to `client.onConfirmationRequest()` gets
 `SDK_CONFIRMATION_UNAVAILABLE` on every signature: subscribe, or mount the
 provider, which renders `<ConfirmModal>`.
 
-The dashboard (Wallet settings → Signature confirmation) sets the app's
+The dashboard (Wallet settings > Signature confirmation) sets the app's
 policy: always ask, ask once and then sign for a window (5 minutes and 50 USD
 by default), or never ask. With `confirmation` unset the SDK follows it. Set,
 the stricter of the two applies: `'auto'` in code no longer skips the prompt
 unless the dashboard says `AUTO` too.
 
 ```ts
-confirmation: 'prompt' | 'auto' | { window: { seconds: 300, maxUsd: 50 } };
+// confirmation: 'prompt' | 'auto' | { window: { seconds, maxUsd } }
+new PollarClient({ apiKey: 'pk_...', confirmation: { window: { seconds: 300, maxUsd: 50 } } });
 ```
 
 Inside a window, a signature signs without asking while the USD total of the
-window stays within `maxUsd`. Only a payment the SDK builds itself
-(`sendPayment`, `buildAndSignAndSubmitTx('payment', ...)`) has a value it can
-read; any other signature (a raw `signTx`, a swap, a contract call) always asks,
-and so does an asset with no price. A ramp leg always asks, whatever the
+window stays within `maxUsd`. The SDK reads a value from a payment it builds
+itself (`sendPayment`, `buildAndSignAndSubmitTx('payment', ...)`), from an auth
+entry for a transfer of a priced Stellar asset and from a card funding; any
+other signature (a raw `signTx`, a swap, a contract call) always asks, and so
+does an asset with no price. A ramp leg always asks, whatever the
 policy. The window closes on logout.
 
 ## 0.11.4 -> 0.11.5
