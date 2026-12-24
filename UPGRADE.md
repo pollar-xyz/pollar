@@ -53,6 +53,12 @@ API version) keep it: the state stays `authenticated` with `verified: false`
 and the check runs again when the app comes back to the foreground. An app that
 relied on a 403 to send the user to the login screen reads `verified` instead.
 
+The web modals close on Escape, hold focus inside while they are open and
+stop the page behind from scrolling (`overflow: hidden` on `body`, put back as
+it was when the last one closes). An app with its own Escape handler on
+`document` that should not run for a key a Pollar modal used can read
+`event.defaultPrevented`.
+
 `<KycModal>` assumes no country for an option opened by its id. An app that
 mounts `<KycModal providerId="...">` (or calls `openKycModal({ providerId })`)
 for an option that serves more than one country passes `country` too; without

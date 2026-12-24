@@ -154,7 +154,7 @@ export function RecoveryModal({ onClose }: RecoveryModalProps) {
   }, [awaitingApproval, enrolled, load, copy]);
 
   return (
-    <PollarOverlay style={overlayStyle} onClick={onClose}>
+    <PollarOverlay style={overlayStyle} onClick={busy ? undefined : onClose}>
       <RecoveryModalTemplate
         theme={theme}
         accentColor={accentColor}

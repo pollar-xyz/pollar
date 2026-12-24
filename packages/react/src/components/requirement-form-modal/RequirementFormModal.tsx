@@ -224,7 +224,7 @@ export function RequirementFormModal({
   }
 
   return (
-    <ModalFrame inline={inline} overlayStyle={overlayStyle} onClose={onClose}>
+    <ModalFrame inline={inline} overlayStyle={overlayStyle} {...(!submitting && { onClose })}>
       <div
         className={`pollar-modal-card pollar-form-modal ${inline ? 'pollar-modal-card--inline' : ''}`}
         role={inline ? 'region' : 'dialog'}

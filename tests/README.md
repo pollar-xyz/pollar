@@ -39,7 +39,7 @@ node tests/smoke-session-races.cjs
 `smoke-form-fields`, `smoke-kyc`, `smoke-kyc-modal`, `smoke-email-code-input`, `smoke-login-modal`,
 `smoke-rn-kyc`, `smoke-rn-adapters`, `smoke-rn-ramp`, `smoke-rn-modal-options`, `smoke-ramp-chain-types`,
 `smoke-ramp-client`, `smoke-ramp-stellar-signing`, `smoke-ramp-widget`,
-`smoke-modal-options`, `smoke-host-modal-portal`, `smoke-custom-ramp`, the
+`smoke-modal-options`, `smoke-host-modal-portal`, `smoke-modal-keyboard`, `smoke-custom-ramp`, the
 `test:custom-ramp-example` type check, `smoke-migrate` and `check-comment-ascii`.
 
 ## What each file covers
@@ -503,6 +503,16 @@ A confirmation raised while that modal is open renders as a direct child of
 body marked `data-react-aria-top-layer`, is neither inert nor aria-hidden,
 keeps focus, and confirms on a press, and the press does not dismiss the host
 modal. Needs `react-aria` and `react-stately` (root dev dependencies).
+
+#### `smoke-modal-keyboard.cjs`
+
+A Pollar modal for the keyboard, on the overlay every modal shares: opening one
+moves focus into it and closing it puts focus back where it was; Tab and
+Shift+Tab stay inside; the page behind does not scroll and gets its own
+`overflow` back; Escape closes the top modal when its backdrop would, and
+with a signature prompt over a modal it closes neither. Also the modal error
+boundary of `@pollar/react` and `@pollar/react-native`: a modal that throws is
+closed once, after the render.
 
 #### `smoke-rn-ramp.cjs`
 

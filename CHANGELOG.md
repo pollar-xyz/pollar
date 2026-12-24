@@ -115,6 +115,15 @@
   watched until it lands, and a readiness check issued before another tab
   wrote `READY` does not walk it back. Base64url input with a character outside
   the alphabet throws in any position.
+- **Web modals answer the keyboard.** Escape closes a modal wherever a click
+  on its backdrop does: never during a signature, a transfer or a submit in
+  flight, and never on a signature or co-sign prompt, which is answered with
+  its buttons. Opening a modal moves focus into it and closing it puts focus
+  back where it was; Tab stays inside the modal; the page behind does not
+  scroll while one is open. With one Pollar modal over another only the top
+  one answers. The requirement form, the registry check, the provider
+  registration and the recovery modal stay open while they submit. A modal
+  over a host's React Aria, Radix or Headless UI modal behaves as before.
 - **The email code input keeps the whole code when autofill replaces a digit.**
   An OTP autofill over a box that already holds a digit (a refused code left on
   screen) dropped the first digit and, with every box filled, submitted a wrong
