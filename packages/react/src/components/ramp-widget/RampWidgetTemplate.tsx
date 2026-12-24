@@ -35,6 +35,7 @@ import {
   rampFieldValid,
   rampNoRouteText,
   rampOrderReceive,
+  rampCanRequote,
   rampOrderStopped,
   rampRailLabel,
   rampOrderRequirement,
@@ -44,6 +45,7 @@ import {
   rampFailureNeedsSupport,
   rampSupportCopy,
   rampTrustlineAsset,
+  serverNow,
 } from '@pollar/core';
 import { RAMP_COPY, type RampCopy } from './ramp-copy';
 import { RejectedRouteDisplay, RouteDisplay } from './RouteDisplay';
@@ -125,10 +127,10 @@ function stepChain(kind: string, leg: RampOrder['legs'][number]): RampChain {
 
 /** The current time, every second while `running`: what a countdown reads. */
 function useNowEverySecond(running: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => serverNow());
   useEffect(() => {
     if (!running) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const timer = setInterval(() => setNow(serverNow()), 1000);
     return () => clearInterval(timer);
   }, [running]);
   return now;
@@ -224,6 +226,8 @@ interface RampWidgetTemplateProps {
   onRetryOrder?: (() => void) | undefined;
   /** Quotes the same amount again when the price changed before anything moved; absent, only a new operation is offered. */
   onRequote?: (() => void) | undefined;
+  /** The new quote is being fetched. */
+  requoting?: boolean;
   /** Opens the wallet's recovery setup, for an order held until the wallet has a way to be recovered. */
   onSetUpRecovery?: (() => void) | undefined;
   /** Whether the wallet still has no way to be recovered; null while its state is unread. */
@@ -268,12 +272,12 @@ function trustKey(rejection: RampQuoteRejection): string | null {
   return asset ? `${asset.code}:${asset.issuer}` : null;
 }
 
-/** Renders again at `at` (ms since epoch), so what lapses then (a signature's button) goes then, not at the next read. */
+/** Renders again at `at` (ms since epoch), so what lapses then (a signature's button, a payment's code) goes then, not at the next read. */
 function useRenderAt(at: number | null) {
   const [, setTick] = useState(0);
   useEffect(() => {
     if (at === null) return;
-    const timer = setTimeout(() => setTick((n) => n + 1), Math.max(0, at - Date.now()) + 50);
+    const timer = setTimeout(() => setTick((n) => n + 1), Math.max(0, at - serverNow()) + 50);
     return () => clearTimeout(timer);
   }, [at]);
 }
@@ -333,6 +337,7 @@ export function RampWidgetTemplate({
   retrying = false,
   onRetryOrder,
   onRequote,
+  requoting = false,
   onSetUpRecovery,
   recoveryMissing = null,
   support = null,
@@ -464,8 +469,9 @@ export function RampWidgetTemplate({
   const receive = order ? rampOrderReceive(order) : null;
   // A held order that waits on the wallet's recovery: retrying before it exists fails the same way.
   const waitsOnRecovery = order?.failure?.resolutionAction === 'set_up_recovery';
-  // The price changed before anything moved: the same order would be refused again, so the amount is quoted anew.
+  // New terms cannot be retried into: a failed order is quoted anew, a held one waits on support.
   const asksNewQuote = order?.failure?.resolutionAction === 'accept_new_quote';
+  const canRequote = order ? rampCanRequote(order) : false;
   // In the sandbox the primary action is simulating the transfer; "I've paid" only speeds up the check after it.
   const paidButton = view?.action?.kind === 'FIAT_PAYMENT' && onCheckPayment && (
     <button
@@ -483,7 +489,7 @@ export function RampWidgetTemplate({
       )}
     </button>
   );
-  useRenderAt(view?.canSign && view.expiresAt ? Date.parse(view.expiresAt) : null);
+  useRenderAt(view?.expiresAt && !view.paymentClosed ? Date.parse(view.expiresAt) : null);
   // Once the order exists, going back means a new order, which "New order" already starts.
   const stepsOpen =
     !!onStepSelect &&
@@ -785,8 +791,13 @@ export function RampWidgetTemplate({
             </div>
           ) : countries.length === 0 ? (
             <>
-              <div className="pollar-modal-error">{noChains ? copy.noChains : copy.noRoutes}</div>
-              {!noChains && (
+              <div className="pollar-modal-error">{errorMsg ?? (noChains ? copy.noChains : copy.noRoutes)}</div>
+              {errorMsg && (
+                <button type="button" className="pollar-btn-secondary" onClick={onRefresh}>
+                  {copy.refresh}
+                </button>
+              )}
+              {!errorMsg && !noChains && (
                 <button
                   type="button"
                   className="pollar-btn-secondary"
@@ -1296,9 +1307,9 @@ export function RampWidgetTemplate({
                   {stopped && !settled && waitsOnRecovery && recoveryMissing === true && (
                     <p className="pollar-ramp-payment-note">{copy.recoveryNote}</p>
                   )}
-                  {stopped && !settled && asksNewQuote && onRequote && (
-                    <button type="button" className="pollar-btn-primary" onClick={onRequote}>
-                      {copy.newQuote}
+                  {canRequote && onRequote && (
+                    <button type="button" className="pollar-btn-primary" disabled={requoting} onClick={onRequote}>
+                      {requoting && <span className="pollar-spinner pollar-spinner-sm" />} {copy.newQuote}
                     </button>
                   )}
                   {stopped && !settled && order.failure.resolutionOwner === 'END_USER' && !asksNewQuote && onRetryOrder && (

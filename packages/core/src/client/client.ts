@@ -57,6 +57,7 @@ import {
   submitCardKyc,
 } from '../api/endpoints/cards';
 import { createCardSecretsSession, openCardSecrets } from '../lib/card-secrets';
+import { serverNow, setServerClockOffset } from '../lib/server-clock';
 import {
   createBridgeTransfer,
   getBridgeConfig,
@@ -1054,6 +1055,7 @@ export class PollarClient {
         const parsed = Number(storedOffset);
         if (Number.isFinite(parsed) && Math.abs(parsed) <= MAX_DPOP_CLOCK_OFFSET_SEC) {
           this._clockOffsetSec = Math.trunc(parsed);
+          setServerClockOffset(this._clockOffsetSec);
         }
       }
     } catch (err) {
@@ -1255,6 +1257,7 @@ export class PollarClient {
             const offset = serverSec - Math.floor(Date.now() / 1000);
             if (offset !== self._clockOffsetSec) {
               self._clockOffsetSec = offset;
+              setServerClockOffset(offset);
               void self._persistDpopClockOffset(offset);
             }
           }
@@ -5507,7 +5510,7 @@ export class PollarClient {
   async signRampLeg(orderId: string, actionId: string): Promise<RampOrder> {
     const order = await getRampOrder(this._api, orderId);
     const action = order.pendingAction;
-    if (action?.kind !== 'SIGNATURE' || action.actionId !== actionId || !(Date.parse(action.expiresAt) > Date.now()))
+    if (action?.kind !== 'SIGNATURE' || action.actionId !== actionId || !(Date.parse(action.expiresAt) > serverNow()))
       throw new Error('The ramp action changed. Refresh before signing.');
     const handler = this._rampSigners.resolve(action.chain, action.payload.encoding);
     if (!handler) throw new Error(`Register a ramp signing handler for ${action.chain}/${action.payload.encoding}.`);
@@ -5582,7 +5585,7 @@ export class PollarClient {
   async signBridgeStep(transferId: string, actionId: string): Promise<BridgeTransfer> {
     const transfer = await getBridgeTransfer(this._api, transferId);
     const action = transfer.pendingAction;
-    if (action?.kind !== 'SIGNATURE' || action.actionId !== actionId || !(Date.parse(action.expiresAt) > Date.now()))
+    if (action?.kind !== 'SIGNATURE' || action.actionId !== actionId || !(Date.parse(action.expiresAt) > serverNow()))
       throw new Error('The bridge step changed. Refresh before signing.');
     const handler = this._rampSigners.resolve(action.chain, action.payload.encoding);
     if (!handler) throw new Error(`Register a ramp signing handler for ${action.chain}/${action.payload.encoding}.`);

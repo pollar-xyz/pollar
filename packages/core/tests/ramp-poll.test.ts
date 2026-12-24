@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { PollarApiClient } from '../src/api/client';
 import { pollRampOrder } from '../src/api/endpoints/ramps';
+import { setServerClockOffset } from '../src/lib/server-clock';
 import type { RampOrder } from '../src/types';
 
 const MINUTE = 60_000;
@@ -89,4 +90,30 @@ test('a caller that stops while a read is out hears nothing more of it, and is t
   await assert.rejects(polling, { name: 'AbortError' });
   assert.equal(updates.length, 0);
   assert.ok(Date.now() - started < 1_000, 'the wait before the next read is not served');
+});
+
+test('an order whose legs are all done is read until its state is final, though no next read is suggested', async () => {
+  const leg = { status: 'COMPLETED' } as RampOrder['legs'][number];
+  const closing = (now: number) => order(now, { state: 'settling_onchain', legs: [leg], nextPollAfter: null });
+  const waits = await waitsOf([(now) => order(now), closing, closing, done]);
+  assert.deepEqual(waits, [3_000, 5_000, 5_000]);
+});
+
+test('a held order ends the polling: no next read, a failure and a leg that is not done', async () => {
+  const failure = { code: 'COSIGN_REQUEST_EXPIRED' } as RampOrder['failure'];
+  const held = (now: number) =>
+    order(now, { failure, legs: [{ status: 'HELD' } as RampOrder['legs'][number]], nextPollAfter: null });
+  const waits = await waitsOf([(now) => order(now), held, done]);
+  assert.deepEqual(waits, [3_000]);
+});
+
+test('the next read is timed on the server clock, not on a device clock that runs ahead', async () => {
+  // The device is 10 minutes ahead: by its own clock every deadline the server names has passed.
+  setServerClockOffset(-600);
+  try {
+    const waits = await waitsOf([(now) => order(now - 600_000), (now) => order(now - 600_000), done]);
+    assert.deepEqual(waits, [3_000, 3_000]);
+  } finally {
+    setServerClockOffset(0);
+  }
 });

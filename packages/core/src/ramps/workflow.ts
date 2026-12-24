@@ -1,5 +1,6 @@
 import { assertRampChain } from './chains';
 import type { PollarLanguage } from '../lib/language';
+import { serverNow } from '../lib/server-clock';
 import type {
   PollarSupportContact,
   RampChain,
@@ -13,6 +14,7 @@ import type {
   RampQuote,
   RampQuoteLimit,
   RampQuoteRejection,
+  RampQuoteRequest,
   RampQuoteRequirement,
   RampRoute,
   RampScannable,
@@ -485,13 +487,14 @@ const SIGNING_MODES = new Set(['COSIGNED', 'SELF_CUSTODY', 'EXTERNAL', 'APP_CUST
 export function rampNextApproval(order: Pick<RampOrder, 'legs'>, language: PollarLanguage = 'en'): string | null {
   for (const leg of order.legs) {
     if (leg.status === 'COMPLETED' || ['HELD', 'FAILED', 'CANCELLED'].includes(leg.status)) continue;
-    // An sdk-api that predates chain steps answers legs without `steps`.
-    if (leg.steps?.length) {
+    if (leg.steps.length) {
       const next = leg.steps.find((step) => step.signs && step.status === 'pending');
       if (next) return rampStepTitle(next, leg, language);
       continue;
     }
-    if (leg.kind === 'PROVIDER_ONRAMP' || leg.kind === 'PROVIDER_OFFRAMP') continue;
+    // A fiat payment is no approval. An off-ramp's payment to the provider is one the user signs:
+    // it is the next approval until the leg starts, and the one being asked for after that.
+    if (leg.kind === 'PROVIDER_ONRAMP' || (leg.kind === 'PROVIDER_OFFRAMP' && leg.status !== 'PENDING')) continue;
     if (leg.signingMode && SIGNING_MODES.has(leg.signingMode)) return rampLegTitle(leg, language);
   }
   return null;
@@ -502,7 +505,7 @@ export function rampNextApproval(order: Pick<RampOrder, 'legs'>, language: Polla
  * estimate; 0 once it is late (the caller says it takes longer than usual).
  */
 /** Seconds left to pay before `expiresAt`, 0 once it passed; null when the provider set no deadline. */
-export function rampPaymentTimeLeft(expiresAt: string | null | undefined, now = Date.now()): number | null {
+export function rampPaymentTimeLeft(expiresAt: string | null | undefined, now = serverNow()): number | null {
   const at = expiresAt ? Date.parse(expiresAt) : NaN;
   if (Number.isNaN(at)) return null;
   return Math.max(0, Math.ceil((at - now) / 1000));
@@ -519,7 +522,7 @@ export function rampCountdown(seconds: number): string {
   return `${pad(s)} s`;
 }
 
-export function rampLegTimeLeft(leg: Pick<RampOrderLeg, 'etaSeconds' | 'startedAt'>, now = Date.now()): number | null {
+export function rampLegTimeLeft(leg: Pick<RampOrderLeg, 'etaSeconds' | 'startedAt'>, now = serverNow()): number | null {
   if (leg.etaSeconds === null || !leg.startedAt) return null;
   const elapsed = (now - Date.parse(leg.startedAt)) / 1000;
   return Math.max(0, Math.ceil(leg.etaSeconds - elapsed));
@@ -592,9 +595,34 @@ export function rampOrderReceive(order: Pick<RampOrder, 'legs'>): { amount: stri
   return amount ? { amount, unit, estimated } : null;
 }
 
-/** The order no longer moves on its own: final, or held until someone resolves it (no next read suggested). */
-export function rampOrderStopped(order: Pick<RampOrder, 'state' | 'nextPollAfter'>): boolean {
-  return ['completed', 'failed', 'refunded'].includes(order.state) || order.nextPollAfter === null;
+export { rampOrderStopped } from './order-state';
+
+/**
+ * Whether a new quote is what the order asks for: it failed on a changed price
+ * before anything moved. A held order with that failure has funds on the way,
+ * so a new order would spend the user's balance a second time.
+ */
+export function rampCanRequote(order: Pick<RampOrder, 'state' | 'failure'>): boolean {
+  return order.state === 'failed' && order.failure?.resolutionAction === 'accept_new_quote';
+}
+
+/**
+ * The quote request that prices an order's ramp again: its direction, its fiat
+ * and asset ends and the amount it took in. Null when the legs do not run
+ * between a fiat and an asset.
+ */
+export function rampRequoteRequest(order: Pick<RampOrder, 'direction' | 'legs'>): RampQuoteRequest | null {
+  const first = order.legs[0];
+  const last = order.legs[order.legs.length - 1];
+  if (!first || !last) return null;
+  const [fiat, asset] = order.direction === 'ONRAMP' ? [first.from, last.to] : [last.to, first.from];
+  if (fiat.kind !== 'fiat' || asset.kind !== 'asset') return null;
+  return {
+    direction: order.direction,
+    fiat: { currency: fiat.currency, rail: fiat.rail, country: fiat.country },
+    asset: { code: asset.code, identifier: asset.identifier, chain: asset.chain },
+    amount: { value: first.amountInPlanned, denomination: 'in' },
+  };
 }
 
 /** What the user is asked to do about a failure, by its `resolutionAction`. */
@@ -677,10 +705,10 @@ const RESOLUTION: Record<PollarLanguage, Record<string, string>> = {
 
 /**
  * A decimal string with its thousands grouped: `14500.5` reads `14,500.5`, and
- * `14.500,5` in Portuguese, where a comma marks the decimals.
+ * `14.500,5` in Spanish and Portuguese, where a comma marks the decimals.
  */
 function groupedAmount(value: string, language: PollarLanguage): string {
-  const [group, decimal] = language === 'pt' ? ['.', ','] : [',', '.'];
+  const [group, decimal] = language === 'en' ? [',', '.'] : ['.', ','];
   const [whole = '', fraction] = value.split('.');
   let grouped = '';
   for (let i = 0; i < whole.length; i++) {
@@ -901,6 +929,8 @@ export function rampSupportCopy(language: PollarLanguage = 'en'): { action: stri
 /** What a held order asks instead, where it differs: its funds moved and wait where they are. */
 const HELD_RESOLUTION = (language: PollarLanguage): Record<string, string> => ({
   start_again: COPY[language].heldStartAgain,
+  // New terms on an order whose funds are on the way are settled with support, not by a second order.
+  accept_new_quote: RESOLUTION[language].pollar_follows_up!,
 });
 
 /** The text for an order's failure, told apart when the order is held with its funds already moved. */
@@ -1125,7 +1155,7 @@ export function describeRampAction(
       const instructions = action.instructions;
       const title = copy.pay(instructions.amount, instructions.currency);
       // Past its window a code or account would take money the order no longer waits for.
-      if (expiresAt && Date.parse(expiresAt) <= Date.now()) return { ...base, title, paymentClosed: true };
+      if (expiresAt && Date.parse(expiresAt) <= serverNow()) return { ...base, title, paymentClosed: true };
       if (instructions.kind === 'hosted') {
         const link = safeRampUrl(instructions.url);
         return { ...base, title, link, linkLabel: link ? copy.payOnProvider : null, codeMissing: !link };
@@ -1176,7 +1206,7 @@ export function describeRampAction(
       };
     }
     case 'SIGNATURE':
-      return { ...base, title: copy.authorize, canSign: Date.parse(action.expiresAt) > Date.now() };
+      return { ...base, title: copy.authorize, canSign: Date.parse(action.expiresAt) > serverNow() };
     case 'COSIGN_APPROVAL':
       return { ...base, title: copy.approveOnDevice, canApprove: true };
     case 'KYC': {

@@ -41,6 +41,8 @@ import {
   assertRampStellarSigner,
   describeRampAction,
   isPollarApiError,
+  isPollarNetworkError,
+  rampCanRequote,
   rampCountries,
   rampLegStatus,
   rampLegNote,
@@ -65,7 +67,10 @@ import {
   rampFailureNeedsSupport,
   rampSupportCopy,
   rampTrustlineAsset,
+  rampRequoteRequest,
   rampTrustlineErrorText,
+  serverNow,
+  startBackoffPoll,
 } from '@pollar/core';
 import { usePollar } from '../../context';
 import { useWalletAvailable } from '../../useWalletAvailable';
@@ -137,6 +142,9 @@ function flagEmoji(code: string): string {
 const DECIMAL = /^\d+(\.\d+)?$/;
 /** How long the amount screen waits after the last keystroke before it quotes. */
 const QUOTE_DEBOUNCE_MS = 600;
+/** After "I've paid", the payment is checked this often for this long, then the order goes back to the server's pace. */
+const PAYMENT_CHECK_EVERY_MS = 10_000;
+const PAYMENT_CHECK_WINDOW_MS = 2 * 60_000;
 /** The server answers a payment check at most once every 10 seconds per order. */
 const RETURN_CHECK_MIN_GAP_MS = 10_000;
 
@@ -331,6 +339,14 @@ export interface RampWidgetTemplateProps {
   onRetryOrder?: (() => void) | undefined;
   /** Quotes the same amount again when the price changed before anything moved; absent, only a new operation is offered. */
   onRequote?: (() => void) | undefined;
+  /** The new quote is being fetched. */
+  requoting?: boolean;
+  /** Asks about the fiat payment now, for a user who says they paid; absent, the order is only read at its own pace. */
+  onCheckPayment?: (() => void) | undefined;
+  checkingPayment?: boolean;
+  /** Reads the order, or the routes, again now. */
+  onRefresh?: (() => void) | undefined;
+  refreshing?: boolean;
   /** Opens the wallet's recovery setup, for an order held until the wallet has a way to be recovered. */
   onSetUpRecovery?: (() => void) | undefined;
   /** Whether the wallet still has no way to be recovered; null while its state is unread. */
@@ -361,21 +377,21 @@ export interface RampWidgetTemplateProps {
 
 /** The current time, every second while `running`: what a countdown reads. */
 function useNowEverySecond(running: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => serverNow());
   useEffect(() => {
     if (!running) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const timer = setInterval(() => setNow(serverNow()), 1000);
     return () => clearInterval(timer);
   }, [running]);
   return now;
 }
 
-/** Renders again at `at` (ms since epoch), so what lapses then (a signature's button) goes then, not at the next read. */
+/** Renders again at `at` (ms since epoch), so what lapses then (a signature's button, a payment's code) goes then, not at the next read. */
 function useRenderAt(at: number | null) {
   const [, setTick] = useState(0);
   useEffect(() => {
     if (at === null) return;
-    const timer = setTimeout(() => setTick((n) => n + 1), Math.max(0, at - Date.now()) + 50);
+    const timer = setTimeout(() => setTick((n) => n + 1), Math.max(0, at - serverNow()) + 50);
     return () => clearTimeout(timer);
   }, [at]);
 }
@@ -432,6 +448,11 @@ export function RampWidgetTemplate({
   retrying = false,
   onRetryOrder,
   onRequote,
+  requoting = false,
+  onCheckPayment,
+  checkingPayment = false,
+  onRefresh,
+  refreshing = false,
   onSetUpRecovery,
   recoveryMissing = null,
   support = null,
@@ -511,9 +532,10 @@ export function RampWidgetTemplate({
   const receive = order ? rampOrderReceive(order) : null;
   // A held order that waits on the wallet's recovery: retrying before it exists fails the same way.
   const waitsOnRecovery = order?.failure?.resolutionAction === 'set_up_recovery';
-  // The price changed before anything moved: the same order would be refused again, so the amount is quoted anew.
+  // New terms cannot be retried into: a failed order is quoted anew, a held one waits on support.
   const asksNewQuote = order?.failure?.resolutionAction === 'accept_new_quote';
-  useRenderAt(view?.canSign && view.expiresAt ? Date.parse(view.expiresAt) : null);
+  const canRequote = order ? rampCanRequote(order) : false;
+  useRenderAt(view?.expiresAt && !view.paymentClosed ? Date.parse(view.expiresAt) : null);
   const missingField = fields.some((f) => !rampFieldValid(f, fieldValues[f.key]));
   const canFind = !!amount && Number(amount) > 0 && !!fiat && !!asset && !isLoading;
   // Once the order exists, going back means a new order, which "New order" already starts.
@@ -697,8 +719,13 @@ export function RampWidgetTemplate({
               <ActivityIndicator color={accentColor} style={{ marginBottom: 16 }} />
             ) : countries.length === 0 ? (
               <>
-                <Text style={[styles.note, { color: colors.muted }]}>{noChains ? copy.noChains : copy.noRoutes}</Text>
-                {!noChains && secondary(copy.quick.switchDirection, () => onDirectionChange(onramp ? 'OFFRAMP' : 'ONRAMP'))}
+                <Text style={[styles.note, { color: errorMsg ? colors.error : colors.muted }]}>
+                  {errorMsg ?? (noChains ? copy.noChains : copy.noRoutes)}
+                </Text>
+                {errorMsg && onRefresh && secondary(copy.refresh, onRefresh, refreshing)}
+                {!errorMsg &&
+                  !noChains &&
+                  secondary(copy.quick.switchDirection, () => onDirectionChange(onramp ? 'OFFRAMP' : 'ONRAMP'))}
               </>
             ) : (
               <>
@@ -1040,7 +1067,7 @@ export function RampWidgetTemplate({
                 {stopped && !settled && waitsOnRecovery && recoveryMissing === true && (
                   <Text style={[styles.note, { color: colors.muted }]}>{copy.recoveryNote}</Text>
                 )}
-                {stopped && !settled && asksNewQuote && onRequote && primary(copy.newQuote, onRequote)}
+                {canRequote && onRequote && primary(copy.newQuote, onRequote, requoting)}
                 {stopped &&
                   !settled &&
                   order.failure.resolutionOwner === 'END_USER' &&
@@ -1087,6 +1114,15 @@ export function RampWidgetTemplate({
               <Text style={[styles.note, { color: colors.muted }]}>{view.note}</Text>
             )}
 
+            {!settled &&
+              view.action?.kind === 'FIAT_PAYMENT' &&
+              !view.paymentClosed &&
+              onCheckPayment &&
+              (view.simulated ? secondary : primary)(
+                checkingPayment ? copy.checkingPayment : copy.paid,
+                onCheckPayment,
+                checkingPayment,
+              )}
             {!settled && view.canSign && primary(signing ? copy.waitingWallet : copy.authorize, onSign, signing)}
             {!settled && view.action?.kind === 'SIGNATURE' && !view.canSign && (
               <Text style={[styles.note, { color: colors.muted }]}>{copy.preparingSignature}</Text>
@@ -1108,6 +1144,7 @@ export function RampWidgetTemplate({
                 (leg) => leg.failure?.code === 'PROVIDER_UNAVAILABLE' && leg.failure.resolutionAction === 'automatic_retry',
               ) && <Text style={[styles.note, { color: colors.muted }]}>{copy.providerRetrying}</Text>}
             {errorLine}
+            {!settled && onRefresh && secondary(copy.refresh, onRefresh, refreshing)}
             {secondary(copy.startAnother, onNewOrder)}
           </>
         )}
@@ -1186,13 +1223,23 @@ export function RampWidget({
   // The dropped route (its index) whose wallet step is running.
   const [walletBusy, setWalletBusy] = useState<number | null>(null);
   const [retrying, setRetrying] = useState(false);
+  const [requoting, setRequoting] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  // Until when the payment the user says they made is checked at PAYMENT_CHECK_EVERY_MS.
+  const [paymentCheckUntil, setPaymentCheckUntil] = useState<number | null>(null);
+  // The error a failed check showed, cleared once the order is past the payment.
+  const checkErrorRef = useRef<string | null>(null);
+  // The check "I've paid" sent is still out: the timed checks wait for it instead of asking beside it.
+  const checkInFlight = useRef(false);
   // A route whose order waits on the new account the user approves on the device: once that
   // request is approved the route is resumed, since its quote may lapse meanwhile.
   const [awaitingAccount, setAwaitingAccount] = useState<{ routeKey: string; requestId: string } | null>(null);
   // A read of the order failed and polling keeps trying; cleared by the next good read.
   const [pollTrouble, setPollTrouble] = useState(false);
-  // Bumped to start following the order again (after a retry of one that had stopped).
+  // Bumped to start following the order again (after a retry or refresh of one that had stopped).
   const [pollKey, setPollKey] = useState(0);
+  // Bumped to load the routes again.
+  const [routesKey, setRoutesKey] = useState(0);
   // The approval the user was last prompted for, so each new one prompts once.
   const promptedApproval = useRef<string | null>(null);
   // An app that leaves the custody to the user: the user picks it for each wallet step.
@@ -1208,8 +1255,15 @@ export function RampWidget({
 
   // The provider keeps the order so closing and reopening the widget lands back on it.
   const setOrder = (next: RampOrder | null) => {
+    orderRef.current = next;
     setOrderState(next);
     save(next ? { direction: next.direction, order: next } : null);
+  };
+  const orderRef = useRef(order);
+  orderRef.current = order;
+  // A read, a check or a signature that answers after the user moved to another order never replaces it.
+  const updateOrder = (next: RampOrder) => {
+    if (orderRef.current?.id === next.id) setOrder(next);
   };
 
   const countries = useMemo(() => rampCountries(routes), [routes]);
@@ -1342,7 +1396,7 @@ export function RampWidget({
     return () => {
       active = false;
     };
-  }, [client, direction]);
+  }, [client, direction, routesKey]);
 
   useEffect(() => {
     let active = true;
@@ -1367,7 +1421,7 @@ export function RampWidget({
       .pollRampOrder(orderId, {
         signal: controller.signal,
         onUpdate: (next) => {
-          setOrder(next);
+          updateOrder(next);
           setPollTrouble(false);
         },
         onError: () => setPollTrouble(true),
@@ -1377,7 +1431,7 @@ export function RampWidget({
       });
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, step, orderId, pollKey]);
+  }, [client, step, orderId, pollKey, language]);
 
   // Back in the app from the provider's page (the browser) the user has most likely just paid, and the polling
   // may be asleep for a while yet: ask the provider once, now. A failed check changes nothing, the polling carries on.
@@ -1393,7 +1447,7 @@ export function RampWidget({
       client.checkRampOrder(orderId).then(
         (checked) => {
           if (!live) return;
-          setOrder(checked);
+          updateOrder(checked);
           setPollTrouble(false);
           if (checked.pendingAction?.kind !== 'FIAT_PAYMENT') setPollKey((key) => key + 1);
         },
@@ -1405,6 +1459,44 @@ export function RampWidget({
       subscription.remove();
     };
   }, [client, orderId, awaitingPayment]);
+
+  // The polling sleeps through the fiat payment's long wait, so once a check sees
+  // the order past it, the polling starts again at the pace of the next step.
+  useEffect(() => {
+    if (paymentCheckUntil === null || !orderId) return;
+    if (!awaitingPayment) {
+      setPaymentCheckUntil(null);
+      setPollKey((key) => key + 1);
+      return;
+    }
+    // A check answered after the order was left or replaced is dropped.
+    let live = true;
+    const stop = startBackoffPoll(
+      async () => {
+        if (Date.now() >= paymentCheckUntil) {
+          setPaymentCheckUntil(null);
+          return;
+        }
+        if (checkInFlight.current) return;
+        const checked = await client.checkRampOrder(orderId);
+        if (live) updateOrder(checked);
+      },
+      PAYMENT_CHECK_EVERY_MS,
+      { isPaused: () => AppState.currentState === 'background' },
+    );
+    return () => {
+      live = false;
+      stop();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client, orderId, awaitingPayment, paymentCheckUntil]);
+
+  useEffect(() => {
+    if (awaitingPayment || checkErrorRef.current === null) return;
+    const shown = checkErrorRef.current;
+    checkErrorRef.current = null;
+    setErrorMsg((current) => (current === shown ? null : current));
+  }, [awaitingPayment]);
 
   // A co-signed step of the order waits on the user's device: bring its request up the moment it appears.
   const approval = order?.pendingAction?.kind === 'COSIGN_APPROVAL' ? order.pendingAction.actionId : null;
@@ -1436,7 +1528,7 @@ export function RampWidget({
     setRetrying(true);
     setErrorMsg(null);
     try {
-      setOrder(await client.retryRampOrder(order.id));
+      updateOrder(await client.retryRampOrder(order.id));
       setPollKey((key) => key + 1);
     } catch (error) {
       setErrorMsg(rampErrorMessage(error, copy.retryOrderFailed, copy, language));
@@ -1445,10 +1537,90 @@ export function RampWidget({
     }
   }
 
-  /** The price changed before anything moved: the same amount is quoted again and the routes shown. */
+  /**
+   * The order failed on a changed price before anything moved: what it ramped is quoted again and the routes shown.
+   * The form takes the order's pair and amount, so every later quote of this flow is for the same ramp. The order
+   * stays on screen until the new quote answers.
+   */
   async function handleRequote() {
-    setOrder(null);
-    await handleFindRoute();
+    if (!order || requoting) return;
+    const request = rampRequoteRequest(order);
+    if (!request) {
+      setErrorMsg(copy.findRouteFailed);
+      return;
+    }
+    setRequoting(true);
+    setErrorMsg(null);
+    try {
+      const result = await client.quoteRamp(request).catch((error: unknown) => {
+        if (isPollarApiError(error) && error.code === 'SDK_RAMPS_NO_ROUTE')
+          return {
+            quotes: [],
+            rejected: Array.isArray(error.body.rejected) ? (error.body.rejected as RampQuoteRejection[]) : [],
+          };
+        throw error;
+      });
+      if (orderRef.current?.id !== order.id) return;
+      seedRef.current = null;
+      setCountry(request.fiat.country);
+      setFiatChoice(fiatKey(request.fiat));
+      setAssetChoice(assetKey(request.asset));
+      setAmount(request.amount.value);
+      setRouteChoice(BEST_ROUTE);
+      setQuotes(result.quotes);
+      setRejected(result.rejected);
+      setSelected(null);
+      setOrder(null);
+      setStep('select_route');
+    } catch (error) {
+      setErrorMsg(rampErrorMessage(error, copy.findRouteFailed, copy, language));
+    } finally {
+      setRequoting(false);
+    }
+  }
+
+  /** The user says they paid: the payment is checked now, then often for a while. */
+  async function handleCheckPayment() {
+    if (!order || paymentCheckUntil !== null) return;
+    const id = order.id;
+    setErrorMsg(null);
+    setPaymentCheckUntil(Date.now() + PAYMENT_CHECK_WINDOW_MS);
+    checkInFlight.current = true;
+    try {
+      updateOrder(await client.checkRampOrder(id));
+    } catch (error) {
+      // An answer that never arrived says nothing about the payment: the checks every PAYMENT_CHECK_EVERY_MS ask again.
+      if (isPollarNetworkError(error)) return;
+      setPaymentCheckUntil(null);
+      // The order moved past the payment, or the user left it, while the check was out: its error is about nothing on screen.
+      const current = orderRef.current;
+      if (current?.id !== id || current.pendingAction?.kind !== 'FIAT_PAYMENT') return;
+      const message = rampErrorMessage(error, copy.checkPaymentFailed, copy, language);
+      checkErrorRef.current = message;
+      setErrorMsg(message);
+    } finally {
+      checkInFlight.current = false;
+    }
+  }
+
+  /** Reads again now: the order on its screen, the quotes on the routes screen, the routes on the amount screen. */
+  async function handleRefresh() {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      if (step === 'status' && order) {
+        updateOrder(await client.getRampOrder(order.id));
+        setPollKey((key) => key + 1);
+      } else if (step === 'select_route') await handleFindRoute();
+      else {
+        setErrorMsg(null);
+        setRoutesKey((key) => key + 1);
+      }
+    } catch (error) {
+      setErrorMsg(rampErrorMessage(error, copy.refreshFailed, copy, language));
+    } finally {
+      setRefreshing(false);
+    }
   }
 
   // An order held until the wallet has a way to be recovered tries again once it has one.
@@ -1490,12 +1662,15 @@ export function RampWidget({
     }
   }, [order, onSuccess]);
 
-  /** Quotes the entered amount and shows the routes; the routes found and the ones held back, none when it failed. */
-  async function handleFindRoute(): Promise<{ quotes: RampQuote[]; rejected: RampQuoteRejection[] }> {
-    if (!fiat || !asset) return { quotes: [], rejected: [] };
+  /**
+   * Quotes the entered amount and shows the routes; the routes found and the ones held back, and `failed` when the
+   * quote itself did not answer (its error is on screen).
+   */
+  async function handleFindRoute(): Promise<{ quotes: RampQuote[]; rejected: RampQuoteRejection[]; failed?: true }> {
+    if (!fiat || !asset) return { quotes: [], rejected: [], failed: true };
     if (!DECIMAL.test(amount.trim()) || Number(amount) <= 0) {
       setErrorMsg(copy.amountInvalid);
-      return { quotes: [], rejected: [] };
+      return { quotes: [], rejected: [], failed: true };
     }
     setStep('loading_quote');
     setErrorMsg(null);
@@ -1521,7 +1696,7 @@ export function RampWidget({
       }
       setErrorMsg(rampErrorMessage(error, copy.findRouteFailed, copy, language));
       setStep('error');
-      return { quotes: [], rejected: [] };
+      return { quotes: [], rejected: [], failed: true };
     }
   }
 
@@ -1647,17 +1822,22 @@ export function RampWidget({
     }
   }
 
-  /** Quotes again and continues with the same route on its fresh quote, which is never resumed again. */
+  /**
+   * Quotes again and continues with the same route on its fresh quote, which is never resumed again. Two quotes
+   * on that route leave the choice to the user, and a quote that failed keeps its own error on screen.
+   */
   async function resumeRoute(key: string) {
-    const same = (await handleFindRoute()).quotes.find((q) => routeKey(q) === key);
-    if (same) handleSelectQuote(same, true);
-    else setErrorMsg(copy.routeGone);
+    const found = await handleFindRoute();
+    if (found.failed) return;
+    const same = found.quotes.filter((q) => routeKey(q) === key);
+    if (same.length === 1) handleSelectQuote(same[0]!, true);
+    else if (same.length === 0) setErrorMsg(copy.routeGone);
   }
 
   /** `fresh`: the quote was just taken, so a lapse is reported instead of quoting again. */
   function handleSelectQuote(quote: RampQuote, fresh = false) {
     // The server refuses a lapsed quote: take the same route on a new one instead of sending it.
-    if (!fresh && Date.parse(quote.expiresAt) <= Date.now()) {
+    if (!fresh && Date.parse(quote.expiresAt) <= serverNow()) {
       void resumeRoute(routeKey(quote));
       return;
     }
@@ -1666,6 +1846,20 @@ export function RampWidget({
     const missing = rampQuoteFields(quote).some((f) => !f.optional && !(fieldValues[f.key] ?? '').trim());
     if (missing) setStep('contact');
     else void startOrder(quote, fresh);
+  }
+
+  /** The open order a quote already made, when exactly one runs the quote's route with its amount. */
+  async function orderOfQuote(quote: RampQuote): Promise<RampOrder | null> {
+    const open = await client.listRampOrders({ open: 'true', limit: 5 }).catch(() => null);
+    const plain = (legs: RampOrder['legs'] | RampQuote['legs']) =>
+      routeKey({ legs: legs.map(({ kind, from, to }) => ({ kind, from, to })) });
+    const made = (open?.orders ?? []).filter(
+      (candidate) =>
+        candidate.direction === direction &&
+        plain(candidate.legs) === plain(quote.legs) &&
+        Number(candidate.legs[0]?.amountInPlanned) === Number(quote.amountIn),
+    );
+    return made.length === 1 ? made[0]! : null;
   }
 
   async function startOrder(quote: RampQuote, fresh = false) {
@@ -1698,6 +1892,19 @@ export function RampWidget({
         void resumeRoute(routeKey(quote));
         return;
       }
+      // The quote already made an order with other details (a submit whose answer was lost, then an edit):
+      // that order is the one to follow, and no detail on the form can change it.
+      if (isPollarApiError(error) && error.code === 'SDK_RAMPS_ORDER_INPUT_MISMATCH') {
+        const existing = await orderOfQuote(quote);
+        if (existing) {
+          setOrder(existing);
+          setStep('status');
+          return;
+        }
+        setErrorMsg(rampErrorMessage(error, copy.startOrderFailed, copy, language));
+        setStep('input');
+        return;
+      }
       setErrorMsg(rampErrorMessage(error, copy.startOrderFailed, copy, language));
       // A refused detail is fixed on the form; an expired quote needs a new one.
       if (isPollarApiError(error) && error.code === 'VALIDATION_ERROR' && rampQuoteFields(quote).length) setStep('contact');
@@ -1714,7 +1921,7 @@ export function RampWidget({
     setSigning(true);
     setErrorMsg(null);
     try {
-      setOrder(await signLegWithWallet(client, order.id, action.actionId, copy));
+      updateOrder(await signLegWithWallet(client, order.id, action.actionId, copy));
     } catch (error) {
       setErrorMsg(
         rampErrorMessage(
@@ -1724,7 +1931,7 @@ export function RampWidget({
           language,
         ),
       );
-      setOrder(await client.getRampOrder(order.id).catch(() => order));
+      updateOrder(await client.getRampOrder(order.id).catch(() => order));
     } finally {
       setSigning(false);
     }
@@ -1878,6 +2085,11 @@ export function RampWidget({
           retrying={retrying}
           onRetryOrder={() => void handleRetryOrder()}
           onRequote={() => void handleRequote()}
+          requoting={requoting}
+          onCheckPayment={() => void handleCheckPayment()}
+          checkingPayment={paymentCheckUntil !== null}
+          onRefresh={() => void handleRefresh()}
+          refreshing={refreshing}
           onSetUpRecovery={openRecoveryModal}
           recoveryMissing={recovery === null ? null : recoveryLocked}
           support={rampSupportContact(client.getSupportContact(), appConfig.application?.support)}

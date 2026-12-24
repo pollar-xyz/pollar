@@ -21,10 +21,14 @@ import {
   rampOrderResolutionText,
   rampQuoteRate,
   rampOrderStopped,
+  rampCanRequote,
+  rampRequoteRequest,
+  rampLegTitle,
   rampResolutionText,
   rampRouteRejectionText,
   rampWalletStep,
 } from '../src/ramps/workflow';
+import { setServerClockOffset } from '../src/lib/server-clock';
 
 const usdc = { kind: 'asset' as const, code: 'USDC', identifier: 'GA5Z', chain: 'STELLAR' as const };
 const bob = { kind: 'fiat' as const, currency: 'BOB', rail: 'QR', country: 'BO' };
@@ -54,6 +58,60 @@ test('an order stops moving on its own once final, or held with no next read', (
   assert.equal(rampOrderStopped({ state: 'processing', nextPollAfter: '2026-10-23T12:00:00Z' }), false);
   assert.equal(rampOrderStopped({ state: 'processing', nextPollAfter: null }), true);
   assert.equal(rampOrderStopped({ state: 'completed', nextPollAfter: null }), true);
+  // Every leg done and the state not final yet: the server is closing it.
+  const done = [{ status: 'COMPLETED' }] as never;
+  assert.equal(rampOrderStopped({ state: 'settling_onchain', nextPollAfter: null, legs: done, failure: null }), false);
+  assert.equal(rampOrderStopped({ state: 'completed', nextPollAfter: null, legs: done, failure: null }), true);
+  assert.equal(rampOrderStopped({ state: 'processing', nextPollAfter: null, legs: [{ status: 'HELD' }] as never }), true);
+});
+
+test('a new quote is for an order that failed on a changed price, never for one held with funds on the way', () => {
+  const failure = { resolutionAction: 'accept_new_quote' } as never;
+  assert.equal(rampCanRequote({ state: 'failed', failure }), true);
+  assert.equal(rampCanRequote({ state: 'processing', failure }), false);
+  assert.equal(rampCanRequote({ state: 'failed', failure: { resolutionAction: 'start_again' } as never }), false);
+  assert.equal(rampCanRequote({ state: 'failed', failure: null }), false);
+  const held = { failure, legs: [{ status: 'HELD' }] } as never;
+  assert.match(rampOrderResolutionText(held)!, /^We are looking into it\. Your funds are safe/);
+  assert.equal(
+    rampOrderResolutionText({ failure, legs: [{ status: 'FAILED' }] } as never),
+    'The price changed. Get a new quote to continue.',
+  );
+});
+
+test("the request that quotes an order again is the order's own pair and amount, in either direction", () => {
+  const usdt = { kind: 'asset' as const, code: 'USDT', identifier: '0xc2', chain: 'POLYGON' as const };
+  const buy = {
+    direction: 'ONRAMP',
+    legs: [
+      { from: bob, to: usdt, amountInPlanned: '250' },
+      { from: usdt, to: usdc, amountInPlanned: '35.5' },
+    ],
+  } as never;
+  assert.deepEqual(rampRequoteRequest(buy), {
+    direction: 'ONRAMP',
+    fiat: { currency: 'BOB', rail: 'QR', country: 'BO' },
+    asset: { code: 'USDC', identifier: 'GA5Z', chain: 'STELLAR' },
+    amount: { value: '250', denomination: 'in' },
+  });
+  const sell = {
+    direction: 'OFFRAMP',
+    legs: [
+      { from: usdc, to: usdt, amountInPlanned: '40' },
+      { from: usdt, to: bob, amountInPlanned: '39.9' },
+    ],
+  } as never;
+  assert.deepEqual(rampRequoteRequest(sell), {
+    direction: 'OFFRAMP',
+    fiat: { currency: 'BOB', rail: 'QR', country: 'BO' },
+    asset: { code: 'USDC', identifier: 'GA5Z', chain: 'STELLAR' },
+    amount: { value: '40', denomination: 'in' },
+  });
+  assert.equal(rampRequoteRequest({ direction: 'ONRAMP', legs: [] } as never), null);
+  assert.equal(
+    rampRequoteRequest({ direction: 'ONRAMP', legs: [{ from: usdt, to: usdc, amountInPlanned: '1' }] } as never),
+    null,
+  );
 });
 
 test('a field is complete when filled and, for an email, well-formed; an optional one may stay blank', () => {
@@ -341,6 +399,34 @@ test('the next approval is the next step the user signs, else the next leg that 
     steps: [step('burn', 'awaiting_approval'), step('attestation', 'pending', false), step('mint', 'pending', false)],
   };
   assert.equal(rampNextApproval({ legs: [provider, { ...swap, status: 'COMPLETED' }, burning] } as never), null);
+  // An off-ramp's payment to the provider is signed by the user: it is the next approval until its leg starts.
+  const payout = {
+    kind: 'PROVIDER_OFFRAMP',
+    status: 'PENDING',
+    from: usdcOnPolygon,
+    to: bob,
+    signingMode: 'COSIGNED',
+    steps: [],
+  };
+  assert.equal(rampNextApproval({ legs: [swapping, payout] } as never), rampLegTitle(payout as never));
+  assert.equal(rampNextApproval({ legs: [{ ...payout, status: 'AWAITING_ACTION' }] } as never), null);
+  assert.equal(rampNextApproval({ legs: [{ ...payout, kind: 'PROVIDER_ONRAMP' }] } as never), null);
+});
+
+test('deadlines are read on the server clock, not on a device clock that runs behind', () => {
+  const inFive = new Date(Date.now() + 5 * 60_000).toISOString();
+  const sign = { kind: 'SIGNATURE', actionId: 'a', legIndex: 0, chain: 'STELLAR', payload: {}, summary: '', expiresAt: inFive };
+  const pending = { state: 'processing', pendingAction: sign } as never;
+  assert.equal(describeRampAction(pending).canSign, true);
+  // The device runs ten minutes behind the server: by the server's clock the signature lapsed.
+  setServerClockOffset(600);
+  try {
+    assert.equal(describeRampAction(pending).canSign, false);
+    assert.equal(rampPaymentTimeLeft(inFive), 0);
+  } finally {
+    setServerClockOffset(0);
+  }
+  assert.equal(describeRampAction(pending).canSign, true);
 });
 
 test('a chain step reads in the user terms, with what it is doing now', () => {

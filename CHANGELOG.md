@@ -115,6 +115,37 @@
   watched until it lands, and a readiness check issued before another tab
   wrote `READY` does not walk it back. Base64url input with a character outside
   the alphabet throws in any position.
+- **Ramp orders are followed to their end, on the server's clock.** An order
+  whose legs are all done is read until its state says `completed`: the
+  polling used to stop between the two writes and leave "processing" on screen
+  (`isRampOrderSettled`, `rampOrderStopped`). Deadlines the server stamps (a
+  quote's, a signature's and a payment's `expiresAt`, `nextPollAfter`) are
+  compared against `serverNow()`, the device clock corrected by the server's
+  `Date` header, so a phone whose clock is minutes off neither closes a payment
+  early nor offers a lapsed signature. A payment code leaves the screen the
+  moment its window closes.
+- **The ramp widgets keep the order the user is on.** A read, a payment check,
+  a signature, a retry or a cancel that answers after the user moved to another
+  order no longer replaces it, and a check that fails after the order moved
+  past the payment shows nothing. A route is told apart by its asset's issuer
+  and its rail's country too, and a route that waited on an approval is taken
+  again only when exactly one quote matches it. A quote that fails while a
+  route is resumed keeps its own error instead of "that route is no longer
+  available". A failed load of the routes says so, with Refresh, instead of "no
+  routes". An order re-submitted with edited details after its first answer was
+  lost (`SDK_RAMPS_ORDER_INPUT_MISMATCH`) opens the order that already exists
+  instead of looping on the form. `SDK_RAMPS_NOTHING_TO_RETRY`,
+  `SDK_RAMPS_WALLET_UNSUPPORTED` and `SDK_COSIGN_NOT_CONFIGURED` have a text in
+  the three languages.
+- **The React Native ramp widget has "I've paid" and Refresh.** The payment
+  screen asks the provider about the payment on the press and then every 10
+  seconds for two minutes, as the web widget does, and Refresh reads the order,
+  the quotes or the routes again.
+- **Ramp limits in Spanish group like Portuguese.** "Esta ruta acepta al menos
+  14.500,5 BOB": a dot for thousands and a comma for decimals, as the
+  countries these routes serve write amounts. `rampNextApproval` counts an
+  off-ramp's payment to the provider, which the user signs, as the approval
+  still to come.
 - **A co-signed Stellar transaction is read before the device votes, and a
   request is held to what the call asked for.** The device compared a Stellar
   transaction with a hash that came from the same answer as the transaction,
@@ -458,9 +489,13 @@ amount, mint? })` sends HBAR, or an HTS token when `mint` is its token id
   cannot get one.
 - **A failed order whose price changed offers a new quote.** When an order
   fails with `accept_new_quote` (the provider's price moved before anything was
-  sent), the React and React Native ramp widgets show "Get a new quote", which
-  quotes the same amount again and shows the routes, instead of "Try again",
-  which would resend the stale order.
+  sent), the React and React Native ramp widgets show "Get a new quote" on that
+  failed order. It quotes what the order ramped (its direction, pair and amount,
+  `rampRequoteRequest(order)`), whatever the form holds, and shows the routes;
+  the order stays on screen until the quote answers, so a quote that fails
+  leaves its reason there instead of an empty widget. An order held with funds
+  already on the way never offers it (`rampCanRequote(order)`): a second order
+  would spend the balance twice, so it reads as one support follows up.
 - **`openRampModal` takes where the widget opens.** In `@pollar/react`,
   `openRampModal({ direction, country, fiat, asset, amount })` opens the ramp
   widget on that direction and country, the way `openKycModal` takes `country`

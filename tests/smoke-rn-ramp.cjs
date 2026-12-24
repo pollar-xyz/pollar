@@ -351,6 +351,22 @@ const order = (pendingAction, patch = {}) => ({
     ['order-0001'],
     'one check on coming back, none for a second return within 10 seconds',
   );
+  // "I've paid" asks about the payment now; Refresh reads the order now.
+  await press("I've paid");
+  assert.equal(calls.filter(([name]) => name === 'checkRampOrder').length, 2, 'the payment is checked on the press');
+  assert.ok(
+    buttons.slice(-12).some((b) => label(b).startsWith('Checking your payment') && b.disabled),
+    'and the button waits while the checks run',
+  );
+  const readsBefore = calls.filter(([name]) => name === 'getRampOrder').length;
+  const readOrder = client.getRampOrder;
+  client.getRampOrder = async (id) => {
+    calls.push(['getRampOrder', id]);
+    return order(saved.order.pendingAction);
+  };
+  await press('Refresh');
+  assert.equal(calls.filter(([name]) => name === 'getRampOrder').length, readsBefore + 1, 'Refresh reads the order');
+  client.getRampOrder = readOrder;
   await unmount();
   assert.equal(appStateListener, null, 'the listener goes with the widget');
 
@@ -365,6 +381,51 @@ const order = (pendingAction, patch = {}) => ({
   );
   assert.equal(client.signers.size, 0, 'the widget releases the Stellar signer it lent to the user wallet');
   await unmount();
+
+  // An order that failed on a changed price is quoted again from the order, on an empty form.
+  {
+    const failure = {
+      legIndex: 0,
+      code: 'PROVIDER_QUOTE_CHANGED',
+      retryable: false,
+      resolutionOwner: 'END_USER',
+      resolutionAction: 'accept_new_quote',
+    };
+    const failed = order(null, {
+      state: 'failed',
+      failure,
+      nextPollAfter: null,
+      legs: [{ ...order(null).legs[0], status: 'FAILED', amountInPlanned: '250', failure }],
+    });
+    calls.length = 0;
+    saved = { direction: 'ONRAMP', order: failed };
+    const requoteUnmount = await render(React.createElement(RampWidget, { onClose() {} }));
+    assert.match(shown(), /The price changed\. Get a new quote to continue\./);
+    await press('Get a new quote');
+    assert.deepEqual(calls.filter(([name]) => name === 'quoteRamp').at(-1), ['quoteRamp', '250']);
+    assert.ok(
+      buttons.slice(-20).some((b) => label(b).startsWith('100 BOB')),
+      'the routes of the new quote are listed, never a blank widget',
+    );
+    assert.equal(saved, null, 'the failed order is let go once the new quote answered');
+    await requoteUnmount();
+
+    // Held with funds on the way: no new quote, no retry into the old terms.
+    saved = {
+      direction: 'ONRAMP',
+      order: order(null, {
+        state: 'processing',
+        failure,
+        nextPollAfter: null,
+        legs: [{ ...order(null).legs[0], status: 'HELD', failure }],
+      }),
+    };
+    const heldUnmount = await render(React.createElement(RampWidget, { onClose() {} }));
+    assert.match(shown(), /We are looking into it\. Your funds are safe/);
+    assert.ok(!buttons.slice(-20).some((b) => label(b).startsWith('Get a new quote')), 'a held order offers no new quote');
+    await heldUnmount();
+    saved = null;
+  }
 
   // A route whose Polygon account waits on the device: a notice, not an error; approved, the
   // same route is quoted again and started.

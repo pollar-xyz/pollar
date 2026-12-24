@@ -1007,6 +1007,97 @@ async function findRoutes(ui, calls) {
     client.destroy();
   }
 
+  // --- An order that failed on a changed price is quoted again from the order itself; a held one never is ---
+  {
+    const failure = {
+      legIndex: 0,
+      code: 'PROVIDER_QUOTE_CHANGED',
+      retryable: false,
+      resolutionOwner: 'END_USER',
+      resolutionAction: 'accept_new_quote',
+    };
+    const failed = order(null, {
+      state: 'failed',
+      failure,
+      nextPollAfter: null,
+      legs: [{ ...order(null).legs[0], status: 'FAILED', amountInPlanned: '250', failure }],
+    });
+    let quoteAnswer = async () => ({ quotes: [quote], rejected: [] });
+    const { client, calls } = fixtureClient({
+      listRampOrders: async () => ({ orders: [failed], nextCursor: null }),
+      getRampOrder: async () => failed,
+      quoteRamp: async (body) => {
+        calls.push(['quoteRamp', body]);
+        return quoteAnswer();
+      },
+    });
+    // The widget opens on an empty form: the new quote can only come from the order.
+    let ui = await mount(client);
+    await ui.click(ui.button('Resume purchase'));
+    assert.match(ui.container.textContent, /The price changed\. Get a new quote to continue\./);
+    assert.equal(calls.filter(([name]) => name === 'quoteRamp').length, 0);
+
+    // A quote that does not answer leaves the order on screen with the reason, never a blank widget.
+    quoteAnswer = async () => {
+      throw new PollarApiError('GATEWAY_ERROR', {});
+    };
+    await ui.click(ui.button('Get a new quote'));
+    assert.match(ui.container.textContent, /Could not find a route\. Please try again\./);
+    assert.ok(ui.button('Get a new quote'), 'the failed order is still shown, with its button');
+
+    quoteAnswer = async () => ({ quotes: [quote], rejected: [] });
+    await ui.click(ui.button('Get a new quote'));
+    assert.deepEqual(calls.filter(([name]) => name === 'quoteRamp').at(-1)[1], {
+      direction: 'ONRAMP',
+      fiat: { currency: 'BOB', rail: 'QR', country: 'BO' },
+      asset: { code: 'USDC', identifier: 'GA5Z', chain: 'STELLAR' },
+      amount: { value: '250', denomination: 'in' },
+    });
+    assert.ok(ui.container.querySelector('.pollar-ramp-route-card'), 'the routes of the new quote are listed');
+    assert.equal(ui.button('Get a new quote'), undefined);
+    await ui.unmount();
+    client.destroy();
+
+    // Funds already moved: the leg is held, the order is not final, and a second order would spend twice.
+    const held = order(null, {
+      state: 'processing',
+      failure,
+      nextPollAfter: null,
+      legs: [{ ...order(null).legs[0], status: 'HELD', failure }],
+    });
+    const second = fixtureClient({
+      listRampOrders: async () => ({ orders: [held], nextCursor: null }),
+      getRampOrder: async () => held,
+    });
+    ui = await mount(second.client);
+    await ui.click(ui.button('Resume purchase'));
+    assert.equal(ui.button('Get a new quote'), undefined, 'a held order offers no new quote');
+    assert.equal(ui.button('Try again'), undefined, 'and no retry into the old terms');
+    assert.match(ui.container.textContent, /We are looking into it\. Your funds are safe/);
+    await ui.unmount();
+    second.client.destroy();
+  }
+
+  // --- A failed load of the routes says so, with a way to load them again, instead of "no routes" ---
+  {
+    let fail = true;
+    const { client } = fixtureClient({
+      getRampRoutes: async () => {
+        if (fail) throw new PollarApiError('GATEWAY_ERROR', {});
+        return { routes: [{ fiat: bob, asset: usdc, legs: ['PROVIDER_ONRAMP'] }] };
+      },
+    });
+    const ui = await mount(client);
+    assert.match(ui.container.textContent, /Could not load the ramp routes\./);
+    assert.doesNotMatch(ui.container.textContent, /No ramp routes/);
+    fail = false;
+    await ui.click([...ui.container.querySelectorAll('.pollar-btn-secondary')].find((b) => b.textContent.trim() === 'Refresh'));
+    assert.ok(ui.container.querySelector('#pollar-ramp-amount'), 'the routes load and the amount screen shows');
+    assert.doesNotMatch(ui.container.textContent, /Could not load the ramp routes\./);
+    await ui.unmount();
+    client.destroy();
+  }
+
   // --- A QR payment whose code did not arrive rendered says so; a provider JPEG is drawn as a JPEG ---
   {
     const jpeg = '/9j/4AAQSkZJRgABAgAAAQABAAD';
@@ -1575,7 +1666,7 @@ async function findRoutes(ui, calls) {
   }
 
   console.log(
-    'Ramp widget v3: route, quote, details, order, QR, Stellar and Solana wallet signing, verification step, a held route picked on the amount screen, trustline, wallet creation, no chains, resume, open orders, QR window, receive amount, approvals, retry, account approval resume, lapsed quotes, missing payment code, JPEG QR, provider KYC note, closed QR, hosted payment, 402, openRampModal seeds, country names and a runtime language passed.',
+    'Ramp widget v3: route, quote, details, order, QR, Stellar and Solana wallet signing, verification step, a held route picked on the amount screen, trustline, wallet creation, no chains, resume, open orders, QR window, receive amount, approvals, retry, a new quote from a failed order, a failed load of the routes, account approval resume, lapsed quotes, missing payment code, JPEG QR, provider KYC note, closed QR, hosted payment, 402, openRampModal seeds, country names and a runtime language passed.',
   );
 })().catch((error) => {
   console.error(error);

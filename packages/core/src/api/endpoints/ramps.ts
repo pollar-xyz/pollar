@@ -1,4 +1,6 @@
 import { abortError, throwIfAborted } from '../../lib/abort';
+import { serverNow } from '../../lib/server-clock';
+import { rampOrderStopped } from '../../ramps/order-state';
 import type { PollarApiClient } from '../client';
 import type {
   RampDirection,
@@ -146,8 +148,6 @@ export async function submitRampLegSignature(
   return data.content;
 }
 
-const FINAL_STATES = ['completed', 'failed', 'refunded'];
-
 function delay(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     // A signal already aborted never fires its event: the wait would run to its end.
@@ -167,9 +167,12 @@ function delay(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-/** True once the order no longer moves: a final state, or the server stopped suggesting a next read. */
+/**
+ * True once the order no longer moves: a final state, or the server stopped suggesting a next read.
+ * An order whose legs are all done is about to close and is still read until its state says so.
+ */
 export function isRampOrderSettled(order: RampOrder): boolean {
-  return FINAL_STATES.includes(order.state) || order.nextPollAfter === null;
+  return rampOrderStopped(order);
 }
 
 /** The longest wait between reads while the API keeps failing. */
@@ -228,7 +231,7 @@ export async function pollRampOrder(
       failedWaitMs = 0;
       opts.onUpdate?.(order);
       if (until(order) || isRampOrderSettled(order)) return order;
-      waitMs = Math.max(1_000, Date.parse(order.nextPollAfter ?? '') - Date.now() || 5_000);
+      waitMs = Math.max(1_000, Date.parse(order.nextPollAfter ?? '') - serverNow() || 5_000);
       const current = orderSnapshot(order);
       if (current !== snapshot) {
         snapshot = current;

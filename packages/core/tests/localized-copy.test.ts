@@ -119,7 +119,7 @@ test('ramp resolutions, limits and trustlines read in each language', () => {
   const limit = { side: 'in', min: '14500.5', max: null, currency: 'BOB' } as never;
   const below = { resolutionAction: 'change_amount', code: 'LIMIT_BELOW_MINIMUM', limit };
   assert.equal(rampResolutionText(below), 'This route takes at least 14,500.5 BOB. Try a larger amount.');
-  assert.equal(rampResolutionText(below, 'es'), 'Esta ruta acepta al menos 14,500.5 BOB. Prueba con un monto mayor.');
+  assert.equal(rampResolutionText(below, 'es'), 'Esta ruta acepta al menos 14.500,5 BOB. Prueba con un monto mayor.');
   assert.equal(rampResolutionText(below, 'pt'), 'Esta rota aceita no mínimo 14.500,5 BOB. Tente um valor maior.');
   const order = { failure: { resolutionAction: 'start_again' }, legs: [{ status: 'HELD' }] } as never;
   assert.match(rampOrderResolutionText(order)!, /^The provider order expired/);

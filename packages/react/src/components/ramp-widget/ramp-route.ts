@@ -10,11 +10,12 @@ type RouteLegs = {
 
 /**
  * A route's identity across quotes: quoting again gives the same route a new quote id. The corridor tells apart
- * two routes with the same steps through different providers.
+ * two routes with the same steps through different providers, the issuer two assets with one code, and the
+ * country two rails with one currency.
  */
 export function routeKey(route: RouteLegs): string {
   const node = (n: RampQuote['legs'][number]['from']) =>
-    n.kind === 'asset' ? `${n.code}:${n.chain}` : `${n.currency}:${n.rail}`;
+    n.kind === 'asset' ? `${n.code}:${n.identifier ?? ''}:${n.chain}` : `${n.currency}:${n.rail}:${n.country}`;
   return route.legs
     .map((leg) => `${leg.kind}:${node(leg.from)}>${node(leg.to)}${leg.corridorId ? `@${leg.corridorId}` : ''}`)
     .join('|');
