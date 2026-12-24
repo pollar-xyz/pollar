@@ -612,7 +612,7 @@ export interface paths {
         put?: never;
         /**
          * Authenticate with a Stellar wallet
-         * @description Verifies the SEP-10 counter-signed challenge (from /auth/wallet/challenge) and sets the session ready. A request without the signed challenge is rejected with WALLET_SIGNATURE_REQUIRED, and an address whose key Pollar or Turnkey holds with WALLET_NOT_EXTERNAL.
+         * @description Verifies the SEP-10 counter-signed challenge (from /auth/wallet/challenge) and sets the session ready. A request without the signed challenge is rejected with WALLET_SIGNATURE_REQUIRED, and an address whose key Pollar holds or co-signs with WALLET_NOT_EXTERNAL.
          */
         post: operations["postAuthWallet"];
         delete?: never;
@@ -1259,7 +1259,7 @@ export interface paths {
         };
         /**
          * My pending co-sign requests
-         * @description Signing activities Pollar opened on my co-signed (Turnkey) wallet that still wait for my device's vote.
+         * @description Signing activities Pollar opened on my co-signed wallet that still wait for my device's vote.
          */
         get: operations["getCosignRequests"];
         put?: never;
@@ -1279,7 +1279,7 @@ export interface paths {
         };
         /**
          * One co-sign request
-         * @description With `?sync=1` the activity is re-read from Turnkey first, so a vote cast outside the relay is picked up.
+         * @description With `?sync=1` the activity is re-read from the signing provider first, so a vote cast outside the relay is picked up.
          */
         get: operations["getCosignRequestsById"];
         put?: never;
@@ -1301,7 +1301,7 @@ export interface paths {
         put?: never;
         /**
          * Rebuild a pending request right before approving it
-         * @description Rebuilds the payload with a fresh blockhash, sequence or sponsor signature. Nothing exists in Turnkey until the device proposes the request, so the old payload leaves nothing to approve. The request keeps its id. A request the client composed itself, or one already proposed, is returned unchanged.
+         * @description Rebuilds the payload with a fresh blockhash, sequence or sponsor signature. Nothing exists at the signing provider until the device proposes the request, so the old payload leaves nothing to approve. The request keeps its id. A request the client composed itself, or one already proposed, is returned unchanged.
          */
         post: operations["postCosignRequestsByIdRefresh"];
         delete?: never;
@@ -1321,7 +1321,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel a pending co-sign request
-         * @description Closes the request as REJECTED. Before the device proposed it nothing exists in Turnkey; after, Pollar votes against the activity. Final.
+         * @description Closes the request as REJECTED. Before the device proposed it nothing exists at the signing provider; after, Pollar votes against the activity. Final.
          */
         post: operations["postCosignRequestsByIdCancel"];
         delete?: never;
@@ -1340,8 +1340,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Forward a device-stamped Turnkey request
-         * @description The device signs the exact JSON body with its P-256 key (`X-Stamp`); Pollar checks the key is one of the user's enrolled devices and that the body targets their own sub-organization, then forwards it to Turnkey unchanged. Used to propose a pending request (`sign_raw_payload`, `sign_transaction` or `create_wallet_accounts` with its `requestId`: the body must be exactly what the request calls for, and Pollar's approver then votes on the activity it opens), to read the sub-organization back for verification, and to enroll another device.
+         * Forward a device-stamped signing request
+         * @description The device signs the exact JSON body with its P-256 key (`X-Stamp`); Pollar checks the key is one of the user's enrolled devices and that the body targets their own sub-organization, then forwards it to the signing provider unchanged. Used to propose a pending request (`sign_raw_payload`, `sign_transaction` or `create_wallet_accounts` with its `requestId`: the body must be exactly what the request calls for, and Pollar's approver then votes on the activity it opens), to read the sub-organization back for verification, and to enroll another device.
          */
         post: operations["postCosignRelay"];
         delete?: never;
@@ -1361,7 +1361,7 @@ export interface paths {
         put?: never;
         /**
          * Record what the device found when it read its sub-organization
-         * @description The device reads its sub-organization from Turnkey with its own key and reports whether it is what the wallet custody calls for (COSIGNED: two root users at threshold 2; SELF_CUSTODY: the user alone at threshold 1; this device registered either way); the quorum is recorded as VERIFIED or BROKEN. Run once after the wallet is created, before the first deposit.
+         * @description The device reads its sub-organization from the signing provider with its own key and reports whether it is what the wallet custody calls for (COSIGNED: two root users at threshold 2; SELF_CUSTODY: the user alone at threshold 1; this device registered either way); the quorum is recorded as VERIFIED or BROKEN. Run once after the wallet is created, before the first deposit.
          */
         post: operations["postCosignQuorumVerify"];
         delete?: never;
@@ -1398,7 +1398,7 @@ export interface paths {
         put?: never;
         /**
          * Where moving my wallet between co-signed and self-custody stands
-         * @description Reads the sub-organization from Turnkey and answers with the next activity for the device to stamp, or `done` once the wallet is in the new custody. To self-custody: lower the root quorum to the user alone (Pollar votes on it), then delete the other users. To co-signed: add the app approver, install the end-user policies, raise the quorum to 2. Only an app in USER_CHOICE custody lets its users switch, and only with no co-sign request waiting.
+         * @description Reads the sub-organization from the signing provider and answers with the next activity for the device to stamp, or `done` once the wallet is in the new custody. To self-custody: lower the root quorum to the user alone (Pollar votes on it), then delete the other users. To co-signed: add the app approver, install the end-user policies, raise the quorum to 2. Only an app in USER_CHOICE custody lets its users switch, and only with no co-sign request waiting.
          */
         post: operations["postCosignCustodyNext"];
         delete?: never;
@@ -1418,7 +1418,7 @@ export interface paths {
         put?: never;
         /**
          * Submit one stamped step of a custody switch
-         * @description The device stamps the exact JSON of the step `/custody/next` returned (`organizationId` = `subOrgId`, a fresh `timestampMs`). Pollar forwards it to Turnkey only when it is exactly the next step, and answers with Turnkey reply and where the switch stands after it.
+         * @description The device stamps the exact JSON of the step `/custody/next` returned (`organizationId` = `subOrgId`, a fresh `timestampMs`). Pollar forwards it to the signing provider only when it is exactly the next step, and answers with the reply of the signing provider and where the switch stands after it.
          */
         post: operations["postCosignCustodyStep"];
         delete?: never;
@@ -1435,14 +1435,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Whether my wallet has to move to Turnkey
-         * @description Per chain, whether my wallet is one Pollar custodies in an app whose wallets live in Turnkey (co-signed, self-custody or the user's choice), and where its move stands. Stellar keeps its address; Solana and Polygon move their funds to my Turnkey account on that chain, a new address.
+         * Whether my wallet has to move to the signing provider
+         * @description Per chain, whether my wallet is one Pollar custodies in an app whose wallets live at the signing provider (co-signed, self-custody or the user's choice), and where its move stands. Stellar keeps its address; Solana and Polygon move their funds to my account at the signing provider on that chain, a new address.
          */
         get: operations["getCosignCustodyMigration"];
         put?: never;
         /**
-         * Move my Stellar wallet to Turnkey
-         * @description Stellar: creates my Turnkey sub-org with this device as its first credential, makes its Stellar account the wallet's signer and drops the key Pollar held to weight 0, in one sponsored transaction; the address, balances and trustlines stay. Solana and Polygon: moves every token and the native balance to my Turnkey account on that chain, with the app paying the gas, and that account becomes my wallet; refused with 409 SDK_CUSTODY_MIGRATION_BLOCKED and the `reasons` while anything still points at the old wallet. `awaitingAccount` when that account has to be derived first. Safe to retry. `custody` is required when the app leaves it to me. Afterwards the wallet needs a recovery method like any Turnkey wallet.
+         * Move my Stellar wallet to the signing provider
+         * @description Stellar: creates my sub-organization at the signing provider with this device as its first credential, makes its Stellar account the wallet's signer and drops the key Pollar held to weight 0, in one sponsored transaction; the address, balances and trustlines stay. Solana and Polygon: moves every token and the native balance to my account at the signing provider on that chain, with the app paying the gas, and that account becomes my wallet; refused with 409 SDK_CUSTODY_MIGRATION_BLOCKED and the `reasons` while anything still points at the old wallet. `awaitingAccount` when that account has to be derived first. Safe to retry. `custody` is required when the app leaves it to me. Afterwards the wallet needs a recovery method like any co-signed wallet.
          */
         post: operations["postCosignCustodyMigration"];
         delete?: never;
@@ -1460,7 +1460,7 @@ export interface paths {
         };
         /**
          * My recovery methods
-         * @description Whether my Turnkey wallet can be recovered without this device (a passkey, a second device, or an email confirmed with an OTP code), and the methods it has. Until `configured`, every signature but the wallet setup (its account and trustlines) answers 409 SDK_WALLET_RECOVERY_REQUIRED, and so does starting an on-ramp, on testnet and mainnet.
+         * @description Whether my co-signed wallet can be recovered without this device (a passkey, a second device, or an email confirmed with an OTP code), and the methods it has. Until `configured`, every signature but the wallet setup (its account and trustlines) answers 409 SDK_WALLET_RECOVERY_REQUIRED, and so does starting an on-ramp, on testnet and mainnet.
          */
         get: operations["getCosignRecovery"];
         put?: never;
@@ -2259,7 +2259,7 @@ export interface paths {
         put?: never;
         /**
          * Set up my wallet on a chain a route passes through
-         * @description For a quote rejected with `set_up_wallet` (the chain is the failure's `detail`): creates my Turnkey wallet with this device as its first credential, holding only that chain's account, in the app's custody (`custody` is required when the app leaves it to me). A user who already has a Turnkey wallet gets the account derived in it, a request they approve (422 SDK_RAMPS_WALLET_NOT_READY until then). The wallet signs once it has a recovery method (`recoveryConfigured`). Then quote again.
+         * @description For a quote rejected with `set_up_wallet` (the chain is the failure's `detail`): creates my co-signed wallet with this device as its first credential, holding only that chain's account, in the app's custody (`custody` is required when the app leaves it to me). A user who already has a co-signed wallet gets the account derived in it, a request they approve (422 SDK_RAMPS_WALLET_NOT_READY until then). The wallet signs once it has a recovery method (`recoveryConfigured`). Then quote again.
          */
         post: operations["postRampsWalletsByChain"];
         delete?: never;
@@ -3158,7 +3158,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Co-signed (Turnkey) wallet: the request the user's device must approve before a signature exists */
+            /** @description Co-signed wallet: the request the user's device must approve before a signature exists */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -3321,7 +3321,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Co-signed (Turnkey) wallet: the request the user's device must approve before a signature exists */
+            /** @description Co-signed wallet: the request the user's device must approve before a signature exists */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -3481,7 +3481,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Co-signed (Turnkey) wallet: the request the user's device must approve before the entry is signed */
+            /** @description Co-signed wallet: the request the user's device must approve before the entry is signed */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -3900,7 +3900,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Co-signed (Turnkey) wallet: the request the user's device must approve before a signature exists */
+            /** @description Co-signed wallet: the request the user's device must approve before a signature exists */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -8209,7 +8209,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description SDK_STELLAR_SERVER_CANNOT_SIGN: the wallet is external or a contract wallet, whose key neither Pollar nor Turnkey holds */
+            /** @description SDK_STELLAR_SERVER_CANNOT_SIGN: the wallet is external or a contract wallet, whose key Pollar does not hold */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -8400,7 +8400,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description SDK_STELLAR_SERVER_CANNOT_SIGN: the wallet is external or a contract wallet, whose key neither Pollar nor Turnkey holds */
+            /** @description SDK_STELLAR_SERVER_CANNOT_SIGN: the wallet is external or a contract wallet, whose key Pollar does not hold */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -11572,7 +11572,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Turnkey's answer, plus the updated request when the call was a proposal */
+            /** @description The signing provider's answer, plus the updated request when the call was a proposal */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -12013,7 +12013,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Turnkey's answer and the next step, or done */
+            /** @description The signing provider's answer and the next step, or done */
             200: {
                 headers: {
                     [name: string]: unknown;

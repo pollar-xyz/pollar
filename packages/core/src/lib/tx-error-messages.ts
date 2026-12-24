@@ -47,6 +47,7 @@ const MESSAGES: Record<PollarLanguage, Record<string, string>> = {
     SDK_COSIGN_UPSTREAM_ERROR: "The signing service didn't answer. Please try again.",
     SDK_WALLET_RECOVERY_REQUIRED:
       'Set up a way to recover this wallet first: a passkey, a second device or your email. Without one, losing this device means losing the funds, and nobody can get them back.',
+    SDK_COSIGN_SIGNER_REJECTED: 'The wallet provider refused the request. Please try again in a moment.',
     SDK_COSIGN_TURNKEY_REJECTED: 'The wallet provider refused the request. Please try again in a moment.',
     SDK_COSIGN_OTP_RATE_LIMITED:
       'Too many codes were requested for this email. Wait a few minutes, and check your inbox and spam folder for a code that already arrived.',
@@ -88,6 +89,7 @@ const MESSAGES: Record<PollarLanguage, Record<string, string>> = {
     SDK_COSIGN_UPSTREAM_ERROR: 'El servicio de firma no respondió. Intenta de nuevo.',
     SDK_WALLET_RECOVERY_REQUIRED:
       'Primero configura una forma de recuperar esta billetera: una passkey, un segundo dispositivo o tu email. Sin una, perder este dispositivo significa perder los fondos, y nadie podrá recuperarlos.',
+    SDK_COSIGN_SIGNER_REJECTED: 'El proveedor de la billetera rechazó la solicitud. Intenta de nuevo en un momento.',
     SDK_COSIGN_TURNKEY_REJECTED: 'El proveedor de la billetera rechazó la solicitud. Intenta de nuevo en un momento.',
     SDK_COSIGN_OTP_RATE_LIMITED:
       'Se pidieron demasiados códigos para este correo. Espera unos minutos y revisa tu bandeja de entrada y spam por si ya te llegó uno.',
@@ -129,6 +131,7 @@ const MESSAGES: Record<PollarLanguage, Record<string, string>> = {
     SDK_COSIGN_UPSTREAM_ERROR: 'O serviço de assinatura não respondeu. Tente novamente.',
     SDK_WALLET_RECOVERY_REQUIRED:
       'Primeiro configure uma forma de recuperar esta carteira: uma passkey, um segundo dispositivo ou seu email. Sem uma, perder este dispositivo significa perder os fundos, e ninguém poderá recuperá-los.',
+    SDK_COSIGN_SIGNER_REJECTED: 'O provedor da carteira recusou a solicitação. Tente novamente em instantes.',
     SDK_COSIGN_TURNKEY_REJECTED: 'O provedor da carteira recusou a solicitação. Tente novamente em instantes.',
     SDK_COSIGN_OTP_RATE_LIMITED:
       'Foram pedidos códigos demais para este email. Aguarde alguns minutos e confira sua caixa de entrada e o spam, caso um já tenha chegado.',
@@ -224,20 +227,23 @@ export function transactionErrorMessage(
 }
 
 /**
- * The text for the wallet provider refusing a request (`SDK_COSIGN_TURNKEY_REJECTED`),
+ * The text for the wallet provider refusing a request (`SDK_COSIGN_SIGNER_REJECTED`),
  * with the provider's own reason when it gave one; null for any other error.
+ * `SDK_COSIGN_TURNKEY_REJECTED` is the same refusal from an API older than the
+ * rename, and its message may still name the provider in full.
  */
 const EMPTY_DETAILS = '(Details: [])';
+const SIGNER_REFUSALS = new Set(['SDK_COSIGN_SIGNER_REJECTED', 'SDK_COSIGN_TURNKEY_REJECTED']);
 
 export function cosignRefusalMessage(error: unknown, language: PollarLanguage = 'en'): string | null {
-  if (typeof error !== 'object' || error === null || !('code' in error) || error.code !== 'SDK_COSIGN_TURNKEY_REJECTED')
+  if (typeof error !== 'object' || error === null || !('code' in error) || !SIGNER_REFUSALS.has(String(error.code)))
     return null;
   const body = 'body' in error && typeof error.body === 'object' && error.body !== null ? error.body : null;
   const raw = body && 'message' in body && typeof body.message === 'string' ? body.message : '';
-  let reason = raw.replace(/^Turnkey error \d+:\s*/i, '').trimEnd();
+  let reason = raw.replace(/^(Turnkey|TKY) error \d+:\s*/i, '').trimEnd();
   if (reason.endsWith(EMPTY_DETAILS)) reason = reason.slice(0, -EMPTY_DETAILS.length);
   reason = reason.trim();
-  return reason ? REFUSED_BECAUSE[language](reason) : (MESSAGES[language].SDK_COSIGN_TURNKEY_REJECTED ?? GENERIC[language]);
+  return reason ? REFUSED_BECAUSE[language](reason) : (MESSAGES[language].SDK_COSIGN_SIGNER_REJECTED ?? GENERIC[language]);
 }
 
 /** The text for an error the user cannot fix and the app must (402: out of credits or an overdue bill); null for any other error. */

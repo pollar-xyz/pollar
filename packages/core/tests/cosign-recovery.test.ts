@@ -250,7 +250,7 @@ test("Turnkey's OTP cap is its own code, not a raw provider refusal, and starts 
 
 test('any other Auth Proxy refusal stays a provider refusal and leaves no cooldown', async () => {
   const { recovery } = harness({ otpInit: () => Response.json({ message: 'invalid contact' }, { status: 400 }) });
-  await assert.rejects(recovery.startEmail('user@fixture.invalid'), { code: 'SDK_COSIGN_TURNKEY_REJECTED' });
+  await assert.rejects(recovery.startEmail('user@fixture.invalid'), { code: 'SDK_COSIGN_SIGNER_REJECTED' });
   assert.equal(recovery.codeAvailableAt('user@fixture.invalid'), 0);
 });
 

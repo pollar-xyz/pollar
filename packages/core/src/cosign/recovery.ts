@@ -170,7 +170,7 @@ export class CosignRecovery {
   private async requireWallet(): Promise<RecoveryState & { subOrgId: string; endUserId: string }> {
     const state = await this.status();
     if (!state.required || !state.subOrgId || !state.endUserId) {
-      throw new PollarApiError('SDK_COSIGN_REQUEST_NOT_FOUND', { reason: 'this user has no Turnkey wallet' });
+      throw new PollarApiError('SDK_COSIGN_REQUEST_NOT_FOUND', { reason: 'this user has no co-signed wallet' });
     }
     return state as RecoveryState & { subOrgId: string; endUserId: string };
   }
@@ -264,15 +264,15 @@ export class CosignRecovery {
     });
     const json = (await res.json().catch(() => null)) as Record<string, unknown> | null;
     if (!res.ok || !json) {
-      const message = stringField(json, 'message') ?? `Turnkey's Auth Proxy answered ${res.status}`;
+      const message = stringField(json, 'message') ?? `The signing provider answered ${res.status}`;
       const code = OTP_CAP_MESSAGE.test(message)
         ? 'SDK_COSIGN_OTP_RATE_LIMITED'
         : OTP_INVALID_MESSAGE.test(message)
           ? 'SDK_COSIGN_OTP_INVALID'
           : res.status === 429
             ? 'RATE_LIMITED'
-            : 'SDK_COSIGN_TURNKEY_REJECTED';
-      throw new PollarApiError(code, { turnkeyStatus: res.status, message });
+            : 'SDK_COSIGN_SIGNER_REJECTED';
+      throw new PollarApiError(code, { signerStatus: res.status, message });
     }
     return json as T;
   }

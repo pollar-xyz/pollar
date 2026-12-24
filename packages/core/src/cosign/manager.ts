@@ -591,7 +591,7 @@ export class CosignManager {
     const device = current.devices.find((d) => d.id === deviceId);
     if (!device) throw new PollarApiError('SDK_COSIGN_DEVICE_NOT_ENROLLED', { deviceId });
     if (!device.tkApiKeyId || !current.subOrgId || !current.endUserId) {
-      throw new PollarApiError('SDK_COSIGN_DEVICE_NOT_ENROLLED', { deviceId, reason: 'no Turnkey api key id recorded' });
+      throw new PollarApiError('SDK_COSIGN_DEVICE_NOT_ENROLLED', { deviceId, reason: 'no signing key id recorded' });
     }
     if (device.publicKey.toLowerCase() === (await this.publicKeyHex()).toLowerCase() && !options?.force) {
       throw new PollarApiError('SDK_COSIGN_DEVICE_NOT_ENROLLED', {
@@ -657,7 +657,7 @@ export class CosignManager {
 
   private async readQuorum(): Promise<CosignQuorumReport> {
     const { subOrgId, custody, devices } = await this.devices();
-    if (!subOrgId || !custody) return { ok: false, reason: 'this user has no Turnkey wallet' };
+    if (!subOrgId || !custody) return { ok: false, reason: 'this user has no co-signed wallet' };
     // The relay forwards only an enrolled device's stamp, so a device that is
     // not enrolled cannot read the quorum. No threshold in the report keeps
     // inspectQuorum from recording the sub-org as BROKEN over it.
@@ -675,7 +675,7 @@ export class CosignManager {
     const expected = custody === 'SELF_CUSTODY' ? { threshold: 1, rootUsers: 1 } : { threshold: 2, rootUsers: 2 };
     const res = await this.relay('/public/v1/query/get_organization', { organizationId: subOrgId });
     const data = isRecord(res.body) ? res.body.organizationData : undefined;
-    if (!isRecord(data)) return { ok: false, reason: `Turnkey answered ${res.status} without organization data` };
+    if (!isRecord(data)) return { ok: false, reason: `the signing provider answered ${res.status} without organization data` };
     const quorum = isRecord(data.rootQuorum) ? data.rootQuorum : {};
     const threshold = typeof quorum.threshold === 'number' ? quorum.threshold : 0;
     const rootUsers = Array.isArray(quorum.userIds) ? quorum.userIds.length : 0;

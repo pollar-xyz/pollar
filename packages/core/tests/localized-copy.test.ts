@@ -55,12 +55,12 @@ test('the app-unavailable text keeps its English constant and has es and pt vers
 });
 
 test('a wallet provider refusal names its reason in the language asked', () => {
-  const error = { code: 'SDK_COSIGN_TURNKEY_REJECTED', body: { message: 'Turnkey error 3: policy denied' } };
+  const error = { code: 'SDK_COSIGN_SIGNER_REJECTED', body: { message: 'TKY error 3: policy denied' } };
   assert.equal(cosignRefusalMessage(error), 'The wallet provider refused the request: policy denied.');
   assert.equal(cosignRefusalMessage(error, 'es'), 'El proveedor de la billetera rechazó la solicitud: policy denied.');
   assert.equal(
-    cosignRefusalMessage({ code: 'SDK_COSIGN_TURNKEY_REJECTED' }, 'pt'),
-    transactionErrorMessage('SDK_COSIGN_TURNKEY_REJECTED', null, 'pt'),
+    cosignRefusalMessage({ code: 'SDK_COSIGN_SIGNER_REJECTED' }, 'pt'),
+    transactionErrorMessage('SDK_COSIGN_SIGNER_REJECTED', null, 'pt'),
   );
 });
 

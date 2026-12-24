@@ -50,11 +50,11 @@ test('a bare on-chain code never reaches the screen', () => {
 
 test("the wallet provider's refusal shows its own reason, without the provider's code", () => {
   const refused = (message?: string) => ({
-    code: 'SDK_COSIGN_TURNKEY_REJECTED',
+    code: 'SDK_COSIGN_SIGNER_REJECTED',
     body: message === undefined ? {} : { message },
   });
   assert.equal(
-    cosignRefusalMessage(refused('Turnkey error 3: email is already set to user@fixture.invalid (Details: [])')),
+    cosignRefusalMessage(refused('TKY error 3: email is already set to user@fixture.invalid (Details: [])')),
     'The wallet provider refused the request: email is already set to user@fixture.invalid.',
   );
   assert.equal(
@@ -65,7 +65,12 @@ test("the wallet provider's refusal shows its own reason, without the provider's
   const started = Date.now();
   cosignRefusalMessage(refused('x' + ' '.repeat(50_000) + 'y'));
   assert.ok(Date.now() - started < 100);
-  assert.equal(cosignRefusalMessage(refused()), transactionErrorMessage('SDK_COSIGN_TURNKEY_REJECTED'));
+  assert.equal(cosignRefusalMessage(refused()), transactionErrorMessage('SDK_COSIGN_SIGNER_REJECTED'));
+  // An API that predates SDK_COSIGN_SIGNER_REJECTED answers the same refusal with the old code and the full name.
+  assert.equal(
+    cosignRefusalMessage({ code: 'SDK_COSIGN_TURNKEY_REJECTED', body: { message: 'Turnkey error 3: policy denied' } }),
+    'The wallet provider refused the request: policy denied.',
+  );
   assert.equal(cosignRefusalMessage({ code: 'SDK_COSIGN_UPSTREAM_ERROR', body: { message: 'x' } }), null);
   assert.equal(cosignRefusalMessage(new Error('x')), null);
 });

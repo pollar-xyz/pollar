@@ -127,11 +127,11 @@ test('a rate limit on the vote leaves the request open; any other refusal closes
     client.destroy();
     return { status: outcome.status, rejected };
   };
-  assert.deepEqual(await settle(new PollarApiError('SDK_COSIGN_TURNKEY_REJECTED', { httpStatus: 429 })), {
+  assert.deepEqual(await settle(new PollarApiError('SDK_COSIGN_SIGNER_REJECTED', { httpStatus: 429 })), {
     status: 'cosign_pending',
     rejected: 0,
   });
-  assert.deepEqual(await settle(new PollarApiError('SDK_COSIGN_TURNKEY_REJECTED', { httpStatus: 502 })), {
+  assert.deepEqual(await settle(new PollarApiError('SDK_COSIGN_SIGNER_REJECTED', { httpStatus: 502 })), {
     status: 'error',
     rejected: 1,
   });
