@@ -3337,32 +3337,6 @@ export class PollarClient {
   }
 
   /**
-   * Sign a single Soroban authorization entry (`SorobanAuthorizationEntry`).
-   *
-   * Use this when a contract is the transaction source (e.g. it sponsors the
-   * gas and swaps the fee out of the user's token) and only needs the user's
-   * address-credentials authorization, not a full signed envelope. The signed
-   * entry is returned as base64 XDR for the caller to compose into its tx.
-   *
-   * - External wallets (Freighter/Albedo) sign the entry via the provider.
-   * - Embedded wallets are signed by the backend, which FIRST validates the
-   *   entry's invocation tree against the app's contract/function allowlist and
-   *   caps the validity window - entries touching a non-allowlisted contract or
-   *   function, or expiring too far ahead, are rejected.
-   * - Co-signed (Turnkey) wallets pass the same checks, then the device votes:
-   *   it recomputes the entry's hash itself before approving, like a
-   *   transaction. With `cosignManual` the outcome is `cosign_pending`.
-   *
-   * Like every signature, it passes the confirmation policy first. A token
-   * `transfer` whose contract is a priced Stellar asset counts its USD value
-   * against a window; any other entry has no known value and asks.
-   *
-   * @param entryXdr base64 XDR of the unsigned `SorobanAuthorizationEntry`.
-   * @param options.validUntilLedger absolute ledger the signature expires at
-   *   (computed from the network's latest ledger). Ignored on the external-wallet
-   *   path, where the provider sets its own expiration.
-   */
-  /**
    * The SEP-43 path of an external wallet: it is handed the preimage and answers the signature alone. The
    * confirmation reads the entry the preimage binds. Null for every other wallet, which signs the entry.
    */
@@ -3388,6 +3362,32 @@ export class PollarClient {
     }
   }
 
+  /**
+   * Sign a single Soroban authorization entry (`SorobanAuthorizationEntry`).
+   *
+   * Use this when a contract is the transaction source (e.g. it sponsors the
+   * gas and swaps the fee out of the user's token) and only needs the user's
+   * address-credentials authorization, not a full signed envelope. The signed
+   * entry is returned as base64 XDR for the caller to compose into its tx.
+   *
+   * - External wallets (Freighter/Albedo) sign the entry via the provider.
+   * - Embedded wallets are signed by the backend, which FIRST validates the
+   *   entry's invocation tree against the app's contract/function allowlist and
+   *   caps the validity window - entries touching a non-allowlisted contract or
+   *   function, or expiring too far ahead, are rejected.
+   * - Co-signed (Turnkey) wallets pass the same checks, then the device votes:
+   *   it recomputes the entry's hash itself before approving, like a
+   *   transaction. With `cosignManual` the outcome is `cosign_pending`.
+   *
+   * Like every signature, it passes the confirmation policy first. A token
+   * `transfer` whose contract is a priced Stellar asset counts its USD value
+   * against a window; any other entry has no known value and asks.
+   *
+   * @param entryXdr base64 XDR of the unsigned `SorobanAuthorizationEntry`.
+   * @param options.validUntilLedger absolute ledger the signature expires at
+   *   (computed from the network's latest ledger). Ignored on the external-wallet
+   *   path, where the provider sets its own expiration.
+   */
   async signAuthEntry(entryXdr: string, options: { validUntilLedger: number }): Promise<SignAuthEntryOutcome> {
     const noSigner = this._externalSignerMissing();
     if (noSigner) return noSigner;
