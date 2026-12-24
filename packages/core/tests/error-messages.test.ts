@@ -86,3 +86,33 @@ test('an email the app refuses says why, in each language, under one bucket', ()
   }
   assert.match(authErrorMessage('EMAIL_DISPOSABLE_NOT_ALLOWED', 'es') ?? '', /correos temporales/);
 });
+
+test('the codes a signing call ends in have a sentence in every language, not the developer text', () => {
+  const codes = [
+    'SDK_CONFIRMATION_DECLINED',
+    'SDK_CONFIRMATION_UNAVAILABLE',
+    'TRUSTLINE_HAS_BALANCE',
+    'INSUFFICIENT_FUNDS_FOR_TRUSTLINE',
+    'SDK_WALLET_NOT_READY',
+    'SDK_WALLET_REQUIRED',
+    'TX_INVALID_SIGNED_XDR',
+    'SOROBAN_AUTH_SIGN_FAILED',
+    'SDK_SWAP_NO_ROUTE',
+    'SDK_SWAP_QUOTE_ERROR',
+    'SDK_CARDS_FUNDING_WALLET_NOT_READY',
+  ];
+  for (const language of ['en', 'es', 'pt'] as const) {
+    const generic = transactionErrorMessage(null, null, language);
+    const seen = new Set<string>();
+    for (const code of codes) {
+      const message = transactionErrorMessage(code, null, language);
+      assert.notEqual(message, generic, `${code} in ${language}`);
+      seen.add(message);
+    }
+    assert.equal(seen.size, codes.length, `each code says its own thing in ${language}`);
+  }
+  // What the client puts in `details` for a prompt nobody shows is for the developer: the user reads the catalog's.
+  const developer = "confirmation is 'prompt' but nothing shows the prompt: mount PollarProvider or subscribe";
+  assert.doesNotMatch(transactionErrorMessage('SDK_CONFIRMATION_UNAVAILABLE', developer, 'es'), /PollarProvider/);
+  assert.match(transactionErrorMessage('SDK_CONFIRMATION_DECLINED', 'the user declined the transaction', 'pt'), /cancelou/);
+});

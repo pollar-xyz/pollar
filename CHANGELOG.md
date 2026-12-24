@@ -57,6 +57,33 @@
 > - `useCosign().loaded` stays false after a failed read (`loadFailed` says
 >   so), and the co-sign prompt stays open on one.
 
+- **The review picks a token's logo by its issuer, mint or contract, and shows
+  the whole destination of a send (web and React Native).** The logo next to an
+  amount was chosen by the asset's code, so a "USDC" from any issuer was drawn
+  as Circle's. It is chosen by the chain and the token's identity there (the
+  Stellar issuer, the Solana mint, the Polygon contract, or the chain's own
+  coin): USDC and USDT at their known addresses and XLM, SOL and POL draw
+  their logo, and any other token draws its initial. For a transaction the
+  client built, the identity is read from the envelope, not from the summary
+  beside it; for a ramp step it is the token the request itself names, and
+  the far end of a bridge draws no known logo. The lists the platform itself
+  names (a ramp's assets, an Earn opportunity, the bridge's USDC) keep their
+  logo by code. A send, a payment and a new account show the destination
+  address whole under the flow, where it showed four characters of each end
+  and kept the rest behind "Show details"; a payment the SDK builds lists its
+  asset as `CODE:ISSUER` in the details. `readStellarTransaction()` is exported
+  from `@pollar/core` for it.
+- **Eleven more failures read as a sentence in English, Spanish and
+  Portuguese.** `transactionErrorMessage()` has a text for a declined and for
+  an unavailable confirmation (`SDK_CONFIRMATION_DECLINED`,
+  `SDK_CONFIRMATION_UNAVAILABLE`, which showed the developer's English note to
+  the user), a wallet that is missing or still being set up
+  (`SDK_WALLET_REQUIRED`, `SDK_WALLET_NOT_READY`), a trustline that cannot be
+  added or removed (`INSUFFICIENT_FUNDS_FOR_TRUSTLINE`,
+  `TRUSTLINE_HAS_BALANCE`), a signature the backend could not make or read
+  (`SOROBAN_AUTH_SIGN_FAILED`, `TX_INVALID_SIGNED_XDR`), a swap with no route
+  or no price (`SDK_SWAP_NO_ROUTE`, `SDK_SWAP_QUOTE_ERROR`) and a wallet that
+  cannot fund a card (`SDK_CARDS_FUNDING_WALLET_NOT_READY`).
 - **The device holds a co-sign request to the call that opened it, and to a fee
   ceiling on Polygon.** The device picks how it reads a Solana payload by the
   request's `operation`, a label the server sets: a swap may call a router it

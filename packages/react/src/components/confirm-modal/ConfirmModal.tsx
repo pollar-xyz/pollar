@@ -9,7 +9,7 @@ import { CONFIRM_COPY } from './confirm-copy';
 import { PollarModalFooter } from '../commons';
 import { buildModalCssVars, modalChrome } from '../modal-theme';
 import { TxReview } from '../tx-review/TxReview';
-import { headlineAsset } from '../tx-review/tx-review-model';
+import { headlineAsset, headlineParty } from '../tx-review/tx-review-model';
 import '../shared.css';
 import '../cosign-modal/CosignModal.css';
 import { TitleMark } from '../signing-marks';
@@ -65,7 +65,9 @@ export function ConfirmModal({ confirmation }: ConfirmModalProps) {
       >
         <div className="pollar-modal-header">
           <h2 className="pollar-modal-title pollar-cosign-heading">
-            {!confirmingClose && <TitleMark chain={confirmation.network} asset={headlineAsset(review)} />}
+            {!confirmingClose && (
+              <TitleMark chain={confirmation.network} asset={headlineAsset(review)} party={headlineParty(review) ?? {}} />
+            )}
             <span>{confirmingClose ? copy.closeTitle : review.title}</span>
           </h2>
           {!confirmingClose && (

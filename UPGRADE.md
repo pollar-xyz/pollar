@@ -147,6 +147,12 @@ custom container can stop passing them. A custom template can import
 `AmountField`, `useWalletAvailable`, `ConfirmModal`, `TxReview` and the props
 types of every built-in template from the package instead of copying them.
 
+`<TxReview>` draws a token's known logo by the chain and the token's identity
+on it, not by its code. An app that builds a `TxReviewData` itself sets the new
+`assetId` on the party (`TxParty`): `'native'`, the Stellar issuer, the Solana
+mint or the EVM contract. A party with an `asset` code and no `assetId` shows
+the code's initial where it showed the logo of that code.
+
 A failed email code now ends in the bucket that names it. An app that switches
 on `authState.errorCode` gets `EMAIL_CODE_INVALID` for a wrong code and
 `EMAIL_CODE_EXPIRED` for an expired one, where both arrived as

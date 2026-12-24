@@ -7,7 +7,7 @@ import { PollarModalFooter } from '../commons';
 import { COMMONS_COPY } from '../commons-copy';
 import { InlineAssetLogo, TxReview } from '../tx-review/TxReview';
 import { TX_REVIEW_COPY } from '../tx-review/tx-review-copy';
-import { headlineAsset, isSignIn, reviewFromRequest } from '../tx-review/tx-review-model';
+import { headlineAsset, headlineParty, isSignIn, reviewFromRequest, type TxParty } from '../tx-review/tx-review-model';
 import { COSIGN_COPY } from './cosign-copy';
 
 type CosignCopy = (typeof COSIGN_COPY)[PollarLanguage];
@@ -58,17 +58,20 @@ export interface CosignModalTemplateProps {
 
 /**
  * The logo next to the title: the asset the action moves with its chain in the
- * corner, or the chain alone when it moves no asset.
+ * corner, or the chain alone when it moves no asset. `party` is the end of a
+ * transaction the asset comes from (see `InlineAssetLogo`).
  */
 export function TitleMark({
   chain,
   asset,
+  party,
   theme,
   accentColor,
   size = 22,
 }: {
   chain: string | undefined;
   asset?: string | undefined;
+  party?: TxParty | undefined;
   theme: string;
   accentColor: string;
   size?: number;
@@ -85,7 +88,7 @@ export function TitleMark({
     ) : null;
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <InlineAssetLogo key={asset} asset={asset} theme={theme} accentColor={accentColor} />
+      <InlineAssetLogo key={`${asset}:${party?.assetId}`} asset={asset} party={party} theme={theme} accentColor={accentColor} />
       {uri ? (
         <Image
           source={{ uri }}
@@ -298,6 +301,7 @@ export function CosignModalTemplate({
             <TitleMark
               chain={shown?.network}
               asset={shownReview ? headlineAsset(shownReview) : undefined}
+              party={(shownReview && headlineParty(shownReview)) ?? {}}
               theme={theme}
               accentColor={accentColor}
             />
@@ -407,6 +411,7 @@ export function CosignModalTemplate({
                   <TitleMark
                     chain={r.network}
                     asset={headlineAsset(reviewOf(r))}
+                    party={headlineParty(reviewOf(r)) ?? {}}
                     theme={theme}
                     accentColor={accentColor}
                     size={18}

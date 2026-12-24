@@ -1,10 +1,15 @@
-import { fromBaseUnits, type TxBuildContent, type WalletChain } from '@pollar/core';
+import { fromBaseUnits, readStellarTransaction, type TxBuildContent, type WalletChain } from '@pollar/core';
 import type { TxReviewCopy } from './tx-review-copy';
 
 /** One end of the flow: a wallet, an account or a contract, and what it sends or gets. */
 export interface TxParty {
   chain?: WalletChain;
   asset?: string;
+  /**
+   * What the asset is on its chain: `native`, a Stellar issuer, a Solana mint, an EVM contract. Its logo is picked
+   * by this and the chain, never by the code, which any issuer can reuse.
+   */
+  assetId?: string;
   amount?: string;
   /** The amount is a floor: a swap delivers at least it. */
   minimum?: boolean;
@@ -67,6 +72,41 @@ const asString = (value: unknown): string | undefined =>
 /** The asset the action is about, for the logo next to its title; none when it moves no asset. */
 export function headlineAsset(data: Pick<TxReviewData, 'from' | 'to'>): string | undefined {
   return data.from?.asset ?? data.to?.asset;
+}
+
+/** The end of the flow that {@link headlineAsset} comes from: its chain and identity pick that logo. */
+export function headlineParty(data: Pick<TxReviewData, 'from' | 'to'>): TxParty | undefined {
+  return data.from?.asset ? data.from : data.to?.asset ? data.to : undefined;
+}
+
+/**
+ * A Stellar asset as a request or an envelope names it: the SDK's `{ type, code, issuer }`, or `XLM` and
+ * `CODE:ISSUER` from sdk-api. Its identity is the issuer, `native` for XLM.
+ */
+function stellarAssetOf(value: unknown): { code: string; assetId: string } | null {
+  if (typeof value === 'string') {
+    if (value === 'XLM' || value === 'native') return { code: 'XLM', assetId: 'native' };
+    const [code, issuer, ...rest] = value.split(':');
+    return code && issuer && rest.length === 0 ? { code, assetId: issuer } : null;
+  }
+  if (!value || typeof value !== 'object') return null;
+  const asset = value as { type?: unknown; code?: unknown; issuer?: unknown };
+  if (asset.type === 'native') return { code: 'XLM', assetId: 'native' };
+  return typeof asset.code === 'string' && typeof asset.issuer === 'string'
+    ? { code: asset.code, assetId: asset.issuer }
+    : null;
+}
+
+/** The identity of the token a request moves on its own chain: the issuer, mint or contract its details name. */
+function assetIdOf(chain: WalletChain, details: Record<string, unknown>): string | undefined {
+  if (chain === 'STELLAR') return (stellarAssetOf(details.asset) ?? stellarAssetOf(details.assetKey))?.assetId;
+  for (const key of ['mint', 'token'] as const) {
+    const value = details[key];
+    if (typeof value === 'string' && value) return value;
+    // The request states there is no token: the chain's own coin.
+    if (value === null) return 'native';
+  }
+  return undefined;
 }
 
 export function shortAddress(address: string): string {
@@ -225,6 +265,8 @@ export interface EarnReviewParts {
   /** Decimal amount of `asset`. */
   amount?: string | undefined;
   asset?: string | undefined;
+  /** The asset's identity on `chain` (see `TxParty.assetId`). */
+  assetId?: string | undefined;
   /** The opportunity's name; the review never shows the protocol behind it. */
   name?: string | undefined;
   /** APY after fees, as a percentage. */
@@ -241,7 +283,7 @@ export interface EarnReviewParts {
 /** An Earn deposit or withdrawal: the user's wallet and the opportunity, the asset moving between them. */
 export function reviewForEarn(parts: EarnReviewParts, copy: TxReviewCopy): TxReviewData {
   const deposit = parts.action === 'deposit';
-  const asset = parts.asset ? { asset: parts.asset } : {};
+  const asset = parts.asset ? { asset: parts.asset, ...(parts.assetId ? { assetId: parts.assetId } : {}) } : {};
   const wallet: TxParty = { chain: parts.chain, self: true, ...asset, ...(parts.wallet ? { address: parts.wallet } : {}) };
   const opportunity: TxParty = { chain: parts.chain, label: parts.name ?? copy.earn.fallbackName, ...asset };
   const amount = parts.amount ? { amount: parts.amount } : {};
@@ -341,6 +383,7 @@ export function reviewFromRequest(parts: SigningRequestParts, copy: TxReviewCopy
         network: parts.network,
         amount: asString(details.amount),
         asset: asString(details.assetCode) ?? known?.asset,
+        assetId: assetIdOf(parts.chain, details),
         name: known?.name,
         apy: known?.apy,
         wallet: parts.signWith,
@@ -366,12 +409,23 @@ export function reviewFromRequest(parts: SigningRequestParts, copy: TxReviewCopy
   let mintRows: TxDetailRow[] = [];
 
   if (flow) {
-    data = { kind: flow.kind, from: flow.from, to: flow.to };
+    // The flow names its assets by code. What leaves the wallet on this chain is the token the request itself
+    // names; the other end has no identity here, so it draws no known logo.
+    const flowAssetId = (flow.from.chain ?? parts.chain) === parts.chain ? assetIdOf(parts.chain, details) : undefined;
+    data = { kind: flow.kind, from: flowAssetId ? { ...flow.from, assetId: flowAssetId } : flow.from, to: flow.to };
     via = flow.via;
   } else {
     const destination = asString(details.destination) ?? asString(details.to);
     const readable = readableAmount(details);
-    const asset = readable?.symbol ?? asString(details.asset) ?? asString(details.assetCode) ?? asString(details.symbol);
+    const stellarAsset = parts.chain === 'STELLAR' ? stellarAssetOf(details.asset) : null;
+    const asset =
+      readable?.symbol ??
+      asString(details.asset) ??
+      stellarAsset?.code ??
+      asString(details.assetCode) ??
+      asString(details.symbol);
+    const assetId = assetIdOf(parts.chain, details);
+    const identity = assetId ? { assetId } : {};
     const amount = readable?.amount ?? asString(details.amount);
     const isTransfer = parts.operation === 'payment' || parts.operation === 'transfer';
     const code = asString(details.code) ?? asset?.split(':')[0];
@@ -391,16 +445,21 @@ export function reviewFromRequest(parts: SigningRequestParts, copy: TxReviewCopy
             amount = undefined;
           }
         }
-        return { asset: symbol ?? shortAddress(mint), ...(amount ? { amount } : {}) };
+        return { asset: symbol ?? shortAddress(mint), assetId: mint, ...(amount ? { amount } : {}) };
       };
+      const lands = asChain(details.destinationChain) ?? parts.chain;
+      const received = side(outputMint, 'output', asString(details.minOut) ?? asString(details.outAmount));
+      // A swap that delivers on another chain delivers that chain's token, which this mint does not name.
       data = {
         kind: 'swap',
         from: { chain: parts.chain, self: true, ...side(inputMint, 'input', asString(details.inAmount)) },
         to: {
-          chain: asChain(details.destinationChain) ?? parts.chain,
+          chain: lands,
           self: true,
           minimum: true,
-          ...side(outputMint, 'output', asString(details.minOut) ?? asString(details.outAmount)),
+          asset: received.asset,
+          ...(lands === parts.chain ? { assetId: received.assetId } : {}),
+          ...(received.amount ? { amount: received.amount } : {}),
         },
       };
       via = asString(details.provider);
@@ -411,7 +470,7 @@ export function reviewFromRequest(parts: SigningRequestParts, copy: TxReviewCopy
     } else if (parts.operation === 'create_account' && (!destination || destination === parts.signWith)) {
       data = { kind: 'activate_wallet' };
     } else if (parts.operation === 'change_trust' && code) {
-      data = { kind: 'add_asset', to: { chain: parts.chain, self: true, asset: code } };
+      data = { kind: 'add_asset', to: { chain: parts.chain, self: true, asset: code, ...identity } };
       if (asset) rows.push({ label: copy.rows.asset, value: asset });
     } else if (isTransfer && destination) {
       data = {
@@ -419,12 +478,17 @@ export function reviewFromRequest(parts: SigningRequestParts, copy: TxReviewCopy
         from: {
           chain: parts.chain,
           self: true,
-          ...(asset ? { asset } : {}),
+          ...(asset ? { asset, ...identity } : {}),
           ...(amount ? { amount } : {}),
           ...(parts.signWith ? { address: parts.signWith } : {}),
         },
         to: { chain: parts.chain, address: destination },
       };
+      // The SDK's own payment names its asset by code and issuer: the issuer is what tells it from a look-alike.
+      if (stellarAsset && stellarAsset.assetId !== 'native' && typeof details.asset === 'object') {
+        const full = `${stellarAsset.code}:${stellarAsset.assetId}`;
+        rows.push({ label: copy.rows.asset, value: full, copyValue: full, mono: true });
+      }
     } else if (parts.operation === 'create_account' && destination) {
       data = {
         kind: 'create_account',
@@ -528,6 +592,32 @@ function buildLabel(label: string, copy: TxReviewCopy): string {
 }
 
 /**
+ * The assets a built Stellar transaction moves, read from the envelope itself: what leaves and, for a swap, what
+ * arrives. Empty for a build with no envelope, or one that moves more than one thing.
+ */
+function builtAssets(build: TxBuildContent): {
+  sent?: { code: string; assetId: string };
+  received?: { code: string; assetId: string };
+} {
+  if (!('unsignedXdr' in build) || !build.unsignedXdr) return {};
+  try {
+    const moving = readStellarTransaction(build.unsignedXdr).operations.filter((op) => op.asset !== undefined);
+    const [only] = moving;
+    if (!only || moving.length !== 1) return {};
+    const sent = stellarAssetOf(only.asset);
+    const received = stellarAssetOf(only.receiveAsset);
+    return { ...(sent ? { sent } : {}), ...(received ? { received } : {}) };
+  } catch {
+    return {};
+  }
+}
+
+/** The party with the identity of its asset, when the envelope moves the asset the summary names. */
+function identified(party: TxParty, known: { code: string; assetId: string } | undefined): TxParty {
+  return known && party.asset === known.code ? { ...party, assetId: known.assetId } : party;
+}
+
+/**
  * A transaction the client built, as the review draws it. The build answers
  * its summary as `Label: value` lines; the known labels become the flow, and
  * every line stays in the details as the server wrote it.
@@ -547,25 +637,35 @@ export function reviewFromBuild(
   }
   const chain: WalletChain = asChain((build as { chain?: unknown }).chain) ?? 'STELLAR';
   let data: Pick<TxReviewData, 'kind' | 'from' | 'to'> = { kind: 'other' };
+  const assets = builtAssets(build);
   const from = lines.get('From') ?? lines.get('Funder');
   if (lines.has('Send') && lines.has('Receive min')) {
     const sent = splitAmount(lines.get('Send'));
     const received = splitAmount(lines.get('Receive min'));
     data = {
       kind: 'swap',
-      from: { chain, self: true, ...sent, ...(from ? { address: from } : {}) },
-      to: { chain, minimum: true, ...received, ...(lines.get('To') ? { address: lines.get('To')! } : {}) },
+      from: identified({ chain, self: true, ...sent, ...(from ? { address: from } : {}) }, assets.sent),
+      to: identified(
+        { chain, minimum: true, ...received, ...(lines.get('To') ? { address: lines.get('To')! } : {}) },
+        assets.received,
+      ),
     };
   } else if (lines.has('To') && lines.has('Amount')) {
     data = {
       kind: 'send',
-      from: { chain, self: true, ...splitAmount(lines.get('Amount')), ...(from ? { address: from } : {}) },
+      from: identified(
+        { chain, self: true, ...splitAmount(lines.get('Amount')), ...(from ? { address: from } : {}) },
+        assets.sent,
+      ),
       to: { chain, address: lines.get('To')! },
     };
   } else if (lines.has('New account')) {
     data = {
       kind: 'create_account',
-      from: { chain, self: true, ...splitAmount(lines.get('Starting balance')), ...(from ? { address: from } : {}) },
+      from: identified(
+        { chain, self: true, ...splitAmount(lines.get('Starting balance')), ...(from ? { address: from } : {}) },
+        assets.sent,
+      ),
       to: { chain, address: lines.get('New account')!, label: copy.newAccount },
     };
   }

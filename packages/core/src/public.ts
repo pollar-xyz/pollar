@@ -36,6 +36,8 @@ export { compressedPublicKeyHex, rawSignatureToDer, encodeStamp } from './cosign
 export { stellarTransactionHashHex } from './cosign/stellar-hash';
 export { recognizedSetupRequest, recognizedSignInRequest, stellarAccountBytes } from './cosign/recognize';
 export type { SetupRecognition } from './cosign/recognize';
+export { readStellarTransaction } from './cosign/stellar-transaction';
+export type { StellarOperation, StellarTransactionRead } from './cosign/stellar-transaction';
 export type { BuildProofArgs } from './dpop';
 
 export { FreighterAdapter, AlbedoAdapter, WalletType, isInteractiveAuthAdapter } from './wallets';

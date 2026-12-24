@@ -35,6 +35,8 @@ export interface StellarOperation {
   asset?: string;
   /** What is sent, in stroops (a path payment's send amount or its maximum). */
   amount?: bigint;
+  /** A path payment: what the destination receives, labelled like `asset`. */
+  receiveAsset?: string;
   /** `set_options` that changes who signs for the account: a signer, the master weight or a threshold. */
   changesSigners?: boolean;
 }
@@ -138,12 +140,12 @@ export function readStellarTransaction(envelopeXdrBase64: string): StellarTransa
       const asset = assetLabel(r);
       const amount = int64(r);
       const destination = encodeStellarAddress('account', r.muxedAccount());
-      assetLabel(r);
+      const receiveAsset = assetLabel(r);
       r.skip(8);
       const hops = r.u32();
       if (hops > 5) throw new Error('xdr: path too long');
       for (let hop = 0; hop < hops; hop++) assetLabel(r);
-      operations.push({ type, destination, asset, amount });
+      operations.push({ type, destination, asset, amount, receiveAsset });
     } else if (type === OP_SET_OPTIONS) {
       operations.push({ type, changesSigners: setOptions(r) });
     } else if (type === OP_CHANGE_TRUST) {

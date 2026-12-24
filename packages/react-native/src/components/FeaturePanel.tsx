@@ -1602,6 +1602,11 @@ export function EarnPanel({ initial }: { initial?: EarnModalOptions | undefined 
                   amount,
                   // A DeFindex withdrawal is counted in shares, which are not the asset.
                   asset: tab === 'withdraw' && position?.withdrawUnit === 'shares' ? undefined : chosen?.asset.code,
+                  assetId: onSolana
+                    ? selectedSolana?.asset.address
+                    : selectedStellar
+                      ? (selectedStellar.asset.issuer ?? 'native')
+                      : undefined,
                   name: chosen?.name,
                   apy: onSolana ? (solanaPosition?.apy ?? selectedSolana?.apy) : selectedStellar?.apy,
                   network: p.network,

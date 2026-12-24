@@ -121,6 +121,23 @@
   color: var(--pollar-muted);
 }
 
+.pollar-txr-destination {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--pollar-muted);
+}
+
+.pollar-txr-destination code {
+  font-family: var(--pollar-font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 0.8rem;
+  color: var(--pollar-text);
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
 .pollar-txr-message {
   margin: 0;
   max-height: 12rem;

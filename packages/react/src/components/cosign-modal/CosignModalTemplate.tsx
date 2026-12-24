@@ -9,7 +9,7 @@ import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
 import { TxReview } from '../tx-review/TxReview';
 import { OutcomeIcon, TitleMark } from '../signing-marks';
 import { TX_REVIEW_COPY } from '../tx-review/tx-review-copy';
-import { headlineAsset, isSignIn, reviewFromRequest } from '../tx-review/tx-review-model';
+import { headlineAsset, headlineParty, isSignIn, reviewFromRequest } from '../tx-review/tx-review-model';
 import { COSIGN_COPY } from './cosign-copy';
 
 type CosignCopy = (typeof COSIGN_COPY)[PollarLanguage];
@@ -247,7 +247,11 @@ export function CosignModalTemplate({
       <div className="pollar-modal-header">
         <h2 className="pollar-modal-title pollar-cosign-heading">
           {!confirmingClose && (
-            <TitleMark chain={shown?.network} asset={shownReview ? headlineAsset(shownReview) : undefined} />
+            <TitleMark
+              chain={shown?.network}
+              asset={shownReview ? headlineAsset(shownReview) : undefined}
+              party={(shownReview && headlineParty(shownReview)) ?? {}}
+            />
           )}
           <span>{heading}</span>
         </h2>
@@ -326,7 +330,11 @@ export function CosignModalTemplate({
                     onClick={() => onSelect(r)}
                   >
                     <span className="pollar-cosign-heading">
-                      <TitleMark chain={r.network} asset={headlineAsset(reviewOf(r))} />
+                      <TitleMark
+                        chain={r.network}
+                        asset={headlineAsset(reviewOf(r))}
+                        party={headlineParty(reviewOf(r)) ?? {}}
+                      />
                       {reviewOf(r).title}
                     </span>
                     <span className="pollar-cosign-muted">{expiresIn(r, copy)}</span>

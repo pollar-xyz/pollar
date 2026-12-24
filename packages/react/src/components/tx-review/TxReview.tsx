@@ -2,7 +2,7 @@
 
 import type { PollarLanguage } from '@pollar/core';
 import { useState } from 'react';
-import { CHAIN_LOGOS, TOKEN_LOGOS } from '../../constants';
+import { CHAIN_LOGOS, TOKEN_LOGOS, tokenLogoOf } from '../../constants';
 import { useInheritedLanguage } from '../../language-context';
 import { CopyButton } from '../commons';
 import { TX_REVIEW_COPY, type TxReviewCopy } from './tx-review-copy';
@@ -28,9 +28,21 @@ function ChainBadge({ chain, copy }: { chain: TxParty['chain']; copy: TxReviewCo
   return <img className="pollar-txr-chain" src={CHAIN_LOGOS[chain]} alt={copy.chains[chain]} title={copy.chains[chain]} />;
 }
 
-/** An asset's logo, or its initial when there is none; `small` sits inline next to text. */
-export function AssetLogo({ asset, small = false }: { asset: string; small?: boolean }) {
-  const url = TOKEN_LOGOS[asset.toUpperCase()];
+/**
+ * An asset's logo, or its initial when there is none; `small` sits inline next to text. With `party` the asset is one
+ * a transaction names, and its logo is the one of its chain and identity; without it, `asset` is a code from one of
+ * the platform's own lists.
+ */
+export function AssetLogo({
+  asset,
+  party,
+  small = false,
+}: {
+  asset: string;
+  party?: Pick<TxParty, 'chain' | 'assetId'> | undefined;
+  small?: boolean;
+}) {
+  const url = party ? tokenLogoOf(party.chain, party.assetId) : TOKEN_LOGOS[asset.toUpperCase()];
   const [failed, setFailed] = useState(false);
   const size = small ? ' pollar-txr-logo-sm' : '';
   if (url && !failed) return <img className={`pollar-txr-logo${size}`} src={url} alt={asset} onError={() => setFailed(true)} />;
@@ -129,7 +141,11 @@ function Node({
   return (
     <div className="pollar-txr-node">
       <span className="pollar-txr-avatar">
-        {glyph === 'asset' && party.asset ? <AssetLogo key={party.asset} asset={party.asset} /> : <AccountGlyph />}
+        {glyph === 'asset' && party.asset ? (
+          <AssetLogo key={`${party.asset}:${party.assetId}`} asset={party.asset} party={party} />
+        ) : (
+          <AccountGlyph />
+        )}
         <ChainBadge chain={party.chain} copy={copy} />
       </span>
       {showAmount && party.amount && (
@@ -231,6 +247,13 @@ export function TxReview({
               <Arrow />
               <Node party={to} showAmount={toShowsAmount} glyph={toGlyph} copy={copy} />
             </div>
+          )}
+          {/* The whole address, in sight: the ends alone are what a look-alike address copies. */}
+          {to?.address && !to.self && (kind === 'send' || kind === 'payment' || kind === 'create_account') && (
+            <p className="pollar-txr-destination">
+              <span>{copy.rows.to}</span>
+              <code>{to.address}</code>
+            </p>
           )}
           {kind === 'sign_in' && (
             <div className="pollar-txr-signin">

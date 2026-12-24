@@ -15,7 +15,7 @@ import { confirmationReview } from '../confirm-modal/confirmation-review';
 import { OutcomeIcon, TitleMark } from '../cosign-modal/CosignModalUI';
 import { TxReview } from '../tx-review/TxReview';
 import { TX_REVIEW_COPY } from '../tx-review/tx-review-copy';
-import { headlineAsset, reviewFromBuild, type TxReviewData } from '../tx-review/tx-review-model';
+import { headlineAsset, headlineParty, reviewFromBuild, type TxReviewData } from '../tx-review/tx-review-model';
 import { TRANSACTION_COPY } from './transaction-copy';
 
 const IN_FLIGHT_STEPS = new Set<TransactionState['step']>([
@@ -138,7 +138,13 @@ export function TxStatusBody({
     <View style={styles.root}>
       {showTitle && review && (
         <View style={styles.heading}>
-          <TitleMark chain={chain} asset={headlineAsset(review)} theme={theme} accentColor={accentColor} />
+          <TitleMark
+            chain={chain}
+            asset={headlineAsset(review)}
+            party={headlineParty(review) ?? {}}
+            theme={theme}
+            accentColor={accentColor}
+          />
           <Text style={[styles.title, { color: colors.text }]}>{review.title}</Text>
         </View>
       )}

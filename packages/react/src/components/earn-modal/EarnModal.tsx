@@ -71,6 +71,8 @@ interface EarnSubmission {
   chain: EarnNetwork;
   amount: string;
   asset: string;
+  /** The asset on its chain: the issuer (`native` for XLM) or the mint, from the opportunity. */
+  assetId: string | undefined;
   name: string | undefined;
   apy: number | undefined;
 }
@@ -420,6 +422,11 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
       amount,
       // A DeFindex withdrawal is counted in shares, not in the asset.
       asset: tab === 'withdraw' && withdrawUnit === 'shares' ? copy.shares : assetCode,
+      assetId: onSolana
+        ? selectedSolana?.asset.address
+        : selectedOpportunity
+          ? (selectedOpportunity.asset.issuer ?? 'native')
+          : undefined,
       name: chosen?.name,
       apy: onSolana ? (solanaPosition?.apy ?? selectedSolana?.apy ?? undefined) : selectedOpportunity?.apy,
     });
@@ -516,6 +523,7 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
           network,
           amount: submission.amount,
           asset: submission.asset,
+          assetId: submission.assetId,
           name: submission.name,
           apy: submission.apy,
           wallet: wallets.find((w) => (w.chain ?? 'STELLAR') === submission.chain)?.address,

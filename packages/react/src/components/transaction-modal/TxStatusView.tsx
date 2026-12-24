@@ -16,7 +16,13 @@ import { confirmationReview } from '../confirm-modal/confirmation-review';
 import { OutcomeIcon, TitleMark } from '../signing-marks';
 import { TxReview } from '../tx-review/TxReview';
 import { TX_REVIEW_COPY } from '../tx-review/tx-review-copy';
-import { headlineAsset, reviewFromBuild, type TxDetailRow, type TxReviewData } from '../tx-review/tx-review-model';
+import {
+  headlineAsset,
+  headlineParty,
+  reviewFromBuild,
+  type TxDetailRow,
+  type TxReviewData,
+} from '../tx-review/tx-review-model';
 import { TRANSACTION_COPY } from './transaction-copy';
 
 /** Step values that represent in-flight work (spinner / non-cancellable UI). */
@@ -137,7 +143,7 @@ export function TxStatusHeading({ review, fallback }: { review: TxReviewData | n
   const chain = review?.from?.chain ?? review?.to?.chain;
   return (
     <h2 className="pollar-modal-title pollar-cosign-heading">
-      {review && <TitleMark chain={chain} asset={headlineAsset(review)} />}
+      {review && <TitleMark chain={chain} asset={headlineAsset(review)} party={headlineParty(review) ?? {}} />}
       <span>{review?.title ?? fallback}</span>
     </h2>
   );

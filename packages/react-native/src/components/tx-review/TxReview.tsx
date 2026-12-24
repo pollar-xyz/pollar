@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { hexWithAlpha } from '../../color';
-import { CHAIN_LOGOS, TOKEN_LOGOS } from '../../constants';
+import { CHAIN_LOGOS, TOKEN_LOGOS, tokenLogoOf } from '../../constants';
 import { useInheritedLanguage } from '../../language-context';
 import { COMMONS_COPY } from '../commons-copy';
 import { TX_REVIEW_COPY, type TxReviewCopy } from './tx-review-copy';
@@ -94,8 +94,22 @@ function ChainBadge({ chain, copy, colors }: { chain: TxParty['chain']; copy: Tx
   );
 }
 
-function AssetLogo({ asset, colors, small = false }: { asset: string; colors: Colors; small?: boolean }) {
-  const url = TOKEN_LOGOS[asset.toUpperCase()];
+/**
+ * With `party` the asset is one a transaction names, and its logo is the one of its chain and identity; without it,
+ * `asset` is a code from one of the platform's own lists.
+ */
+function AssetLogo({
+  asset,
+  party,
+  colors,
+  small = false,
+}: {
+  asset: string;
+  party?: Pick<TxParty, 'chain' | 'assetId'> | undefined;
+  colors: Colors;
+  small?: boolean;
+}) {
+  const url = party ? tokenLogoOf(party.chain, party.assetId) : TOKEN_LOGOS[asset.toUpperCase()];
   const [failed, setFailed] = useState(false);
   const size = small ? styles.logoSmall : null;
   if (url && !failed) {
@@ -118,8 +132,18 @@ function AssetLogo({ asset, colors, small = false }: { asset: string; colors: Co
 }
 
 /** An asset's logo inline next to text, or its initial when there is none. */
-export function InlineAssetLogo({ asset, theme, accentColor }: { asset: string; theme: string; accentColor: string }) {
-  return <AssetLogo asset={asset} colors={reviewColors(theme, accentColor)} small />;
+export function InlineAssetLogo({
+  asset,
+  party,
+  theme,
+  accentColor,
+}: {
+  asset: string;
+  party?: Pick<TxParty, 'chain' | 'assetId'> | undefined;
+  theme: string;
+  accentColor: string;
+}) {
+  return <AssetLogo asset={asset} party={party} colors={reviewColors(theme, accentColor)} small />;
 }
 
 /** A chain's logo inline next to its name. */
@@ -222,7 +246,7 @@ function Node({
     <View style={styles.node}>
       <View style={styles.avatar}>
         {glyph === 'asset' && party.asset ? (
-          <AssetLogo key={party.asset} asset={party.asset} colors={colors} />
+          <AssetLogo key={`${party.asset}:${party.assetId}`} asset={party.asset} party={party} colors={colors} />
         ) : (
           <AccountGlyph colors={colors} />
         )}
@@ -357,6 +381,15 @@ export function TxReview({
               <Node party={to} showAmount={toShowsAmount} glyph={toGlyph} copy={copy} colors={colors} />
             </View>
           )}
+          {/* The whole address, in sight: the ends alone are what a look-alike address copies. */}
+          {to?.address && !to.self && (kind === 'send' || kind === 'payment' || kind === 'create_account') ? (
+            <View style={styles.destination}>
+              <Text style={[styles.destinationLabel, { color: colors.muted }]}>{copy.rows.to}</Text>
+              <Text selectable style={[styles.mono, { color: colors.text }]}>
+                {to.address}
+              </Text>
+            </View>
+          ) : null}
           {kind === 'sign_in' && <SignIn copy={copy} colors={colors} />}
 
           <View style={styles.bar}>
@@ -492,6 +525,8 @@ const styles = StyleSheet.create({
   arrow: { flexDirection: 'row', alignItems: 'center', height: 44, minWidth: 40, maxWidth: 72, flexBasis: 56, flexShrink: 1 },
   lead: { fontSize: 14, lineHeight: 20, marginTop: -4 },
   message: { maxHeight: 180, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 },
+  destination: { gap: 2 },
+  destinationLabel: { fontSize: 12 },
   messageText: { fontSize: 13, lineHeight: 19 },
   signIn: { alignItems: 'center', gap: 10, paddingVertical: 16, paddingHorizontal: 12, borderRadius: 10 },
   signInBody: { fontSize: 14, lineHeight: 20, textAlign: 'center' },
