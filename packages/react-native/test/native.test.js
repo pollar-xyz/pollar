@@ -2,7 +2,7 @@ import React from 'react';
 import { ActivityIndicator, Modal, Text } from 'react-native';
 import { act, fireEvent, render, renderAsync, waitFor } from '@testing-library/react-native';
 import { PollarClient } from '@pollar/core';
-import { PollarProvider, usePollar } from '../src/context';
+import { PollarProvider, boundClientMethods, usePollar } from '../src/context';
 import {
   FeaturePanel,
   WalletPanel,
@@ -69,46 +69,19 @@ function fakeClient() {
     confirmationListeners.add(cb);
     return () => confirmationListeners.delete(cb);
   });
+  for (const name of ['onCosignDeviceNotEnrolled', 'onWalletRecoveryRequired']) {
+    listeners.set(name, new Set());
+    client[name] = jest.fn((cb) => {
+      listeners.get(name).add(cb);
+      return () => listeners.get(name).delete(cb);
+    });
+  }
   client.listenerCount = () => [...listeners.values()].reduce((sum, set) => sum + set.size, 0) + confirmationListeners.size;
+  client.getSupportContact = () => null;
   for (const name of ['getEnabledAssetsState', 'getSessionsState', 'getTxHistoryState'])
     client[name] = () => ({ step: 'idle' });
-  for (const name of [
-    'login',
-    'createWallet',
-    'buildTx',
-    'signAndSubmitTx',
-    'signTx',
-    'submitTx',
-    'buildAndSignAndSubmitTx',
-    'runTx',
-    'sendPayment',
-    'refreshAssets',
-    'setTrustline',
-    'getSwapConfig',
-    'getSwapTokens',
-    'getSwapQuote',
-    'swap',
-    'getEarnProviders',
-    'getEarnOpportunities',
-    'getEarnPosition',
-    'earnDeposit',
-    'earnWithdraw',
-    'quoteRamp',
-    'createRampOrder',
-    'getRampOrder',
-    'listRampOrders',
-    'signRampLeg',
-    'pollRampOrder',
-    'listDistributionRules',
-    'claimDistributionRule',
-    'fetchSessions',
-    'revokeSession',
-    'fetchTxHistory',
-    'cancelLogin',
-    'destroy',
-    'setNetwork',
-    'refreshBalance',
-  ])
+  // Every method the provider binds, read from the provider, plus what it calls on the client itself.
+  for (const name of [...boundClientMethods, 'pollRampOrder', 'cancelLogin', 'destroy', 'setNetwork', 'refreshBalance'])
     client[name] = jest.fn(async () => {});
   client.getKycProviders = jest.fn(async () => ({ providers: [] }));
   client.getRampRoutes = jest.fn(async () => ({ routes: [] }));
@@ -251,6 +224,7 @@ const rampFixtures = () => {
         signingMode: null,
         fundsLocation: null,
         failure: null,
+        steps: [],
       },
     ],
     pendingAction,
@@ -390,7 +364,7 @@ test('SDK catalog reports route selection without owning app routing', () => {
 });
 test('SDK shell uses WalletButton and closes drawer on navigation and Android Back', async () => {
   const client = fakeClient();
-  client.auth = { step: 'authenticated', verified: true };
+  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
   const navigate = jest.fn();
   const view = await renderAsync(
     <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
@@ -457,7 +431,7 @@ test('ported balance lookup rejects invalid addresses and uses the configured co
 });
 test('ported payment form requires review and prevents repeated confirmation', async () => {
   const client = fakeClient();
-  client.auth = { step: 'authenticated', verified: true };
+  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
   let finish;
   client.runTx.mockImplementation(
     () =>
@@ -484,7 +458,7 @@ test('ported payment form requires review and prevents repeated confirmation', a
 });
 test('ported XDR form forwards sponsorship metadata and clears the signature on edit', async () => {
   const client = fakeClient();
-  client.auth = { step: 'authenticated', verified: true };
+  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
   client.signTx.mockResolvedValue({ status: 'signed', signedXdr: 'SIGNED', submissionToken: 'TOKEN' });
   const view = await renderAsync(
     <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
@@ -500,7 +474,7 @@ test('ported XDR form forwards sponsorship metadata and clears the signature on 
 });
 test('web-equivalent ReceiveModal uses native QR/address and supports Android Back', async () => {
   const client = fakeClient();
-  client.auth = { step: 'authenticated', verified: true };
+  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
   const close = jest.fn();
   const view = await renderAsync(
     <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
@@ -680,14 +654,14 @@ test('Strict Mode creates one owned client and destroys it on unmount', async ()
   );
   await waitFor(() => expect(view.getByTestId('auth')).toBeTruthy());
   expect(PollarClient).toHaveBeenCalledTimes(1);
-  expect(client.listenerCount()).toBe(9);
+  expect(client.listenerCount()).toBe(11);
   await view.unmountAsync();
   expect(client.destroy).toHaveBeenCalledTimes(1);
   expect(client.listenerCount()).toBe(0);
 });
 test('restored sessions remain unverified until core confirms and logout clears them', async () => {
   const client = fakeClient();
-  client.auth = { step: 'authenticated', verified: false };
+  client.auth = { step: 'authenticated', verified: false, session: { clientSessionId: 's1' } };
   const view = render(
     <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
       <Probe />
@@ -696,7 +670,7 @@ test('restored sessions remain unverified until core confirms and logout clears 
   await waitFor(() => expect(view.getByTestId('address').props.children).toBe('GTEST'));
   expect(view.getByTestId('auth').props.children).toBe('false');
   act(() => {
-    client.auth = { step: 'authenticated', verified: true };
+    client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
     client.emit('Auth');
   });
   expect(view.getByTestId('auth').props.children).toBe('true');
@@ -734,7 +708,7 @@ test('failed remote configuration can be retried', async () => {
 });
 test('unavailable balances are not rendered as zero; clipboard failures are visible', async () => {
   const client = fakeClient();
-  client.auth = { step: 'authenticated', verified: true };
+  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
   client.balance = {
     step: 'loaded',
     data: {
@@ -819,7 +793,7 @@ test('email code remains actionable after the core enters entering_code', async 
 });
 test('split signing forwards sponsorship token and pending is not success', async () => {
   const client = fakeClient();
-  client.auth = { step: 'authenticated', verified: true };
+  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
   client.signTx.mockResolvedValue({ status: 'signed', signedXdr: 'SIGNED', submissionToken: 'TOKEN' });
   client.submitTx.mockResolvedValue({ status: 'pending', hash: 'hash' });
   const view = await renderAsync(
@@ -904,7 +878,7 @@ test('provider replaces configuration and platform/Privy adapters and cleans up 
       <Probe />
     </PollarProvider>,
   );
-  expect(first.listenerCount()).toBe(9);
+  expect(first.listenerCount()).toBe(11);
   const second = fakeClient();
   const storage = { get: jest.fn(), set: jest.fn(), remove: jest.fn() };
   const adapter = { type: 'privy', chains: ['STELLAR'] };
@@ -916,7 +890,7 @@ test('provider replaces configuration and platform/Privy adapters and cleans up 
   expect(first.cancelLogin).toHaveBeenCalledTimes(1);
   expect(first.destroy).toHaveBeenCalledTimes(1);
   expect(first.listenerCount()).toBe(0);
-  expect(second.listenerCount()).toBe(9);
+  expect(second.listenerCount()).toBe(11);
   expect(PollarClient).toHaveBeenLastCalledWith(
     expect.objectContaining({ apiKey: 'second', storage, walletAdapters: [adapter] }),
   );
@@ -1010,7 +984,9 @@ test('cosign prompt verifies a request once and enables Approve while the pendin
     client.emit('Cosign');
   });
   for (let i = 0; i < 12; i++) await act(() => new Promise((resolve) => setTimeout(resolve, 15)));
-  expect(view.getByText('Verified: this is exactly what will be signed.')).toBeTruthy();
+  await act(async () => fireEvent.press(view.getByText('Checked')));
+  expect(view.getByText("We checked this is exactly what you're approving.")).toBeTruthy();
+  expect(view.getByText('Approve')).toBeEnabled();
   expect(client.cosign.verify).toHaveBeenCalledTimes(1);
   expect(client.cosign.pending).toHaveBeenCalledTimes(1);
   expect(client.cosign.inspectQuorum).toHaveBeenCalledTimes(1);

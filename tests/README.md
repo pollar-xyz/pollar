@@ -20,6 +20,15 @@ From the repo root:
 npm run test:smoke
 ```
 
+The other suites, also part of CI:
+
+```bash
+# The unit tests of @pollar/core (node:test, no build needed).
+npm run test:unit
+# The jest suite of @pollar/react-native (reads the built @pollar/core).
+npm run test:native
+```
+
 To run an individual file (build first with `npm run build` when it reads `dist/`):
 
 ```bash

@@ -20,17 +20,15 @@ const core = require('../packages/core/dist/index.js');
 
 let buttons = [];
 let inputs = [];
-let texts = [];
+// The mounted widget; `shown()` reads what is on screen from it.
+let mounted = null;
 let appStateListener = null;
 const qrCodes = [];
 const passthrough = ({ children }) => React.createElement(React.Fragment, null, children);
 const reactNative = {
   View: passthrough,
   ScrollView: passthrough,
-  Text: (props) => {
-    texts.push(props);
-    return React.createElement(React.Fragment, null, props.children);
-  },
+  Text: passthrough,
   Image: () => null,
   TouchableOpacity: (props) => {
     buttons.push(props);
@@ -128,7 +126,7 @@ function press(text) {
     await new Promise((r) => setTimeout(r, 10));
   });
 }
-const shown = () => texts.map(label).join('\n');
+const shown = () => mounted?.textContent ?? '';
 /**
  * The amount screen quotes on its own; the routes screen opens from its details
  * (or from the note when no route could be quoted). The live quote is the
@@ -144,6 +142,7 @@ async function findRoutes(calls) {
 async function render(element) {
   const container = document.createElement('div');
   const root = createRoot(container);
+  mounted = container;
   buttons = [];
   await React.act(async () => {
     root.render(element);
@@ -294,7 +293,6 @@ const order = (pendingAction, patch = {}) => ({
   // The amount screen quotes as the user types and Continue takes the best route.
   {
     const done = await render(React.createElement(RampWidget, { onClose() {} }));
-    texts = [];
     await rerender(() =>
       [...inputs]
         .reverse()
@@ -549,7 +547,6 @@ const order = (pendingAction, patch = {}) => ({
       }),
     };
     client.pollRampOrder = async () => new Promise(() => {});
-    texts = [];
     unmount = await render(React.createElement(RampWidget, { onClose() {} }));
     assert.match(shown(), /Complete verification directly with Abroad\./);
     assert.doesNotMatch(shown(), /reviewing your details/);
@@ -577,7 +574,6 @@ const order = (pendingAction, patch = {}) => ({
       }),
     };
     client.pollRampOrder = async () => new Promise(() => {});
-    texts = [];
     unmount = await render(React.createElement(RampWidget, { onClose() {} }));
     assert.match(shown(), /Verify your Argentine DNI to continue\./);
     assert.match(shown(), /Complete verification/);
@@ -598,7 +594,6 @@ const order = (pendingAction, patch = {}) => ({
       }),
     };
     client.pollRampOrder = async () => new Promise(() => {});
-    texts = [];
     unmount = await render(React.createElement(RampWidget, { onClose() {} }));
     assert.match(shown(), /The payment code could not be shown/);
     await unmount();
@@ -615,7 +610,6 @@ const order = (pendingAction, patch = {}) => ({
       ],
     });
     client.listRampOrders = async () => ({ orders: [], nextCursor: null });
-    texts = [];
     unmount = await render(React.createElement(RampWidget, { onClose() {}, language: 'pt' }));
     // A country chip leads with its flag.
     const chipsShown = [...new Set(buttons.map((b) => label(b).replace(/^[\u{1F1E6}-\u{1F1FF}]{2}\s/u, '')))];

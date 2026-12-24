@@ -41,5 +41,8 @@ jobs:
       - name: Unit tests
         run: npm run test:unit
 
+      - name: React Native component tests
+        run: npm run test:native
+
       - name: Smoke tests
         run: npm run test:smoke

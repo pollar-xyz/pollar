@@ -64,7 +64,8 @@ export interface PollarProviderProps {
   privyAdapter?: InteractiveAuthAdapter;
   children: React.ReactNode;
 }
-const methods = [
+/** The client methods `usePollar()` hands out bound; the jest suite builds its client double from this list. */
+export const boundClientMethods = [
   'login',
   'createWallet',
   'buildTx',
@@ -107,7 +108,7 @@ const methods = [
   'revokeSession',
   'fetchTxHistory',
 ] as const;
-type Methods = Pick<PollarClient, (typeof methods)[number]>;
+type Methods = Pick<PollarClient, (typeof boundClientMethods)[number]>;
 /** The ramp order the widget is following, kept while it is closed. */
 export type NativeRampState = { direction: RampDirection; order: RampOrder };
 type ModalMethods =
@@ -482,7 +483,7 @@ function ClientProvider({
   // render would re-run their requests on every client event.
   const getClient = useCallback(() => client, [client]);
   const bound = useMemo(() => {
-    const methodsOf = Object.fromEntries(methods.map((name) => [name, client[name].bind(client)])) as Methods;
+    const methodsOf = Object.fromEntries(boundClientMethods.map((name) => [name, client[name].bind(client)])) as Methods;
     // The approvals name an Earn opportunity from the last list read.
     methodsOf.getEarnOpportunities = (provider) => client.getEarnOpportunities(provider).then(remembered);
     methodsOf.getSolanaEarnOpportunities = () => client.getSolanaEarnOpportunities().then(remembered);

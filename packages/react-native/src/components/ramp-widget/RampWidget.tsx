@@ -706,13 +706,15 @@ export function RampWidgetTemplate({
             {pendingOrders.length > 0 && (
               <>
                 <Text style={[styles.note, { color: colors.muted }]}>{copy.pendingNoteShort}</Text>
-                {pendingOrders.map((pending) =>
-                  secondary(
-                    copy.resume(pending.direction === 'ONRAMP', pending.id.slice(-8)),
-                    () => onResumeOrder(pending.id),
-                    isLoading,
-                  ),
-                )}
+                {pendingOrders.map((pending) => (
+                  <React.Fragment key={pending.id}>
+                    {secondary(
+                      copy.resume(pending.direction === 'ONRAMP', pending.id.slice(-8)),
+                      () => onResumeOrder(pending.id),
+                      isLoading,
+                    )}
+                  </React.Fragment>
+                ))}
               </>
             )}
             {routesLoading ? (
