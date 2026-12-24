@@ -85,6 +85,7 @@ const funding = (overrides = {}) => ({
     const body = req.method === 'GET' ? null : JSON.parse((await req.text()) || 'null');
     calls.push({ method: req.method, path: url.pathname, body });
     const json = (status, payload) => new Response(JSON.stringify(payload), { status });
+    // The app's dashboard signs without asking: these checks are about the funding, not the prompt.
     if (url.pathname.endsWith('/applications/config')) {
       return json(200, {
         success: true,
@@ -136,7 +137,13 @@ const funding = (overrides = {}) => ({
   const create = calls.find((c) => c.path.endsWith('/cards/funding') && c.method === 'POST');
   const submit = calls.find((c) => c.path.endsWith('/tx/submit'));
   check('the funding is asked for on Solana', create && create.body.chain === 'SOLANA' && create.body.amount === '1', create);
-  check('the wallet signs the transfer as built', signedBy.length === 1 && signedBy[0].bytes.length === 8, signedBy);
+  check(
+    'the wallet signs the transfer as built, on the devnet cluster',
+    signedBy.length === 1 &&
+      Buffer.from(signedBy[0].bytes).toString('hex') === UNSIGNED &&
+      signedBy[0].chain === 'solana:devnet',
+    signedBy,
+  );
   check(
     'the submit carries the signed transfer under the funding key',
     submit &&

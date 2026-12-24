@@ -12,7 +12,7 @@ const { JSDOM } = require('jsdom');
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://test.invalid/' });
 globalThis.window = dom.window;
 globalThis.document = dom.window.document;
-// Node 20, the CI runtime, has no global navigator; react-dom reads it on load.
+// Node 20, the floor CI runs on, has no global navigator; react-dom reads it on load.
 globalThis.navigator = dom.window.navigator;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const React = require('react');
@@ -313,7 +313,6 @@ async function mount(element) {
         const context = { getClient: () => client, styles: {}, cosign: client.getCosignState() };
         ({ CosignModal } = loader({
           'react-native': reactNative,
-          'react-native-svg': reactNativeSvg,
           'react-native-svg': reactNativeSvg,
           '../../context': { usePollar: () => context },
           './context': { usePollar: () => context },

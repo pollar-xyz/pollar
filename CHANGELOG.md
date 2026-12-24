@@ -82,7 +82,14 @@
   refuses to tag unless each of them is on npm at that version, published from
   the commit being tagged. The third-party review bot workflow is removed.
   `npm run test:smoke` is a runner script (`tests/run-smoke.cjs`), and a change
-  to `tsconfig.base.json` invalidates the build cache.
+  to `tsconfig.base.json` invalidates the build cache. New tests: a request
+  whose DPoP proof is refused (`jti-replay`, `iat-skew`) is sent again with a
+  fresh proof and no refresh, and a read refused for its clock learns the
+  offset from that 401; a co-signed `signAuthEntry` settles by itself on the
+  hash the device computed; a card funding from the user's own Stellar wallet
+  submits the signature it got; the two wallet adapters. Test headers and names
+  say what each file runs, and several assertions that checked a count or a
+  length check the value.
 - **The wallet adapters are released with the SDK, as `0.12.1`.**
   `@pollar/stellar-wallets-kit-adapter` and
   `@pollar/solana-wallet-standard-adapter` take the SDK's version and require

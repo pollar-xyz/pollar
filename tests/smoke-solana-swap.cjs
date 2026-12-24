@@ -1,8 +1,9 @@
 // @pollar smoke test: Solana swaps. The venues and the quote are asked for with
 // `chain: 'SOLANA'`; an external wallet's swap is built by the backend
 // (/swap/build), signed in the connected wallet and submitted under the same
-// idempotency key (/tx/submit); a co-signed wallet's build answers with a
-// co-sign request instead.
+// idempotency key (/tx/submit); a refused build signs nothing, and a user with
+// no Solana wallet never reaches the backend. The co-signed build (a 202) is not
+// run here.
 //
 // Run with `node tests/smoke-solana-swap.cjs` after the build. Mocks `fetch`,
 // `window` and `localStorage`, so no network is needed.
@@ -176,8 +177,10 @@ const quote = {
     build && build.body,
   );
   check(
-    'the wallet signs the unsigned transaction as built',
-    signedBy.length === 1 && signedBy[0].bytes.length === 8,
+    'the wallet signs the unsigned transaction as built, on the devnet cluster',
+    signedBy.length === 1 &&
+      Buffer.from(signedBy[0].bytes).toString('hex') === UNSIGNED &&
+      signedBy[0].chain === 'solana:devnet',
     signedBy,
   );
   check(
@@ -213,4 +216,7 @@ const quote = {
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail === 0 ? 0 : 1);
-})();
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

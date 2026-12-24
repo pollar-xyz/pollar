@@ -23,11 +23,16 @@ npm run test:smoke
 The other suites, also part of CI:
 
 ```bash
-# The unit tests of @pollar/core (node:test, no build needed).
+# The unit tests of @pollar/core in packages/core/tests (node:test, no build needed).
 npm run test:unit
 # The jest suite of @pollar/react-native (reads the built @pollar/core).
 npm run test:native
+# The type check of the example apps (reads the built packages).
+npm run test:examples
 ```
+
+`packages/privy-adapter` and `packages/privy-server-adapter` have suites of their
+own (`npm test --workspace <name>`); CI does not run them.
 
 To run an individual file (build first with `npm run build` when it reads `dist/`):
 
@@ -295,7 +300,8 @@ atomic route gets carries the chain's own asset field.
 Solana swaps. The venues and the quote are asked for with `chain: 'SOLANA'`; an
 external wallet's swap is built by the backend (`/swap/build`), signed in the
 connected wallet and submitted under the same idempotency key (`/tx/submit`); a
-co-signed wallet's build answers with a co-sign request instead.
+refused build signs nothing, and a user with no Solana wallet never reaches the
+backend. The co-signed build (a 202) is not run here.
 
 #### `smoke-solana-earn-swap.cjs`
 
@@ -311,11 +317,11 @@ provider is reviewing.
 
 #### `smoke-send-create-account.cjs`
 
-The Send modal's step for a Stellar destination with no account. The modal looks
-the destination up first and, when it does not exist, asks instead of sending:
-create it with the XLM being sent, or wait for another wallet to fund it. A
-non-XLM asset cannot create an account, so it only gets the explanation and the
-way back.
+The Send modal's step for a Stellar destination with no account, rendered from
+the template with `step: 'create-account'`: it offers to create the account with
+the XLM being sent, or to wait for another wallet to fund it, and a non-XLM
+asset, which cannot create an account, only gets the explanation and the way
+back. The lookup that leads the modal to this step is not run here.
 
 #### `smoke-cosign.cjs`
 
@@ -325,7 +331,8 @@ signature; the Stellar transaction hash is recomputed from the envelope without
 a parser; under `cosignManual` a 202 `SDK_COSIGN_PENDING` becomes a
 `cosign_pending` outcome and an `awaiting_cosign` tx state, approve verifies the
 payload and proposes the co-signing request, reject closes it; by default the client
-settles the vote itself, approves recognized setup at login and rejects a
+settles the vote itself (a transaction and an auth entry, each voted on the hash
+the device computed), leaves wallet setup listed at login for the user and rejects a
 mismatching payload; card funding from a co-signed wallet; `confirmation: 'prompt'`
 asks before any signature.
 

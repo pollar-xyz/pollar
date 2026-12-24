@@ -347,6 +347,51 @@ test('a card funding is cancelled only when the user declines; any other failure
   solanaFailed.destroy();
 });
 
+test("a card funding from the user's own Stellar wallet signs the transaction it was handed and submits that signature", async () => {
+  const client = fundingClient({ kind: 'xdr', unsignedXdr: 'UNSIGNED_FUNDING_XDR' });
+  const posts: { path: string; init: { params?: unknown; body?: unknown } }[] = [];
+  const create = client._api.POST;
+  client._api.POST = async (path: string, init: { params?: unknown; body?: unknown }) => {
+    posts.push({ path, init });
+    if (path === '/cards/funding/{fundingId}/signature') {
+      return { data: { content: { funding: { id: 'f1', status: 'SENT' } } } };
+    }
+    return create(path, init);
+  };
+  const signed: { xdr: string; options: Record<string, unknown> }[] = [];
+  client._stellarWallet = () => ({ address: 'GUSER', type: 'external', custody: 'external' });
+  client._stellarAdapter = () => ({
+    type: 'ext',
+    signTransaction: async (xdrToSign: string, options: Record<string, unknown>) => {
+      signed.push({ xdr: xdrToSign, options });
+      return { signedTxXdr: 'SIGNED_FUNDING_XDR' };
+    },
+  });
+
+  assert.deepEqual(await client.fundCard({ amount: '10' }), { status: 'ok', funding: { id: 'f1', status: 'SENT' } });
+  assert.deepEqual(
+    signed.map((s) => [s.xdr, s.options.accountToSign, s.options.networkPassphrase]),
+    [['UNSIGNED_FUNDING_XDR', 'GUSER', Networks.TESTNET]],
+    'the wallet signs the funding transaction, once, as the session account',
+  );
+  const submit = posts.find((p) => p.path === '/cards/funding/{fundingId}/signature');
+  assert.deepEqual(submit?.init.params, { path: { fundingId: 'f1' } });
+  assert.deepEqual(submit?.init.body, { signedXdr: 'SIGNED_FUNDING_XDR' });
+  assert.ok(posts.findIndex((p) => p.path === '/cards/funding') < posts.indexOf(submit!), 'after the funding exists');
+  client.destroy();
+
+  // A co-signed wallet under `cosignManual`: the open request is the answer, with the funding it pays.
+  const manual = fundingClient({ kind: 'xdr', unsignedXdr: 'UNSIGNED_FUNDING_XDR' });
+  const request = { id: 'r1', status: 'PENDING' };
+  manual._signTx = async () => ({ status: 'cosign_pending', request });
+  assert.deepEqual(await manual.fundCard({ amount: '10' }), {
+    status: 'cosign_pending',
+    funding: { id: 'f1' },
+    request,
+  });
+  manual.destroy();
+});
+
 const SOURCE = Keypair.random().publicKey();
 
 function builtPayment(operations: xdr.Operation[], memo?: Memo): string {
