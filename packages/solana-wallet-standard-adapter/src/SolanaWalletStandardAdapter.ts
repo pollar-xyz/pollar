@@ -65,9 +65,9 @@ function signInMessageText(input: SolanaSignInInput, address: string): string {
  *
  * The signing surface is Solana-native, NOT the Stellar `WalletAdapter` shape:
  * login is SIWS (`signIn`, a signed MESSAGE) rather than SEP-10 (a signed
- * transaction), and transactions are serialized Solana messages, not XDR. Once
- * `@pollar/core` grows a chain-aware adapter contract (see the design doc) this
- * slots into `PollarClientConfig.walletAdapters`.
+ * transaction), and transactions are serialized Solana messages, not XDR. Its
+ * `chain: 'SOLANA'` is what makes `@pollar/core` route it that way from
+ * `PollarClientConfig.walletAdapters`.
  */
 export class SolanaWalletStandardAdapter implements WalletAdapter {
   readonly type: WalletId;
@@ -113,11 +113,22 @@ export class SolanaWalletStandardAdapter implements WalletAdapter {
   }
 
   async getPublicKey(): Promise<string | null> {
-    if (this._account) return this._account.address;
     // A wallet reconnected across a reload exposes its accounts without a fresh
     // connect(); adopt the first Solana one so getPublicKey works after resume.
-    this._account = solanaAccountOf(this._wallet.accounts);
-    return this._account?.address ?? null;
+    return this._currentAccount()?.address ?? null;
+  }
+
+  /**
+   * The account to act as: the connected one while the wallet still lists it,
+   * else the one the wallet lists. A user who switches account in the wallet is
+   * followed, so a signature never names an account the wallet took away.
+   */
+  private _currentAccount(): WalletAccount | null {
+    const listed = this._wallet.accounts;
+    const connected = this._account;
+    if (connected && (listed.length === 0 || listed.some((a) => a.address === connected.address))) return connected;
+    this._account = solanaAccountOf(listed);
+    return this._account;
   }
 
   /** Does this wallet expose native SIWS (`solana:signIn`)? If not, use `signMessage`. */
@@ -192,13 +203,11 @@ export class SolanaWalletStandardAdapter implements WalletAdapter {
    * `accounts`, or a silent connect, give the account back without a prompt.
    */
   private async _resolveAccount(): Promise<WalletAccount> {
-    if (this._account) return this._account;
-    this._account = solanaAccountOf(this._wallet.accounts);
-    if (!this._account) {
-      const feature = this._wallet.features[StandardConnect] as StandardConnectFeature[typeof StandardConnect] | undefined;
-      const { accounts } = (await feature?.connect({ silent: true })) ?? { accounts: [] };
-      this._account = solanaAccountOf(accounts);
-    }
+    const current = this._currentAccount();
+    if (current) return current;
+    const feature = this._wallet.features[StandardConnect] as StandardConnectFeature[typeof StandardConnect] | undefined;
+    const { accounts } = (await feature?.connect({ silent: true })) ?? { accounts: [] };
+    this._account = solanaAccountOf(accounts);
     if (!this._account) {
       throw new Error(`[SolanaWalletStandardAdapter] "${this.type}" is not connected - reconnect the wallet`);
     }

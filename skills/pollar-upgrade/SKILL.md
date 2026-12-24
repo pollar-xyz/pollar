@@ -34,7 +34,7 @@ Run it at the root of the app (or pass the path). In a monorepo, run it at the r
 `package.json` under it. Read from the JSON:
 
 - `from`: the release detected. If it is `null`, ask the user which release the app is on and run again with
-  `--from <version>`.
+  `--from <version>`. Keep this value: step 6 needs it.
 - `findings`: each one has `file`, `line`, `rule`, `status` (`fixable` or `manual`), `message` and `docs`.
 - `notes`: behaviour changes with no code. Pass them on to the user at the end.
 
@@ -49,7 +49,8 @@ npx @pollar/migrate --fix
 
 Show the user `git diff --stat`. The tool rewrites only what is safe: renames, provider props, `loginWallet`,
 `walletAddress` / `walletType`, a versioned `baseUrl`, the `sponsored` trustline flag and the `@pollar/*` ranges in
-`package.json`.
+`package.json` that do not accept the new release. It never rewrites a `peerDependencies` range: a library's own
+range is reported as `manual`.
 
 ### 4. Install
 
@@ -80,8 +81,10 @@ Do not guess an API that is not in the guide or in the package's types. When the
 ### 6. Verify
 
 1. Run the project's type check (`npx tsc --noEmit`, or its `typecheck` / `lint` script) and fix what it reports.
-2. Run `npx @pollar/migrate` again. Nothing should be `fixable`; every `manual` item left needs a reason you can tell
-   the user (a decision that is theirs, or a false positive you checked).
+2. Run `npx @pollar/migrate --from <the from of step 2>` again. The `--from` matters: with the new versions
+   installed the tool detects 0.12 and reports no code change at all, even with removed calls still in the code.
+   Nothing should be `fixable`; every `manual` item left needs a reason you can tell the user (a decision that is
+   theirs, or a false positive you checked).
 3. Run the build and the project's tests.
 
 ### 7. Report

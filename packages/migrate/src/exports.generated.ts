@@ -745,6 +745,7 @@ export const TARGET_EXPORTS: Record<string, readonly string[]> = {
   '@pollar/solana-wallet-standard-adapter': [
     'SolanaWalletStandardAdapter',
     'SolanaWalletStandardAdapterOptions',
+    'onSolanaWalletsChange',
     'solanaWalletStandardAdapters',
   ],
 };

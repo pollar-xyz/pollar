@@ -8,6 +8,8 @@ export interface RuleSpec {
   severity: Severity;
   /** Anchor in the upgrade guide. */
   docs: string;
+  /** Reported on any release: the rule reads what the project declares, not a past API. */
+  always?: boolean;
 }
 
 /** A change one rule asks for. With `edits` the tool can make it. */
@@ -123,6 +125,13 @@ function nameOf(node: ts.Node | undefined): string | null {
   if (!node) return null;
   if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node) || ts.isStringLiteral(node)) return node.text;
   return null;
+}
+
+/** `session`, `x.session` or `x?.session`, with or without a non-null assertion. */
+function isSession(node: ts.Expression): boolean {
+  const inner = ts.isNonNullExpression(node) || ts.isParenthesizedExpression(node) ? node.expression : node;
+  if (ts.isIdentifier(inner)) return inner.text === 'session';
+  return ts.isPropertyAccessExpression(inner) && inner.name.text === 'session';
 }
 
 function isUsePollarCall(node: ts.Node): node is ts.CallExpression {
@@ -476,7 +485,13 @@ export function scanSource(file: string, text: string): FileScan {
       }
       return;
     }
-    if (name === 'publicKey' && ts.isPropertyAccessExpression(target) && target.name.text === 'wallet') {
+    // Only the SDK's session: other libraries name a wallet's key `wallet.publicKey` too.
+    if (
+      name === 'publicKey' &&
+      ts.isPropertyAccessExpression(target) &&
+      target.name.text === 'wallet' &&
+      isSession(target.expression)
+    ) {
       add(RULES.sessionPublicKey, node.name, '`session.wallet.publicKey` is `session.wallet.address` since 0.9.', [
         replace(node.name, 'address'),
       ]);

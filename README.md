@@ -54,7 +54,7 @@ each; balances, sends and ramps name the chain they act on.
 
 ## Packages
 
-> **0.12.1** is the current release of `@pollar/core`, `@pollar/react` and `@pollar/react-native`, mostly additive on 0.12.0:
+> **0.12.1** is the current release of `@pollar/core`, `@pollar/react`, `@pollar/react-native` and the two wallet adapters, mostly additive on 0.12.0:
 > x402 signing with the Pollar wallet, swaps and Earn on Solana, USDC between the user's own wallets, card funding
 > from Solana, and every modal in English, Spanish and Portuguese. `signAuthEntry` asks for the signature
 > confirmation, and a few closed unions gain a member (`HEDERA`, `cosign_pending`):
@@ -326,7 +326,7 @@ npm install @pollar/accesly-adapter @pollar/core @accesly/react @accesly/core
 
 ### [`@pollar/stellar-wallets-kit-adapter`](./packages/stellar-wallets-kit-adapter)
 
-**Version:** `0.12.0` &nbsp;|&nbsp; **Registry:** [npm](https://www.npmjs.com/package/@pollar/stellar-wallets-kit-adapter)
+**Version:** `0.12.1` &nbsp;|&nbsp; **Registry:** [npm](https://www.npmjs.com/package/@pollar/stellar-wallets-kit-adapter)
 
 Plugs [Stellar Wallets Kit](https://stellarwalletskit.dev) into Pollar as a set of wallet adapters, without
 `@pollar/core` having to depend on the kit. One install gives Pollar access to **every wallet module the kit
@@ -342,7 +342,7 @@ plus Ledger / Trezor / WalletConnect via opt-in.
   trim the bundle
 - SSR-safe: `stellarWalletsKitAdapters({ network })` returns `[]` when there is no `window` (Next.js / Remix) and builds the real
   list when it re-runs on the client
-- Peer deps: `@creit.tech/stellar-wallets-kit@^2.0.0` and `@pollar/core@^0.11.2 || ^0.12.0` (the kit is **not** bundled)
+- Peer deps: `@creit.tech/stellar-wallets-kit@^2.2.0` and `@pollar/core@^0.12.1` (the kit is **not** bundled)
 
 ```bash
 npm install @pollar/stellar-wallets-kit-adapter @pollar/core @creit.tech/stellar-wallets-kit
@@ -352,7 +352,7 @@ npm install @pollar/stellar-wallets-kit-adapter @pollar/core @creit.tech/stellar
 
 ### [`@pollar/solana-wallet-standard-adapter`](./packages/solana-wallet-standard-adapter)
 
-**Version:** `0.12.0` &nbsp;|&nbsp; **Registry:** [npm](https://www.npmjs.com/package/@pollar/solana-wallet-standard-adapter)
+**Version:** `0.12.1` &nbsp;|&nbsp; **Registry:** [npm](https://www.npmjs.com/package/@pollar/solana-wallet-standard-adapter)
 
 The Solana counterpart to `@pollar/stellar-wallets-kit-adapter`. Connects user-controlled Solana wallets (Phantom,
 Solflare, Backpack, ...) to `@pollar/core` through the [Wallet Standard](https://github.com/wallet-standard/wallet-standard),
@@ -363,8 +363,9 @@ without bundling any wallet SDK into `@pollar/core`. Login uses **SIWS (Sign In 
 
 - `solanaWalletStandardAdapters(options?)` - discovers every installed Solana wallet and returns one `WalletAdapter`
   each to pass to `PollarClientConfig.walletAdapters`; SSR-safe (returns `[]` when there is no `window`)
+- `onSolanaWalletsChange(listener)` - a fresh list each time a wallet registers after that call
 - `SolanaWalletStandardAdapter` - direct `WalletAdapter` implementation for use outside `PollarClient`
-- Peer dep: `@pollar/core@^0.11.2 || ^0.12.0` only. The `@wallet-standard/*` packages and `@solana/wallet-standard-features` are
+- Peer dep: `@pollar/core@^0.12.1` only. The `@wallet-standard/*` packages and `@solana/wallet-standard-features` are
   bundled as regular dependencies, so consumers don't install them; no wallet SDK is bundled
 
 ```bash
@@ -375,7 +376,7 @@ npm install @pollar/solana-wallet-standard-adapter @pollar/core
 
 ### [`@pollar/migrate`](./packages/migrate)
 
-**Version:** `0.12.0` &nbsp;|&nbsp; **Registry:** [npm](https://www.npmjs.com/package/@pollar/migrate)
+**Version:** `0.12.1` &nbsp;|&nbsp; **Registry:** [npm](https://www.npmjs.com/package/@pollar/migrate)
 
 Upgrade tool for apps on any `@pollar` release from 0.5 onwards. It reads the app's code, reports every change the
 upgrade to 0.12 needs file by file, and applies the mechanical ones with `--fix`.

@@ -1,17 +1,32 @@
 const assert = require('node:assert/strict');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { migrate } = require('../packages/migrate/dist/index.js');
+const { migrate, TARGET_VERSION } = require('../packages/migrate/dist/index.js');
+
+const CLI = path.join(__dirname, '..', 'packages/migrate/dist/cli.js');
 
 // The list of 0.12 exports the CLI checks imports against matches the build.
 execFileSync(process.execPath, [path.join(__dirname, '..', 'packages/migrate/scripts/generate-exports.cjs'), '--check'], {
   stdio: 'inherit',
 });
 
+// The release the tool upgrades to is the one this checkout builds. A release candidate
+// carries its `-rc.N` in the manifests only.
+for (const name of ['core', 'migrate']) {
+  const { version } = require(`../packages/${name}/package.json`);
+  assert.equal(version.split('-')[0], TARGET_VERSION, `packages/${name} is ${version}, the tool targets ${TARGET_VERSION}`);
+}
+
+const roots = [];
+process.on('exit', () => {
+  for (const dir of roots) fs.rmSync(dir, { recursive: true, force: true });
+});
+
 function project(files) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pollar-migrate-'));
+  roots.push(root);
   for (const [name, text] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
     fs.writeFileSync(path.join(root, name), text);
@@ -140,7 +155,7 @@ for (const id of [
 }
 assert.ok(
   report.findings.every((f) => f.file !== path.join('src', 'unrelated.ts')),
-  'a file that imports no SDK package is not scanned',
+  'a file that imports no SDK package yields no finding',
 );
 assert.ok(
   !report.findings.some((f) => f.file === path.join('src', 'headless.ts') && f.rule !== 'confirmation-handler'),
@@ -154,7 +169,7 @@ assert.equal(fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8'), APP_053, '
 
 const fixed = migrate({ root, fix: true });
 assert.equal(fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8'), APP_FIXED);
-assert.match(fs.readFileSync(path.join(root, 'package.json'), 'utf8'), /"@pollar\/core": "\^0\.12\.0"/);
+assert.match(fs.readFileSync(path.join(root, 'package.json'), 'utf8'), /"@pollar\/core": "\^0\.12\.1"/);
 assert.match(fs.readFileSync(path.join(root, 'package.json'), 'utf8'), /"@pollar\/privy-adapter": "\^0\.7\.0"/);
 assert.equal(fs.readFileSync(path.join(root, 'src/unrelated.ts'), 'utf8'), UNRELATED);
 assert.equal(fs.readFileSync(path.join(root, 'src/headless.ts'), 'utf8'), UNRELATED_IN_SDK_FILE);
@@ -165,10 +180,18 @@ const again = migrate({ root, from: '0.5.3', fix: true });
 assert.equal(again.findings.filter((f) => f.status !== 'manual').length, 0);
 assert.equal(fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8'), APP_FIXED);
 
-// An app already on 0.12 gets no code findings.
-assert.equal(migrate({ root, from: '0.12.0' }).findings.length, 0);
-
-fs.rmSync(root, { recursive: true, force: true });
+// Rules are gated by the release: with `from` on 0.12 no code rule applies, whatever the
+// code says. What is left is the package that has no 0.12 release.
+assert.deepEqual(
+  migrate({ root, from: '0.12.0' }).findings.map((f) => f.rule),
+  ['package-unsupported'],
+);
+fs.writeFileSync(path.join(root, 'src/App.tsx'), APP_053);
+assert.deepEqual(
+  migrate({ root, from: '0.12.0' }).findings.map((f) => f.rule),
+  ['package-unsupported'],
+  'the unfixed code yields no code finding either once the release is 0.12',
+);
 
 // A headless app (no provider to render the prompt) is told to answer confirmations.
 const headless = project({
@@ -180,5 +203,94 @@ assert.equal(headlessReport.from, '0.11.5');
 assert.deepEqual(headlessReport.findings.map((f) => f.rule).sort(), ['confirmation-handler', 'package-versions']);
 fs.writeFileSync(path.join(headless, 'src/prompt.ts'), 'client.onConfirmationRequest(() => {});');
 assert.ok(!migrate({ root: headless }).findings.some((f) => f.rule === 'confirmation-handler'));
-fs.rmSync(headless, { recursive: true, force: true });
+
+// `wallet.publicKey` is the SDK's only on a session. Anchor's provider and a wallet
+// adapter's hook name a wallet's key the same way and are left as they are.
+const SOLANA_APP = `import { PollarClient } from '@pollar/core';
+import { AnchorProvider } from '@coral-xyz/anchor';
+const provider = new AnchorProvider(connection, anchorWallet, {});
+const payer = provider.wallet.publicKey;
+const other = anchorWallet.wallet.publicKey;
+const mine = state.session.wallet.publicKey;
+const also = session!.wallet.publicKey;
+`;
+const solana = project({
+  'package.json': '{ "dependencies": { "@pollar/core": "^0.8.0" } }',
+  'src/anchor.ts': SOLANA_APP,
+});
+const publicKeyFindings = migrate({ root: solana, fix: true }).findings.filter((f) => f.rule === 'session-wallet-public-key');
+assert.deepEqual(
+  publicKeyFindings.map((f) => f.line),
+  [6, 7],
+  'only the session lines are reported',
+);
+assert.equal(
+  fs.readFileSync(path.join(solana, 'src/anchor.ts'), 'utf8'),
+  SOLANA_APP.replace('state.session.wallet.publicKey', 'state.session.wallet.address').replace(
+    'session!.wallet.publicKey',
+    'session!.wallet.address',
+  ),
+);
+
+// A range that already accepts the target is left alone, in any dependency field, and a
+// peer range that does not is reported for its author and never rewritten.
+const LIBRARY = `{
+  "name": "my-adapter",
+  "dependencies": {
+    "@pollar/react": "^0.12.0"
+  },
+  "devDependencies": {
+    "@pollar/core": ">=0.10.0"
+  },
+  "peerDependencies": {
+    "@pollar/core": "^0.11.2 || ^0.12.0",
+    "@pollar/react-native": "0.12.x",
+    "@pollar/stellar-wallets-kit-adapter": "^0.11.2"
+  }
+}
+`;
+const library = project({ 'package.json': LIBRARY });
+const libraryReport = migrate({ root: library, fix: true });
+assert.deepEqual(
+  libraryReport.findings.map((f) => [f.rule, f.status, f.line]),
+  [['package-versions', 'manual', 12]],
+  'only the peer range that stops at 0.11 is reported, as manual',
+);
+assert.equal(fs.readFileSync(path.join(library, 'package.json'), 'utf8'), LIBRARY, 'no range is rewritten');
+assert.deepEqual(libraryReport.changedFiles, []);
+
+// A package left behind is reported after core moved: the package rules do not depend on
+// the release detected.
+const behind = project({
+  'package.json':
+    '{ "dependencies": { "@pollar/core": "^0.12.0-rc.1", "@pollar/stellar-wallets-kit-adapter": "^0.10.0", "@pollar/accesly-adapter": "^0.10.1" } }',
+});
+const behindReport = migrate({ root: behind });
+assert.equal(behindReport.from, '0.12.0');
+assert.deepEqual(
+  behindReport.findings.map((f) => [f.rule, f.status]),
+  [
+    ['package-versions', 'fixable'],
+    ['package-unsupported', 'manual'],
+  ],
+);
+assert.match(behindReport.findings[0].message, /stellar-wallets-kit-adapter/);
+
+// The command line: 0 when the report ran, 1 with --check while something is left, 2 when
+// there is nothing to read.
+const cli = (...args) => spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8' });
+assert.equal(cli(behind).status, 0, 'a report with findings exits 0 without --check');
+assert.equal(cli(behind, '--check').status, 1);
+const checked = cli(behind, '--check', '--json');
+assert.equal(checked.status, 1);
+assert.equal(JSON.parse(checked.stdout).to, TARGET_VERSION);
+const missing = cli(path.join(behind, 'no-such-dir'));
+assert.equal(missing.status, 2);
+assert.match(missing.stderr, /is not a directory/);
+const empty = project({ 'src/index.ts': 'export {};' });
+assert.equal(cli(empty).status, 2, 'a directory without a package.json is not an app');
+const current = project({ 'package.json': '{ "dependencies": { "@pollar/core": "^0.12.1", "@pollar/react": "^0.12.0" } }' });
+assert.equal(cli(current, '--check').status, 0, 'nothing left exits 0');
+assert.equal(cli(current, '--from', 'latest').status, 2);
+
 console.log('pollar-migrate: 0.5.3 app reported, fixed idempotently, unrelated code untouched.');

@@ -10,7 +10,7 @@ The adapters are registered through the `walletAdapters` slot on `PollarClientCo
 npm install @pollar/stellar-wallets-kit-adapter @pollar/core @creit.tech/stellar-wallets-kit
 ```
 
-`@pollar/core` and `@creit.tech/stellar-wallets-kit` are peer dependencies - install whichever versions match the rest of your app. Requires Node 20+ when running in toolchains.
+`@pollar/core` (`^0.12.1`) and `@creit.tech/stellar-wallets-kit` (`^2.2.0`, the first release with every default module) are peer dependencies. Requires Node 20+ when running in toolchains.
 
 ## Quick start
 
@@ -53,10 +53,13 @@ The kit is a global singleton. `stellarWalletsKitAdapters(...)` returns a
 `WalletAdapter[]` and runs `StellarWalletsKit.init(...)` synchronously at call
 time (via `ensureInit()`), building one `StellarWalletsKitAdapter` per module up
 front. It is not lazy - a later `login({ provider })` just routes to the
-matching adapter that was already built.
+matching adapter that was already built. The first call decides the network and
+the modules for the page: a later call with another `network` or another
+`modules` list logs a warning and returns adapters for the modules the kit
+holds.
 
-> **Compatibility:** `@pollar/core@^0.11.2 || ^0.12.0` (and the matching
-> `@pollar/react`). `network` is **required** (there is no `Networks.TESTNET`
+> **Compatibility:** `@pollar/core@^0.12.1` (and the matching
+> `@pollar/react`) and `@creit.tech/stellar-wallets-kit@^2.2.0`. `network` is **required** (there is no `Networks.TESTNET`
 > default): the kit is a global singleton, so silently picking testnet risks
 > signing real-looking transactions on the wrong chain. Pass `Networks.TESTNET`
 > or `Networks.PUBLIC` explicitly.
@@ -198,6 +201,10 @@ The adapter implements `WalletAdapter` from `@pollar/core`:
 
 `signStellarMessage` lets every kit wallet that supports message signing back a
 SEP-53 ownership proof through `client.stellar.sep53.signMessage(...)`.
+
+Every signing call names the network the kit was initialised with, and
+`getPublicKey()` answers with the address this wallet connected, never another
+module's.
 
 `setWallet` is called before every signing/connect operation so a single
 `StellarWalletsKit.init({ modules })` covers many wallets. `stellarWalletsKitAdapters()`

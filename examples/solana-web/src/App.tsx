@@ -1,17 +1,13 @@
+import { useEffect, useState } from 'react';
 import { PollarProvider, usePollar, type PollarConfig } from '@pollar/react';
-import { solanaWalletStandardAdapters } from '@pollar/solana-wallet-standard-adapter';
+import { onSolanaWalletsChange, solanaWalletStandardAdapters } from '@pollar/solana-wallet-standard-adapter';
 
 const POLLAR_API_KEY = import.meta.env.VITE_POLLAR_API_KEY as string | undefined;
 const POLLAR_BASE_URL = import.meta.env.VITE_POLLAR_BASE_URL as string | undefined;
-
-// Discover installed Solana wallets (Phantom, Solflare, Backpack, …) through the
-// Wallet Standard, one adapter each. SSR-safe (returns [] server-side); here it
-// runs in the browser, so any injected wallet is picked up. login({ provider })
-// then runs the SIWS flow in @pollar/core.
-const solanaAdapters = solanaWalletStandardAdapters();
+const POLLAR_NETWORK = (import.meta.env.VITE_POLLAR_NETWORK as 'testnet' | 'mainnet' | undefined) ?? 'testnet';
 
 const appConfig: PollarConfig = {
-  application: { name: 'Solana Wallet Standard Example' },
+  application: { name: 'Solana Wallet Standard Example', network: POLLAR_NETWORK, chains: ['SOLANA'] },
   styles: { theme: 'light', accentColor: '#7d00ff' },
 };
 
@@ -32,14 +28,14 @@ const btn: React.CSSProperties = {
   cursor: 'pointer',
 };
 
-function Home() {
+function Home({ walletCount }: { walletCount: number }) {
   const { wallet, isAuthenticated, verified, openLoginModal, logout } = usePollar();
 
   return (
     <main style={box}>
       <h1>Pollar x Solana</h1>
       <p>Click log in, choose your Solana wallet, and approve the Sign In With Solana request.</p>
-      {solanaAdapters.length === 0 && (
+      {walletCount === 0 && (
         <p style={{ color: '#b45309' }}>No Solana wallet detected. Install Phantom, Solflare, or Backpack, then reload.</p>
       )}
       {isAuthenticated && wallet ? (
@@ -54,7 +50,7 @@ function Home() {
           </button>
         </>
       ) : (
-        <button style={btn} onClick={openLoginModal} disabled={solanaAdapters.length === 0}>
+        <button style={btn} onClick={openLoginModal} disabled={walletCount === 0}>
           Log in
         </button>
       )}
@@ -75,11 +71,18 @@ function Setup() {
 }
 
 export function App() {
+  // One adapter per Solana wallet in the Wallet Standard registry. An extension can
+  // register after this bundle ran, and the client reads `walletAdapters` once, so
+  // the provider mounts again (by `key`) with each new list.
+  const [solanaAdapters, setSolanaAdapters] = useState(() => solanaWalletStandardAdapters());
+  useEffect(() => onSolanaWalletsChange(setSolanaAdapters), []);
+
   if (!POLLAR_API_KEY) {
     return <Setup />;
   }
   return (
     <PollarProvider
+      key={solanaAdapters.map((adapter) => adapter.type).join()}
       client={{
         apiKey: POLLAR_API_KEY,
         walletAdapters: solanaAdapters,
@@ -87,7 +90,7 @@ export function App() {
       }}
       appConfig={appConfig}
     >
-      <Home />
+      <Home walletCount={solanaAdapters.length} />
     </PollarProvider>
   );
 }

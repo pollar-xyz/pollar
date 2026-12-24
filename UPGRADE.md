@@ -11,8 +11,12 @@ options, one transaction review in every approval and status screen, and the
 sign-in and KYC inline in a page (`<LoginFlow>`, `<KycFlow>`). The
 [CHANGELOG](./CHANGELOG.md#0121) lists everything. Upgrade `@pollar/core`, `@pollar/react` and
 `@pollar/react-native` together: `@pollar/react@0.12.1` and
-`@pollar/react-native@0.12.1` require `@pollar/core@^0.12.1`. The Stellar
-Wallets Kit and Solana Wallet Standard adapters stay at `0.12.0`.
+`@pollar/react-native@0.12.1` require `@pollar/core@^0.12.1`. Upgrade the wallet adapters with them:
+`@pollar/stellar-wallets-kit-adapter@0.12.1` and
+`@pollar/solana-wallet-standard-adapter@0.12.1` require `@pollar/core@^0.12.1`
+(their 0.12.0 releases accept core 0.12.1 too), and the kit adapter requires
+`@creit.tech/stellar-wallets-kit@^2.2.0`: an app on kit 2.0 or 2.1 updates the
+kit in the same install.
 `@pollar/privy-adapter` has no 0.12 release yet, and `@pollar/accesly-adapter`
 is deprecated and has no 0.12 release.
 

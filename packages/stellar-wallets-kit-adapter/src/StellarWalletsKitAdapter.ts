@@ -67,6 +67,9 @@ export class StellarWalletsKitAdapter implements WalletAdapter {
   async getPublicKey(): Promise<string | null> {
     if (this._address) return this._address;
     try {
+      // The kit keeps one active address for whichever module connected last, so
+      // it is this wallet's only while this wallet is the selected module.
+      if (StellarWalletsKit.selectedModule.productId !== String(this.type)) return null;
       const { address } = await StellarWalletsKit.getAddress();
       this._address = address ?? null;
       return this._address;
@@ -83,6 +86,7 @@ export class StellarWalletsKitAdapter implements WalletAdapter {
     }
     StellarWalletsKit.setWallet(String(this.type));
     const result = await StellarWalletsKit.signTransaction(xdr, {
+      networkPassphrase: getInitNetwork(),
       ...(options?.accountToSign !== undefined && { address: options.accountToSign }),
     });
     return { signedTxXdr: result.signedTxXdr };
@@ -98,6 +102,7 @@ export class StellarWalletsKitAdapter implements WalletAdapter {
     }
     StellarWalletsKit.setWallet(String(this.type));
     const result = await StellarWalletsKit.signAuthEntry(entryXdr, {
+      networkPassphrase: getInitNetwork(),
       ...(options?.accountToSign !== undefined && { address: options.accountToSign }),
     });
     return { signedAuthEntry: result.signedAuthEntry };
@@ -114,6 +119,7 @@ export class StellarWalletsKitAdapter implements WalletAdapter {
     // The kit produces the SEP-53 signature natively and returns it as a base64
     // `signedMessage` plus the signer address.
     const result = await StellarWalletsKit.signMessage(message, {
+      networkPassphrase: getInitNetwork(),
       ...(options?.accountToSign !== undefined && { address: options.accountToSign }),
     });
     return {

@@ -2,7 +2,9 @@
 
 ## 0.12.1
 
-> `@pollar/core`, `@pollar/react` and `@pollar/react-native`. Mostly additive on
+> `@pollar/core`, `@pollar/react`, `@pollar/react-native`,
+> `@pollar/stellar-wallets-kit-adapter` and
+> `@pollar/solana-wallet-standard-adapter`. Mostly additive on
 > top of 0.12.0: Soroban auth entries signed by the Pollar wallet for x402 and other
 > sponsored-fee flows, co-signed wallets signing those entries, hash memos,
 > swaps on Solana, every modal in English, Spanish and Portuguese, conditional
@@ -12,8 +14,9 @@
 > screen, the sign-in and KYC inline in a page (`<LoginFlow>`, `<KycFlow>`),
 > swaps and ramps inline in a page (`<SwapModal inline>`, `<RampWidget inline>`),
 > Hedera as a wallet chain on testnet, and fixes. The Stellar Wallets Kit and
-> Solana Wallet Standard adapters stay at `0.12.0`; their `^0.12.0` core range
-> accepts 0.12.1. `@pollar/privy-adapter` has no 0.12 release yet, and
+> Solana Wallet Standard adapters are released as `0.12.1` with the SDK and
+> require `@pollar/core@^0.12.1`; the kit adapter requires
+> `@creit.tech/stellar-wallets-kit@^2.2.0`. `@pollar/privy-adapter` has no 0.12 release yet, and
 > `@pollar/accesly-adapter` is deprecated and has no 0.12 release.
 >
 > What an app on 0.12.0 can notice, each with its step in
@@ -56,6 +59,35 @@
 >   after 60 seconds.
 > - `useCosign().loaded` stays false after a failed read (`loadFailed` says
 >   so), and the co-sign prompt stays open on one.
+> - The wallet adapters at `0.12.1` require `@pollar/core@^0.12.1`, and the kit
+>   adapter `@creit.tech/stellar-wallets-kit@^2.2.0`.
+
+- **The wallet adapters are released with the SDK, as `0.12.1`.**
+  `@pollar/stellar-wallets-kit-adapter` and
+  `@pollar/solana-wallet-standard-adapter` take the SDK's version and require
+  `@pollar/core@^0.12.1`, so a release candidate of the SDK and the stable that
+  follows it carry the same adapters.
+  - **Kit adapter: the peer range on `@creit.tech/stellar-wallets-kit` is
+    `^2.2.0`.** The default list imports the Bitget, OneKey, CactusLink and
+    Fordefi modules, and 2.2.0 is the first kit that ships all four: with
+    `^2.0.0` an app on kit 2.0 or 2.1 failed when its bundler resolved the
+    adapter.
+  - **Kit adapter: every signature names the network.** `signTransaction`,
+    `signAuthEntry` and `signStellarMessage` pass the passphrase the kit was
+    initialised with, where the kit filled in its own default.
+    `getPublicKey()` answers with the address this wallet connected and `null`
+    while another module is the selected one, where it read the kit's one
+    active address. A second `stellarWalletsKitAdapters()` call with another
+    `modules` list logs a warning and returns adapters for the modules the kit
+    holds, where it returned adapters the kit could not connect.
+  - **Solana adapter: `onSolanaWalletsChange(listener, options?)`.** Calls
+    `listener` with a fresh adapter list each time a Solana wallet registers or
+    unregisters, for an extension that injects after
+    `solanaWalletStandardAdapters()` ran. A client reads `walletAdapters` once,
+    so build it again with the new list (the README has the provider pattern).
+  - **Solana adapter: it follows the wallet's account.** After the user
+    switches account in the wallet, a signature and `getPublicKey()` use the
+    account the wallet lists, where they kept the one from `connect()`.
 
 - **The review picks a token's logo by its issuer, mint or contract, and shows
   the whole destination of a send (web and React Native).** The logo next to an
@@ -1405,6 +1437,34 @@ SDK_WALLET_RECOVERY_REQUIRED` when a co-signed wallet without a recovery
   device.
 - `@pollar/core`'s types are regenerated from sdk-api's v3 document.
 - `@pollar/react` and `@pollar/react-native` require `@pollar/core@^0.12.1`.
+
+## `@pollar/migrate` 0.12.1
+
+> Upgrades to 0.12.1, and is released with the SDK: a release candidate of the
+> SDK publishes one of the tool from the same commit.
+
+- **`--fix` rewrites `wallet.publicKey` only on a session.** The rename to
+  `wallet.address` applies to `session.wallet.publicKey`
+  (`getAuthState().session.wallet.publicKey`, `state.session!.wallet.publicKey`).
+  Another library's `wallet.publicKey` in a file that also imports the SDK, such
+  as Anchor's `provider.wallet.publicKey`, is neither reported nor touched.
+- **A range that already accepts 0.12.1 is left alone.** `^0.12.0`,
+  `^0.11.2 || ^0.12.0`, `>=0.10.0` and `0.12.x` are read as npm reads them, not
+  by their first version. A `peerDependencies` range that does not accept it is
+  reported to do by hand and never rewritten: how a library widens its range is
+  its author's decision. The ranges `--fix` does write are `^0.12.1`.
+- **A package left behind is reported on any release.** The `package.json`
+  checks run whatever release is detected, so an adapter still on `^0.10.0`
+  beside a core already on 0.12 is a finding.
+- **`--check` and the exit codes.** `--check` exits with `1` while a fixable or
+  to-do change is left, for CI. A directory that does not exist, or that holds
+  no `package.json`, exits with `2` and says so where it printed "Nothing to
+  change"; `migrate()` throws for the same two cases.
+- The export list imports are checked against is the 0.12.1 one, and the JSON
+  result says `"to": "0.12.1"`.
+- The `pollar-upgrade` skill runs its verification pass with `--from`: once the
+  new versions are installed the detected release is 0.12, and a pass without
+  it reports no code change even with removed calls still in the code.
 
 ## `@pollar/migrate` 0.12.0
 

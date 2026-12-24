@@ -46,3 +46,6 @@ jobs:
 
       - name: Smoke tests
         run: npm run test:smoke
+
+      - name: Example apps type check
+        run: npm run test:examples

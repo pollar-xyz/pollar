@@ -22,15 +22,17 @@ const RANDOM_VALUES: RuleSpec = {
 export function migrate(options: MigrateOptions): MigrateResult {
   const root = path.resolve(options.root);
   const fix = options.fix === true;
+  if (!fs.statSync(root, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`${root} is not a directory`);
   const { sources, packageJsons } = listProjectFiles(root);
+  if (packageJsons.length === 0) throw new Error(`no package.json under ${root}: run it at the root of the app`);
   const from = options.from ?? detectFromVersion(packageJsons);
   const findings: Finding[] = [];
   const changedFiles: string[] = [];
-  // Written only once every file has been read, so a failure leaves the project untouched.
+  // Written only once every file has been read, so a file that cannot be read leaves the project untouched.
   const writes: Array<{ file: string; text: string }> = [];
 
   const settle = (file: string, text: string, raws: RawFinding[]) => {
-    const relevant = raws.filter((raw) => applies(raw.spec.since, from));
+    const relevant = raws.filter((raw) => applies(raw.spec, from));
     const accepted = acceptEdits(relevant);
     const relative = path.relative(root, file) || path.basename(file);
     for (const raw of relevant) {

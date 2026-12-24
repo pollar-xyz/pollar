@@ -46,7 +46,7 @@ node tests/smoke-session-races.cjs
 `smoke-lifecycle` (with `--expose-gc`), `smoke-invariants`, `smoke-cross-document`,
 `smoke-react`, `smoke-card-secrets`, `smoke-card-stage`, `smoke-registration-fix`,
 `smoke-form-fields`, `smoke-kyc`, `smoke-kyc-modal`, `smoke-email-code-input`, `smoke-login-modal`,
-`smoke-rn-kyc`, `smoke-rn-adapters`, `smoke-rn-ramp`, `smoke-rn-modal-options`, `smoke-ramp-chain-types`,
+`smoke-rn-kyc`, `smoke-rn-adapters`, `smoke-wallet-adapters`, `smoke-rn-ramp`, `smoke-rn-modal-options`, `smoke-ramp-chain-types`,
 `smoke-ramp-client`, `smoke-ramp-stellar-signing`, `smoke-ramp-widget`,
 `smoke-modal-options`, `smoke-host-modal-portal`, `smoke-modal-keyboard`, `smoke-clipboard-explorer`,
 `smoke-custom-ramp`, the
@@ -436,6 +436,18 @@ web and main entries reach none of them; storage reads, writes, key
 sanitizing, size limits and the device-only default; AppState transitions; and
 a missing peer fails naming it.
 
+#### `smoke-wallet-adapters.cjs`
+
+The two wallet adapters as built. `@pollar/stellar-wallets-kit-adapter` with
+the kit replaced by a recorder: every signature names the network the kit was
+initialised with, a wallet reports the address it connected and never another
+module's, and a second factory call with another `modules` list warns and
+builds adapters for the modules the kit holds. `@pollar/solana-wallet-standard-adapter`
+with fake wallets in the real Wallet Standard registry: only Solana wallets
+become adapters, `onSolanaWalletsChange` hands out a new list when one
+registers or goes away, and a signature uses the account the wallet lists after
+the user switched.
+
 #### `smoke-registration-fix.cjs`
 
 `registrationFixOf` and `REGISTRATION_COPY` in both React packages: a
@@ -561,11 +573,16 @@ the hash (Stellar, Polygon, Solana, Hedera).
 
 #### `smoke-migrate.cjs`
 
-`@pollar/migrate` on a fixture app on 0.5.3: the list of 0.12 exports the CLI
-checks matches the build (`generate-exports.cjs --check`), the release is read
-from `package.json`, a report without `--fix` writes nothing, `--fix` rewrites
-the code and the `@pollar/*` ranges idempotently, and unrelated code is left
-untouched.
+`@pollar/migrate` on fixture apps (also `npm test -w @pollar/migrate`). The
+release it targets is the one this checkout builds, and the list of exports the
+CLI checks matches the build (`generate-exports.cjs --check`). On an app on
+0.5.3: the release is read from `package.json`, a report without `--fix` writes
+nothing, `--fix` rewrites the code and the `@pollar/*` ranges idempotently, and
+unrelated code is left untouched. On smaller fixtures: `wallet.publicKey` is
+renamed on a session and left alone on another library's wallet, a range that
+already accepts the target is not touched and a peer range is never rewritten,
+a package left behind is reported once core moved, and the command line's exit
+codes (`--check`, a missing directory, a directory without `package.json`).
 
 #### `check-comment-ascii.cjs`
 

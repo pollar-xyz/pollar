@@ -71,6 +71,7 @@ export interface StellarWalletsKitAdapterOptions {
 
 let initialised = false;
 let initNetwork: Networks | null = null;
+let initModules: ModuleInterface[] = [];
 let _log: PollarLogger = console;
 
 /** The kit's configured logger (set at init). Used by the adapter. */
@@ -117,6 +118,11 @@ export function ensureInit(options: Partial<StellarWalletsKitAdapterOptions>): v
         `[StellarWalletsKit] Already initialised with network "${initNetwork}". Ignoring attempted reconfiguration to "${options.network}". The kit is a global singleton — reload the page to change networks.`,
       );
     }
+    if (options.modules && !sameModules(options.modules, initModules)) {
+      _log.warn(
+        '[StellarWalletsKit] Already initialised with another list of modules. Ignoring the new `modules`: the kit is a global singleton, and a wallet it does not hold cannot connect. Reload the page to change them.',
+      );
+    }
     return;
   }
   if (!options.network) {
@@ -124,12 +130,14 @@ export function ensureInit(options: Partial<StellarWalletsKitAdapterOptions>): v
       '[StellarWalletsKit] `network` is required — pass `Networks.TESTNET` or `Networks.PUBLIC` to `stellarWalletsKitAdapters({ network })`. The kit is a global singleton, so the network has to be chosen explicitly at init.',
     );
   }
-  StellarWalletsKit.init({
-    network: options.network,
-    modules: options.modules ?? buildDefaultModules(),
-  });
+  initModules = options.modules ?? buildDefaultModules();
+  StellarWalletsKit.init({ network: options.network, modules: initModules });
   initNetwork = options.network;
   initialised = true;
+}
+
+function sameModules(a: ModuleInterface[], b: ModuleInterface[]): boolean {
+  return a.length === b.length && a.every((module, i) => module.productId === b[i]?.productId);
 }
 
 /** @internal - used by `StellarWalletsKitAdapter` to reject per-call network overrides that don't match init. */
@@ -167,9 +175,9 @@ export function stellarWalletsKitAdapters(options: StellarWalletsKitAdapterOptio
   // `dynamic(..., { ssr: false })`).
   if (typeof window === 'undefined') return [];
   ensureInit(options);
-  const modules = options.modules ?? buildDefaultModules();
   const wanted = options.picker?.wallets;
-  return modules
+  // The modules the kit holds, which a later call cannot change.
+  return initModules
     .filter((m) => !wanted || wanted.includes(m.productId))
     .map(
       (m) =>
