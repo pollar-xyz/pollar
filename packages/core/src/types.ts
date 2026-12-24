@@ -509,7 +509,16 @@ export interface CosignProposal {
 }
 
 export type CosignVerification =
-  | { ok: true; localHash: string; proposal: CosignProposal }
+  | {
+      ok: true;
+      localHash: string;
+      proposal: CosignProposal;
+      /**
+       * The payload matches its hash, but the device could not read all of it against the request (a contract call,
+       * an operation it does not read, more moved than the request describes): its summary may not be all it does.
+       */
+      partial?: boolean;
+    }
   | { ok: false; reason: string; localHash?: string };
 
 /** The custody of the user's Turnkey wallet: co-signed (2-of-2 with Pollar's approver) or self-custody (1-of-1). */

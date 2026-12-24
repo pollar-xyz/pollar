@@ -168,6 +168,8 @@ export function CosignModalTemplate({
   const cssVars = buildModalCssVars(theme, accentColor, styleOverrides);
   const verified = verification?.ok === true && !deviceNotLinked;
   const canVote = !!current && verified && !busy && !approveBlocked;
+  // The "checked" mark says the review is all the payload does: not said of one the device only matched to its hash.
+  const checked = verified && !(verification?.ok === true && verification.partial);
   // Keyed by request id, so the explanation folds back when another request is shown.
   const [verifiedOpenFor, setVerifiedOpenFor] = useState<string | null>(null);
   const verifiedOpen = !!current && verifiedOpenFor === current.id;
@@ -212,7 +214,7 @@ export function CosignModalTemplate({
           {copy.checking}
         </span>
       )}
-      {verified && (
+      {checked && (
         <button
           type="button"
           className="pollar-cosign-chip pollar-cosign-chip-ok"
@@ -330,7 +332,7 @@ export function CosignModalTemplate({
                 }}
               />
 
-              {verified && verifiedOpen && (
+              {checked && verifiedOpen && (
                 <div className="pollar-cosign-verify pollar-cosign-verify-ok">{copy.checkedExact}</div>
               )}
               {/* A failed check stays spelled out: it is the only place the user learns why Approve is off. */}

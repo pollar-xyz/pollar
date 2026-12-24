@@ -351,7 +351,12 @@ export function reviewFromRequest(parts: SigningRequestParts, copy: TxReviewCopy
     );
   }
   if (isSignIn(parts.operation, details)) return reviewForSignIn(parts, copy);
-  const flow = rampFlow(details);
+  const named = rampFlow(details);
+  // The device holds a payment to the destination in `details`, not to the flow: a flow that names another
+  // recipient is not drawn, and the checked fields are.
+  const checkedTo = asString(details.destination);
+  const flow =
+    named && named.kind === 'payment' && checkedTo && named.to.address && named.to.address !== checkedTo ? null : named;
   const rows: TxDetailRow[] = [];
   let data: Pick<TxReviewData, 'kind' | 'from' | 'to'>;
   let via: string | undefined;

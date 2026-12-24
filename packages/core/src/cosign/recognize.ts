@@ -68,7 +68,7 @@ export function stellarAccountBytes(address: string): Uint8Array | null {
   return Uint8Array.from(out.slice(1, 33));
 }
 
-class XdrReader {
+export class XdrReader {
   private offset = 0;
   constructor(private readonly bytes: Uint8Array) {}
 

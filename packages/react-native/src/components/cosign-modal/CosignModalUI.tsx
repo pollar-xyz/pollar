@@ -218,6 +218,8 @@ export function CosignModalTemplate({
   };
   const verified = verification?.ok === true && !deviceNotLinked;
   const canVote = !!current && verified && !busy;
+  // The "checked" mark says the review is all the payload does: not said of one the device only matched to its hash.
+  const checked = verified && !(verification?.ok === true && verification.partial);
   // Keyed by request id, so the explanation folds back when another request is shown.
   const [verifiedOpenFor, setVerifiedOpenFor] = useState<string | null>(null);
   const verifiedOpen = !!current && verifiedOpenFor === current.id;
@@ -263,7 +265,7 @@ export function CosignModalTemplate({
             <Text style={{ color: colors.muted, fontSize: 12 }}>{copy.checking}</Text>
           </View>
         )}
-        {verified && (
+        {checked && (
           <TouchableOpacity
             onPress={() => setVerifiedOpenFor(verifiedOpen ? null : current.id)}
             accessibilityRole="button"
@@ -416,7 +418,7 @@ export function CosignModalTemplate({
                 }}
               />
 
-              {verified && verifiedOpen && (
+              {checked && verifiedOpen && (
                 <View style={[styles.verify, { borderColor: colors.okText }]}>
                   <Text style={{ color: colors.okText, flexShrink: 1 }}>{copy.checkedExact}</Text>
                 </View>

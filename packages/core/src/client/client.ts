@@ -113,6 +113,8 @@ import { parseRetryAfterMs, retryAfterDelayMs } from '../lib/retry-after';
 import { onChainErrorCode } from '../lib/tx-error-messages';
 import { apiErrorFields, isRecord, responseErrorCode, stringField } from '../api/error-fields';
 import { bytesToHex, hexToBytes } from '../cosign/encoding';
+import { authEntryMismatch } from '../cosign/stellar-auth-entry';
+import { base64ToBytes } from '../cosign/stellar-hash';
 import { base64urlDecode, base64urlEncode } from '../lib/base64url';
 import { createAuthEntrySigner } from '../stellar/auth-entry-signer';
 import { authEntryTransfer, formatStroops, stellarAssetContractId } from '../stellar/auth-entry-value';
@@ -277,9 +279,77 @@ type ConfirmationAnswer =
   | { ok: false; code: 'SDK_CONFIRMATION_DECLINED' | 'SDK_CONFIRMATION_UNAVAILABLE'; details: string };
 
 /** Which signing call a co-sign 202 belongs to, and what it was going to produce. */
-type CosignSettleContext =
+type CosignSettleContext = (
   | { intent: 'sign'; phase: 'signing'; buildData?: TxBuildContent }
-  | { intent: 'sign_and_send'; phase: 'signing-submitting' | 'building-signing-submitting'; buildData?: TxBuildContent };
+  | { intent: 'sign_and_send'; phase: 'signing-submitting' | 'building-signing-submitting'; buildData?: TxBuildContent }
+) & {
+  /**
+   * Why the request is not what this call asked the server for, or null when it is. The device checks a payload
+   * against its request; this ties the request to what the user confirmed, which the server never gets to restate.
+   */
+  expect?: (request: CosignRequest) => string | null;
+};
+
+const NOT_ASKED = 'the request to sign is not what was asked for';
+
+/** The request signs these very bytes: the transaction the caller handed over. */
+function sameStellarTransaction(unsignedXdr: string): (request: CosignRequest) => string | null {
+  return (request) => {
+    try {
+      const asked = base64ToBytes(unsignedXdr);
+      const requested = base64ToBytes(request.unsignedPayload);
+      return asked.length === requested.length && asked.every((byte, i) => byte === requested[i]) ? null : NOT_ASKED;
+    } catch {
+      return NOT_ASKED;
+    }
+  };
+}
+
+/** A transfer off Stellar, in base units: the request names the destination and the amount the caller asked for. */
+function sameTransfer(asked: { destination: string; amount: string }): (request: CosignRequest) => string | null {
+  return (request) => {
+    const details = (request.details ?? {}) as Record<string, unknown>;
+    const destination = typeof details.destination === 'string' ? details.destination : '';
+    // An EVM address reads the same in either case.
+    const same = destination === asked.destination || destination.toLowerCase() === asked.destination.toLowerCase();
+    return same && String(details.amount) === asked.amount ? null : NOT_ASKED;
+  };
+}
+
+/** A swap sells the token and the amount of the quote the user confirmed, for the token of that quote. */
+function sameSwap(asked: {
+  inputMint: string;
+  outputMint: string;
+  inAmount: string;
+}): (request: CosignRequest) => string | null {
+  return (request) => {
+    const details = (request.details ?? {}) as Record<string, unknown>;
+    return details.inputMint === asked.inputMint &&
+      details.outputMint === asked.outputMint &&
+      String(details.inAmount) === asked.inAmount
+      ? null
+      : NOT_ASKED;
+  };
+}
+
+/** The request describes the payment the caller asked for: the device then holds the transaction to that description. */
+function samePayment(asked: {
+  destination: string;
+  amount: string;
+  asset?: unknown;
+}): (request: CosignRequest) => string | null {
+  return (request) => {
+    const details = (request.details ?? {}) as Record<string, unknown>;
+    if (details.destination !== asked.destination) return NOT_ASKED;
+    if (typeof details.amount !== 'string' || Number(details.amount) !== Number(asked.amount)) return NOT_ASKED;
+    const asset = asked.asset as { type?: string; code?: string; issuer?: string } | undefined;
+    if (asset) {
+      const label = asset.type === 'native' ? 'XLM' : `${asset.code}:${asset.issuer}`;
+      if (details.asset !== label) return NOT_ASKED;
+    }
+    return null;
+  };
+}
 
 /**
  * `x-pollar-sdk` - identifies this build to sdk-api, which records it per
@@ -3312,7 +3382,12 @@ export class PollarClient {
       }
       const pendingRequest = this._cosignPendingOf(data);
       if (pendingRequest) {
-        return this._settleCosign(pendingRequest, { intent: 'sign', phase: 'signing', ...(buildData && { buildData }) });
+        return this._settleCosign(pendingRequest, {
+          intent: 'sign',
+          phase: 'signing',
+          ...(buildData && { buildData }),
+          expect: sameStellarTransaction(unsignedXdr),
+        });
       }
       const { details, code, message } = this._resolveTxApiError(error, data);
       this._setTransactionState({
@@ -3439,7 +3514,9 @@ export class PollarClient {
         body: { address, entryXdr, validUntilLedger: options.validUntilLedger },
       });
       const pendingRequest = this._cosignPendingOf(data);
-      if (pendingRequest) return this._settleCosignAuthEntry(pendingRequest);
+      if (pendingRequest) {
+        return this._settleCosignAuthEntry(pendingRequest, { entryXdr, validUntilLedger: options.validUntilLedger });
+      }
       if (!error && data?.success && data.content && 'signedAuthEntry' in data.content) {
         return { status: 'signed', signedAuthEntry: data.content.signedAuthEntry };
       }
@@ -3824,16 +3901,20 @@ export class PollarClient {
    * a few times; past that the request is returned pending and
    * `client.cosign.get(id, { sync: true })` reads its outcome.
    */
+  private _settleCosign(request: CosignRequest, ctx: Extract<CosignSettleContext, { intent: 'sign' }>): Promise<SignOutcome>;
   private _settleCosign(
     request: CosignRequest,
-    ctx: { intent: 'sign'; phase: 'signing'; buildData?: TxBuildContent },
-  ): Promise<SignOutcome>;
-  private _settleCosign(
-    request: CosignRequest,
-    ctx: { intent: 'sign_and_send'; phase: 'signing-submitting' | 'building-signing-submitting'; buildData?: TxBuildContent },
+    ctx: Extract<CosignSettleContext, { intent: 'sign_and_send' }>,
   ): Promise<SubmitOutcome>;
   private async _settleCosign(request: CosignRequest, ctx: CosignSettleContext): Promise<SignOutcome | SubmitOutcome> {
     const { buildData } = ctx;
+    // Before anything else, the vote left to the app included: a request that is not what was asked is closed.
+    const mismatch = ctx.expect?.(request) ?? null;
+    if (mismatch) {
+      const refused = await this._refuseCosign(request, mismatch);
+      this._setTransactionState({ step: 'error', phase: ctx.phase, ...refused, ...(buildData && { buildData }) });
+      return { status: 'error', ...refused, ...(buildData && { buildData }) };
+    }
     this._setTransactionState({ step: 'awaiting_cosign', request, ...(buildData && { buildData }) });
     if (this._cosignManual) return { status: 'cosign_pending', request, ...(buildData && { buildData }) };
     this._autoHandling.add(request.id);
@@ -3908,12 +3989,29 @@ export class PollarClient {
     return { ...base, operation: 'transfer', details };
   }
 
+  /** Closes a request that is not what the call asked for, and names the refusal. */
+  private async _refuseCosign(
+    request: CosignRequest,
+    details: string,
+  ): Promise<{ code: 'SDK_COSIGN_VERIFICATION_FAILED'; details: string }> {
+    await this.cosign.reject(request).catch((err) => {
+      this._log.warn('[PollarClient] could not reject a co-sign request that was not the one asked for', err);
+    });
+    return { code: 'SDK_COSIGN_VERIFICATION_FAILED', details };
+  }
+
   /**
    * {@link _settleCosign} for an auth entry: the same vote and the same
    * failure handling, ending in the signed entry. An auth entry moves no
-   * transaction state.
+   * transaction state. `asked` is the entry the caller handed over: the
+   * request has to sign that one, with the expiration asked for.
    */
-  private async _settleCosignAuthEntry(request: CosignRequest): Promise<SignAuthEntryOutcome> {
+  private async _settleCosignAuthEntry(
+    request: CosignRequest,
+    asked: { entryXdr: string; validUntilLedger: number },
+  ): Promise<SignAuthEntryOutcome> {
+    const mismatch = authEntryMismatch(request.unsignedPayload, asked.entryXdr, asked.validUntilLedger);
+    if (mismatch) return { status: 'error', ...(await this._refuseCosign(request, mismatch)) };
     if (this._cosignManual) return { status: 'cosign_pending', request };
     this._autoHandling.add(request.id);
     try {
@@ -4520,6 +4618,7 @@ export class PollarClient {
           intent: 'sign_and_send',
           phase: 'signing-submitting',
           ...(buildData && { buildData }),
+          expect: sameStellarTransaction(unsignedXdr),
         });
       }
       const { details, code, message } = this._resolveTxApiError(error, data);
@@ -4649,7 +4748,13 @@ export class PollarClient {
       }
       const pendingRequest = this._cosignPendingOf(data);
       if (pendingRequest) {
-        return this._settleCosign(pendingRequest, { intent: 'sign_and_send', phase: 'building-signing-submitting' });
+        return this._settleCosign(pendingRequest, {
+          intent: 'sign_and_send',
+          phase: 'building-signing-submitting',
+          ...(operation === 'payment' && {
+            expect: samePayment(params as { destination: string; amount: string; asset?: unknown }),
+          }),
+        });
       }
       const { details, code, message } = this._resolveTxApiError(error, data);
       this._setTransactionState({
@@ -4758,7 +4863,11 @@ export class PollarClient {
       }
       const pendingRequest = this._cosignPendingOf(data);
       if (pendingRequest) {
-        return this._settleCosign(pendingRequest, { intent: 'sign_and_send', phase: 'building-signing-submitting' });
+        return this._settleCosign(pendingRequest, {
+          intent: 'sign_and_send',
+          phase: 'building-signing-submitting',
+          ...(chain !== 'HEDERA' && { expect: sameTransfer({ destination: send.destination, amount: send.amount }) }),
+        });
       }
 
       const { details, code, message } = this._resolveTxApiError(error, data);
@@ -5633,7 +5742,11 @@ export class PollarClient {
       });
       const pendingRequest = this._cosignPendingOf(data);
       if (pendingRequest) {
-        return this._settleCosign(pendingRequest, { intent: 'sign_and_send', phase: 'building-signing-submitting' });
+        return this._settleCosign(pendingRequest, {
+          intent: 'sign_and_send',
+          phase: 'building-signing-submitting',
+          expect: sameSwap({ inputMint: quote.inputMint, outputMint: quote.outputMint, inAmount: quote.inAmount }),
+        });
       }
       const content = !error && data?.success && data.content && 'unsignedTransaction' in data.content ? data.content : null;
       if (!content) {

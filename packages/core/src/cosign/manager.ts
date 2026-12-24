@@ -21,6 +21,7 @@ import { checkEvmAuthorizationRequest, checkEvmRequest, polygonChainIdFor } from
 import { checkSolanaRequest } from './solana';
 import { stellarAuthEntryHashHex } from './stellar-auth-entry';
 import { stellarTransactionHashHex } from './stellar-hash';
+import { checkStellarTransaction } from './stellar-transaction';
 import { sha256 } from '../lib/sha256';
 
 /** SEP-53 domain-separation prefix: part of the standard. */
@@ -354,9 +355,18 @@ export class CosignManager {
       if (localHash !== request.payloadHash.toLowerCase()) {
         return { ok: false, reason: `the ${what} does not hash to what Pollar asks to sign`, localHash };
       }
+      // The hash only says the payload is the one hashed: a transaction is also read, and held to what the request
+      // says it does. A sign-in, an auth entry and a message are what their kind says by construction.
+      let partial = false;
+      if (request.kind === 'TX') {
+        const check = checkStellarTransaction(request);
+        if (!check.ok) return { ok: false, reason: check.reason, localHash };
+        partial = !check.exact;
+      }
       return {
         ok: true,
         localHash,
+        ...(partial && { partial }),
         proposal: {
           path: '/public/v1/submit/sign_raw_payload',
           body: signed('ACTIVITY_TYPE_SIGN_RAW_PAYLOAD_V2', {

@@ -37,6 +37,13 @@ unattended sets `AUTO` in the dashboard, or `WINDOW` with a USD cap. When the
 user says no the outcome is `{ status: 'cancelled' }` without `funding`
 (`CardFundingOutcome`), so read `funding` only after checking it.
 
+On a co-signed wallet the device now reads a Stellar transaction and refuses
+one that is not what its request describes, and a signing call refuses a
+request that is not what it asked for: both end in
+`SDK_COSIGN_VERIFICATION_FAILED`, with the reason in `details`. An app that
+calls `client.cosign.verify()` itself can read the new `partial` on a passing
+result: the payload matches its hash, but its summary may not be all it does.
+
 `swap()` can answer `cosign_pending` for the trustline it needs first, under
 `cosignManual`: approve that request, then swap again.
 

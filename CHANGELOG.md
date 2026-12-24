@@ -42,6 +42,24 @@
 >   `explorerUrl` (in React Native, in place of `copied` and `onCopyHash`), and
 >   `EnabledAssetsModalTemplate` takes `outcome` in place of `actionError`.
 
+- **A co-signed Stellar transaction is read before the device votes, and a
+  request is held to what the call asked for.** The device compared a Stellar
+  transaction with a hash that came from the same answer as the transaction,
+  so the check said nothing about what it did. It now reads the envelope, with
+  no Stellar library, and refuses one that is not what its request says: a
+  payment, a new account or an order-book swap to another destination, asset
+  or amount; an account merge; a change of signers the request does not name.
+  The client also ties the request to its own call: `signTx` and
+  `signAndSubmitTx` sign only the bytes they sent, `signAuthEntry` only the
+  entry it was handed (with the expiration asked for), and a payment, a
+  transfer on Solana or Polygon and a Solana swap only the destination, the
+  amount and the tokens the user confirmed. A request that fails either check
+  is closed and the call ends in `SDK_COSIGN_VERIFICATION_FAILED`.
+  `CosignVerification` gains `partial`: the payload matches its hash but the
+  device could not read all of it against the request (a contract call, an
+  operation it does not read, more moved than the request describes); the
+  co-sign prompt then leaves out its "Checked" mark. A ramp step drawn as a
+  payment shows the recipient the device checked.
 - **`fundCard` asks before it moves anything.** It was the one call that moved
   funds without the signature confirmation: a custodial wallet paid inside the
   request and a co-signed wallet's device voted unasked. It now passes the
