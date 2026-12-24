@@ -1,11 +1,11 @@
 # ADR 0001: Ramp API, adapter contract, and transaction lifecycle
 
 - **Status:** Proposed — not a description of released functionality.
-- **Date:** 2026-09-28. **Owner:** Developer A (DEV-6 assignee: Addis).
+- **Date:** 2026-09-28. **Owner:** Developer A.
 - **Reviewers:** Developer B and DevOps; reviews pending.
 - **Decision inputs:** completed DEV-5 audit, informed by DEV-3 product requirements. Early findings support drafting; final agreement requires the completed audit.
 - **Checkpoint:** 2026-10-02; estimate: three total focused person-days.
-- **Tracking:** [DEV-6](https://plane.pollar.dev/pollar-dev/browse/DEV-6/).
+- **Tracking:** DEV-6.
 
 ## 1. Context and implementation boundary
 

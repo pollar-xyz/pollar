@@ -38,7 +38,8 @@ node tests/smoke-providers.cjs
 node tests/smoke-session-races.cjs
 ```
 
-`npm run test:smoke` runs, in order: `smoke-keys`, `smoke-client`, `smoke-api-v3`,
+`npm run test:smoke` is `tests/run-smoke.cjs`, which holds the list and stops at the
+first file that fails. It runs, in order: `smoke-keys`, `smoke-client`, `smoke-api-v3`,
 `smoke-wallet-less`, `smoke-rail-wallets`, `smoke-send-payment`, `smoke-solana-swap`, `smoke-solana-earn-swap`,
 `smoke-earn-review`, `smoke-card-funding-solana`, `smoke-bridge`, `smoke-bridge-modal`,
 `smoke-rn-bridge-modal`, `smoke-send-create-account`, `smoke-cosign`,

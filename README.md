@@ -441,7 +441,7 @@ workspaces as the package manager (pinned via `packageManager` in the root `pack
 ### Prerequisites
 
 - Node.js >= 20 (matches the `engines` floor declared by every published package); `.nvmrc` pins 24.17.0 for local
-  development and the release workflow; CI runs on Node 20, the floor
+  development and the release workflow; CI runs on both, Node 20 and Node 24
 - npm 10 (`packageManager` pins `npm@10.9.4`)
 
 ### Install dependencies
@@ -477,11 +477,13 @@ npm run clean
 ### Run the tests
 
 ```bash
-npm run test:unit    # @pollar/core unit tests
-npm run test:smoke   # builds every package, then runs the smoke tests in tests/ against the build
+npm run test:unit      # @pollar/core unit tests
+npm run test:native    # @pollar/react-native component tests (jest)
+npm run test:smoke     # builds every package, then runs the smoke tests in tests/ against the build
+npm run test:examples  # type-checks the example apps against the build
 ```
 
-`npm test --workspace=@pollar/react-native` runs the React Native behavior tests.
+CI runs all four on every pull request, after the format check, the build and the lint.
 
 ### Try a local build in an app
 
@@ -489,8 +491,8 @@ npm run test:smoke   # builds every package, then runs the smoke tests in tests/
 npm run dev:push
 ```
 
-Builds every package and publishes the SDK packages and adapters to the local [yalc](https://github.com/wclr/yalc)
-store; run `yalc add @pollar/core @pollar/react` (or the packages the app uses) in the app.
+Builds every package and publishes the SDK packages, the adapters and `@pollar/migrate` to the local
+[yalc](https://github.com/wclr/yalc) store; run `yalc add @pollar/core @pollar/react` (or the packages the app uses) in the app.
 
 ### Release a candidate
 
@@ -500,8 +502,8 @@ npm run release:rc -- 0.12.2-rc.1
 
 Tags the current commit as `v0.12.2-rc.1` and pushes the tag, which runs
 `.github/workflows/release-rc.yml` (build, unit + smoke tests, publish `@pollar/core`, `@pollar/react`,
-`@pollar/react-native`, `@pollar/stellar-wallets-kit-adapter` and `@pollar/solana-wallet-standard-adapter` to npm on
-the `next` dist-tag) and `.github/workflows/e2e-rc.yml`. Nothing is published from your machine.
+`@pollar/react-native`, `@pollar/stellar-wallets-kit-adapter`, `@pollar/solana-wallet-standard-adapter` and
+`@pollar/migrate` to npm on the `next` dist-tag) and `.github/workflows/e2e-rc.yml`. Nothing is published from your machine.
 
 The script refuses to tag unless:
 
@@ -526,9 +528,11 @@ cannot be published again; a broken one is fixed by the next `rc.N`.
 
 ### Tag a stable release
 
-Run `npm run build` on the clean release commit first: the `*:publish` scripts do not build, they publish what is in
-each `dist/`. Then publish the stable packages with their `*:publish` scripts, `core` before the packages that depend on
-it. Then:
+On the clean release commit, run `npm run build` and publish the six released packages with their `*:publish` scripts,
+`core` before the packages that depend on it: `core`, `react`, `react-native`, `stellar-wallets-kit-adapter`,
+`solana-wallet-standard-adapter`, `migrate`. Each package builds itself again right before it is packed
+(`prepublishOnly`), so a stale `dist/` is never what goes out; the first `npm run build` is what gives each of them the
+built `@pollar/core` it compiles against. Then:
 
 ```bash
 npm run release:tag
@@ -538,7 +542,8 @@ Tags the current commit as `v<version>`, the version in `packages/core/package.j
 nothing and starts no workflow. The script refuses to tag unless:
 
 - the version is a stable `X.Y.Z`, with no `-rc`
-- `@pollar/core` at that version is already on npm
+- each of the six released packages is at that version on this commit and on npm, and npm recorded `HEAD` as the commit
+  it was published from (`npm view <package>@<version> gitHead`): publish from the commit you tag
 - the working tree is clean
 - `HEAD` is already on a remote branch (push it first)
 - the tag does not exist locally or on `origin`

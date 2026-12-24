@@ -62,6 +62,27 @@
 > - The wallet adapters at `0.12.1` require `@pollar/core@^0.12.1`, and the kit
 >   adapter `@creit.tech/stellar-wallets-kit@^2.2.0`.
 
+- **Packaging: what is published is built at publish time, and says what it
+  bundles.** Each released package runs its build right before it is packed
+  (`prepublishOnly`), so a stale `dist/` cannot be published. `@pollar/core`'s
+  and `@pollar/react`'s `NOTICE` list the third-party code inside their built
+  files with its license (`@stellar/freighter-api`, `openapi-fetch`, the wallet
+  adapters derived from stellar-wallet-kit; `qr.js`). `@stellar/freighter-api`
+  and `qr.js` are development dependencies: they are compiled into the build
+  and never imported from it, so an app does not install them.
+  `packages/react/.npmrc`, which pointed the `@pollar` scope at a private
+  registry inside the repository, is deleted.
+- **Tests and CI.** CI runs on Node 20 and Node 24, with read-only permissions,
+  actions pinned by commit, and three more steps: the React Native component
+  tests, a type check of the example apps and the wallet adapters' smoke test.
+  A release candidate publishes `@pollar/migrate` with the SDK. The wait for
+  the end-to-end run of a candidate only takes a run created after it was
+  started, so a second test of one tag does not report the first one's result.
+  The publish check covers the six released packages. `npm run release:tag`
+  refuses to tag unless each of them is on npm at that version, published from
+  the commit being tagged. The third-party review bot workflow is removed.
+  `npm run test:smoke` is a runner script (`tests/run-smoke.cjs`), and a change
+  to `tsconfig.base.json` invalidates the build cache.
 - **The wallet adapters are released with the SDK, as `0.12.1`.**
   `@pollar/stellar-wallets-kit-adapter` and
   `@pollar/solana-wallet-standard-adapter` take the SDK's version and require
