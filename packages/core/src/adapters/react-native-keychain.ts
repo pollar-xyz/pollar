@@ -18,7 +18,7 @@ import type { Storage } from '../storage/types';
  * Storage model: one Keychain `service` per logical key. Each `Storage.set(k, v)`
  * call writes a separate Keychain entry under `service = k`; this keeps the
  * adapter simple but means the number of distinct keys you write should stay
- * bounded (the SDK uses 2-3 keys per `apiKeyHash`).
+ * bounded (the SDK writes a handful of keys per `apiKeyHash`).
  */
 
 type KeychainOptions = {

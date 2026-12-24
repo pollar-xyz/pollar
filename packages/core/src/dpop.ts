@@ -7,7 +7,7 @@ import type { KeyManager, PublicEcJwk } from './keys/types';
  * RFC 9449 DPoP proof builder.
  *
  * Produces a compact JWS that the consumer attaches as the `DPoP` HTTP
- * header. The header `jwk` is the public part of the SDK's per-session
+ * header. The header `jwk` is the public part of the SDK's device
  * keypair; the server verifies the signature, validates the `htm` / `htu` /
  * `iat` / `jti` / optional `nonce` / optional `ath` claims, and matches the
  * proof's JWK thumbprint against the access token's `cnf.jkt` claim.

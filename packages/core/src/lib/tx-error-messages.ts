@@ -1,12 +1,11 @@
 import type { PollarLanguage } from './language';
 
-/**
- * User-facing text for a failed transaction or co-sign approval. The backend
- * answers with codes only; this is where the SDK turns the ones a sender can
- * hit into a sentence. A code without an entry falls back to `details` when it
- * reads as a sentence, and to a generic message otherwise, so a raw code never
- * reaches the screen.
- */
+// User-facing text for a failed transaction or co-sign approval. The backend
+// answers with codes only; this is where the SDK turns the ones a sender can
+// hit into a sentence. A code without an entry falls back to `details` when it
+// reads as a sentence, and to a generic message otherwise, so a raw code never
+// reaches the screen.
+
 /**
  * 402: the app ran out of Pollar credits. The user can do nothing about it, so
  * the text never says why; the developer gets the reason in the console.
@@ -246,8 +245,9 @@ export function onChainErrorCode(...codes: (string | null | undefined)[]): strin
 const CODE_LIKE = /^[A-Za-z0-9_,]+$/;
 
 /**
- * `details` that reads as a sentence comes from the backend in English and is
- * shown as it came, whatever the language.
+ * The sentence for a failed transaction, in `language`. `details` that reads
+ * as a sentence comes from the backend in English and is shown as it came,
+ * whatever the language.
  */
 export function transactionErrorMessage(
   code?: string | null,
@@ -263,15 +263,15 @@ export function transactionErrorMessage(
   return GENERIC[language];
 }
 
+const EMPTY_DETAILS = '(Details: [])';
+const SIGNER_REFUSALS = new Set(['SDK_COSIGN_SIGNER_REJECTED', 'SDK_COSIGN_TURNKEY_REJECTED']);
+
 /**
  * The text for the wallet provider refusing a request (`SDK_COSIGN_SIGNER_REJECTED`),
  * with the provider's own reason when it gave one; null for any other error.
  * `SDK_COSIGN_TURNKEY_REJECTED` is the same refusal from an API older than the
  * rename, and its message may still name the provider in full.
  */
-const EMPTY_DETAILS = '(Details: [])';
-const SIGNER_REFUSALS = new Set(['SDK_COSIGN_SIGNER_REJECTED', 'SDK_COSIGN_TURNKEY_REJECTED']);
-
 export function cosignRefusalMessage(error: unknown, language: PollarLanguage = 'en'): string | null {
   if (typeof error !== 'object' || error === null || !('code' in error) || !SIGNER_REFUSALS.has(String(error.code)))
     return null;

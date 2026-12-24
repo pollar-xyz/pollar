@@ -35,7 +35,7 @@ type SecureStoreApi = {
 
 /**
  * Hard cap per stored value. Generously above what the SDK actually writes
- * (sessions ~ 600-800 bytes, private scalars ~ 43 chars), and well within
+ * (a session is about 2 to 2.5 KB, a private scalar ~ 43 chars), and well within
  * iOS Keychain's practical limit. Refuses oversized writes loudly rather
  * than letting the platform truncate or silently fail.
  */

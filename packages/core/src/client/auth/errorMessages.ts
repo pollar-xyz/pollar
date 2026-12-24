@@ -8,9 +8,9 @@ import { appUnavailableMessage } from '../../lib/tx-error-messages';
  * wallet-service in `{ code, success: false }`) to a user-facing message and
  * the SDK's coarse `AuthErrorCode` bucket.
  *
- * The backend stays code-only by design - this catalog is the single place the
- * SDK turns those codes into human-readable text, in each language the modals
- * show. Consumers that need another language can switch on `state.errorCode`
+ * The backend stays code-only by design - this catalog turns the codes a login
+ * or a wallet call can answer into human-readable text, in each language the
+ * modals show (`lib/tx-error-messages.ts` holds the text of a failed send). Consumers that need another language can switch on `state.errorCode`
  * (the bucket) or the raw `code` instead of the message string.
  */
 interface ResolvedAuthError {
@@ -173,9 +173,9 @@ const CATALOG: Record<string, CatalogEntry> = {
   },
   TX_INSUFFICIENT_FEE: {
     message: {
-      en: 'Not enough XLM to cover the network fee. Add more XLM to your wallet and try again.',
-      es: 'No tienes suficiente XLM para cubrir la comisión de la red. Agrega más XLM a tu billetera e intenta de nuevo.',
-      pt: 'Você não tem XLM suficiente para cobrir a taxa da rede. Adicione mais XLM à sua carteira e tente novamente.',
+      en: 'The network fee was too low for the network right now. Please try again.',
+      es: 'La comisión fue demasiado baja para la red en este momento. Intenta de nuevo.',
+      pt: 'A taxa ficou baixa demais para a rede neste momento. Tente novamente.',
     },
     errorCode: AUTH_ERROR_CODES.TX_FAILED,
   },

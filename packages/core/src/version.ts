@@ -5,7 +5,7 @@
 declare const __POLLAR_SDK_VERSION__: string;
 
 /**
- * Version of this `@pollar/core` build (e.g. `'0.8.2'`). Falls back to `'dev'`
+ * Version of this `@pollar/core` build (e.g. `'0.12.1'`). Falls back to `'dev'`
  * when running unbundled.
  *
  * Named per-package on purpose: importing it alongside `@pollar/react`'s

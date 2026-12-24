@@ -14,6 +14,15 @@ export type PollarApplicationConfigResponse =
 export type PollarApplicationConfigContent = PollarApplicationConfigResponse['content'];
 
 /**
+ * How far along a platform-managed Stellar wallet is in its on-chain setup.
+ *
+ * Only the ACCOUNT is described. Trustlines are added incrementally over an
+ * app's life, so a wallet does not leave READY because a token was enabled
+ * yesterday - per-asset state is `getAssets()`.
+ */
+export type WalletProvisioning = 'READY' | 'CREATING' | 'FAILED' | 'NONE';
+
+/**
  * One persisted wallet. Shared by the session's back-compat `wallet` field and
  * every entry of `wallets`, so the two can never drift apart in shape.
  *
@@ -23,22 +32,13 @@ export type PollarApplicationConfigContent = PollarApplicationConfigResponse['co
  *   - 'external' -> user-connected wallet (Freighter/Albedo)
  * `address` is the on-chain address for every type.
  */
-/**
- * How far along a platform-managed Stellar wallet is in its on-chain setup.
- *
- * Only the ACCOUNT is described. Trustlines are added incrementally over an
- * app's life, so a wallet does not leave READY because a token was enabled
- * yesterday - per-asset state is `getAssets()`.
- */
-export type WalletProvisioning = 'READY' | 'CREATING' | 'FAILED' | 'NONE';
-
 export interface PollarPersistedWallet {
   type: 'internal' | 'smart' | 'external';
   // The login method, 1:1 with `type` (fixed at account creation server-side):
   //   internal -> 'email' | 'google' | 'github' | 'oidc'
   //   smart    -> 'passkey'
   //   external -> 'wallet'
-  // Optional: sessions minted by sdk-api < this change won't carry it. For
+  // Optional: a session persisted by an older SDK may lack it. For
   // external wallets the specific on-chain adapter id (freighter/albedo) is
   // exposed separately via `getWallet().provider`, not here.
   provider?: string;
@@ -49,7 +49,7 @@ export interface PollarPersistedWallet {
   chain?: WalletChain;
   existsOnStellar?: boolean;
   // Where the platform-managed Stellar account stands in its on-chain setup.
-  // Present only on that wallet, and only from sdk-api v2 onward.
+  // Present only on that wallet.
   //   READY    -> on the ledger; operations are accepted
   //   CREATING -> queued or in flight; operations are refused for now
   //   FAILED   -> retried to exhaustion; the next login or resume tries again
@@ -119,14 +119,15 @@ export type PollarAuthMethod = 'email' | 'google' | 'github' | 'oidc';
 
 /**
  * The authenticated user's wallet, as a discriminated union over `custody`.
- * Every authenticated session has exactly one wallet whose custody is fixed at
- * account creation, so `custody` strictly determines the shape of `provider`:
+ * A session holds one wallet per chain the app enabled, or none yet when the
+ * app creates wallets on demand. A wallet's custody is fixed when it is
+ * created, so `custody` strictly determines the shape of `provider`:
  *
  *   - `internal` (platform-managed G-address) -> `provider` is the login
  *     method, or `null` if the session predates provider tracking server-side.
  *   - `smart` (passkey Soroban C-address) -> `provider` is always `'passkey'`.
  *   - `external` (user-connected wallet) -> `provider` is the on-chain adapter
- *     id (`'freighter'`, `'albedo'`, ...), or `null` when no adapter is resolved
+ *     id (`'freighter-native'`, `'albedo-native'`, ...), or `null` when no adapter is resolved
  *     (e.g. a restored session whose adapter could not be re-attached).
  *
  * Obtained via {@link PollarClient.getWallet} (the Stellar wallet) or
@@ -264,7 +265,7 @@ export interface PollarClientConfig {
   loginTimeoutMs?: number;
   /**
    * Automatic retry with backoff for idempotent, transient-failure SDK HTTP
-   * (token refresh + GETs), to absorb a single dropped request before surfacing
+   * (GET and HEAD requests), to absorb a single dropped request before surfacing
    * an error. Only transport failures retry; an HTTP response is never retried.
    * Defaults to `{ attempts: 2, baseDelayMs: 300 }`. See {@link PollarRetryConfig}.
    */
@@ -393,13 +394,15 @@ export interface PollarClientConfig {
    */
   recoveryPasskey?: RecoveryPasskeyCeremony;
   /**
-   * How a signing call treats the user, whatever the wallet's custody.
+   * How a signing call treats the user, for every wallet but the two
+   * exceptions below.
    * `'prompt'` shows the transaction and waits for the user before any
    * signature; `@pollar/react` renders the prompt, a headless app subscribes
    * with `onConfirmationRequest`. `{ window }`: a confirmed signature opens a
    * window of `seconds` in which the next ones, up to `maxUsd` in total, sign
-   * without asking; a signature whose USD value the SDK cannot read (anything
-   * but a payment it builds) always asks. `'auto'` signs without a prompt.
+   * without asking; a signature whose USD value the SDK cannot read (a raw
+   * transaction, a swap, a contract call) always asks. `'auto'` signs without a
+   * prompt.
    *
    * Unset, the app's dashboard setting applies, and that defaults to
    * `'prompt'`. Set, the stricter of this and the dashboard setting applies.
@@ -653,7 +656,7 @@ export type TxSignAndSendBody = NonNullable<
 >['content']['application/json'];
 export type TxSignSendResponse = pollarPaths['/tx/sign-and-send']['post']['responses'][200]['content']['application/json'];
 
-// --- Split flow (new in v0.7.2) -----------------------------------------------
+// --- Split flow ---------------------------------------------------------------
 
 export type TxSignBody = NonNullable<pollarPaths['/tx/sign']['post']['requestBody']>['content']['application/json'];
 export type TxSignResponse = pollarPaths['/tx/sign']['post']['responses'][200]['content']['application/json'];
@@ -1206,11 +1209,10 @@ export function isPollarNetworkError(err: unknown): err is PollarNetworkError {
 }
 
 /**
- * Automatic retry for idempotent, transient-failure SDK HTTP (the token refresh
- * and GETs). Only transport-level failures (timeouts, dropped connections)
- * retry - any HTTP response (including 4xx/5xx) is returned as-is and never
- * retried, so a refresh that's genuinely rejected logs out immediately rather
- * than after N pointless attempts.
+ * Automatic retry for idempotent, transient-failure SDK HTTP (GET and HEAD
+ * requests; a POST, the token refresh included, is sent once). Only
+ * transport-level failures (timeouts, dropped connections) retry - any HTTP
+ * response (including 4xx/5xx) is returned as-is and never retried.
  */
 export interface PollarRetryConfig {
   /**
@@ -1262,7 +1264,7 @@ export interface WalletBalanceRecord {
 }
 
 /**
- * The authenticated user's balances. v2 is multichain: `balances` is the flat
+ * The authenticated user's balances, multichain: `balances` is the flat
  * list of assets across every chain the app is provisioned on, each tagged with
  * its `chain`. `multichain` is true when more than one chain is present, which is
  * the signal the UI uses to show a per-asset network tag. `exists` is true when
@@ -1277,11 +1279,11 @@ export interface WalletBalanceContent {
   balances: WalletBalanceRecord[];
 }
 
-/** `GET /wallet/balance` as v2 answers it: one entry per chain, or an `error` for a chain it could not read. */
+/** `GET /wallet/balance` as the API answers it: one entry per chain, or an `error` for a chain it could not read. */
 export type WalletBalanceAnswer =
   pollarPaths['/wallet/balance']['get']['responses'][200]['content']['application/json']['content'];
 
-/** `GET /wallet/assets` as v2 answers it, per chain like {@link WalletBalanceAnswer}. */
+/** `GET /wallet/assets` as the API answers it, per chain like {@link WalletBalanceAnswer}. */
 export type WalletAssetsAnswer =
   pollarPaths['/wallet/assets']['get']['responses'][200]['content']['application/json']['content'];
 
@@ -1296,7 +1298,7 @@ export type WalletBalanceState =
 /**
  * One asset the app offers, tagged with the chain it lives on.
  *
- * The flat, chain-tagged view of {@link WalletAssetsAnswer}: v2 answers per
+ * The flat, chain-tagged view of {@link WalletAssetsAnswer}: the API answers per
  * chain, and the UI reads one list. Mirrors {@link WalletBalanceRecord}.
  *
  * `trustlineEstablished`, `limit` and `sponsored` are Stellar-only - a trustline

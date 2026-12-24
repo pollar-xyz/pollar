@@ -13,16 +13,6 @@ export interface PublicEcJwk {
 }
 
 /**
- * Manages the per-session ECDSA P-256 keypair used to sign DPoP proofs.
- *
- * Implementations:
- * - `WebCryptoKeyManager` (web): non-extractable `CryptoKey` persisted in
- *   IndexedDB. Private key bytes never leave the browser's crypto context.
- * - `NobleKeyManager` (React Native): private scalar bytes stored through an
- *   injected `Storage` adapter (Keychain / SecureStore). Pure-JS ECDSA via
- *   `@noble/curves`.
- */
-/**
  * Options every `KeyManager` implementation accepts. `namespace` keeps a second
  * key of the same api key apart from the DPoP key in storage: the co-signing
  * device key uses `'cosign'`, so logging out (which resets the DPoP key) leaves
@@ -32,9 +22,21 @@ export interface KeyManagerOptions {
   namespace?: string;
 }
 
+/**
+ * Manages a device-scoped ECDSA P-256 keypair: the one that signs DPoP proofs
+ * (it survives a dropped session and is rotated only by `logout()`), and under
+ * the `'cosign'` namespace the co-signing device key.
+ *
+ * Implementations:
+ * - `WebCryptoKeyManager` (web): non-extractable `CryptoKey` persisted in
+ *   IndexedDB. Private key bytes never leave the browser's crypto context.
+ * - `NobleKeyManager` (React Native): private scalar bytes stored through an
+ *   injected `Storage` adapter (Keychain / SecureStore). Pure-JS ECDSA via
+ *   `@noble/curves`.
+ */
 export interface KeyManager {
   /**
-   * Load an existing key for this session or generate a new one. Idempotent.
+   * Load the persisted key or generate a new one. Idempotent.
    * Must be called before `getPublicJwk`, `getThumbprint`, or `sign`.
    */
   init(): Promise<void>;
