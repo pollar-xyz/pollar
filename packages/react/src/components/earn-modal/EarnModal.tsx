@@ -11,9 +11,11 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
+import { useInheritedLanguage } from '../../language-context';
+import { failureText } from '../../lib/error-text';
 import { useWalletAvailable } from '../../useWalletAvailable';
 import { AmountField } from '../AmountField';
-import { PollarModalFooter } from '../commons';
+import { explorerTxUrl, PollarModalFooter } from '../commons';
 import { buildModalCssVars, modalChrome } from '../modal-theme';
 import { TxStatusHeading, TxStatusView, txHoldsModal, txInProgress, txStatusReview } from '../transaction-modal/TxStatusView';
 import { AssetLogo } from '../tx-review/TxReview';
@@ -30,6 +32,7 @@ import { PollarOverlay } from '../PollarOverlay';
 import { PollarSelect } from '../PollarSelect';
 import { useDeclineOnClose, useInlineConfirmation } from '../../useInlineConfirmation';
 import { NetworkPill } from '../ChainSelect';
+import { dialogProps } from '../dialog-props';
 
 /** Where the earn modal opens: a starting point the user can change. An option the app does not offer is left out. */
 export interface EarnModalOptions {
@@ -60,9 +63,9 @@ const PROVIDER_LABELS: Record<EarnProviderId, string> = {
   defindex: 'DeFindex',
 };
 
-function formatAmount(value: string): string {
+function formatAmount(value: string, language: string): string {
   const n = parseFloat(value);
-  return isNaN(n) ? value : n.toLocaleString(undefined, { maximumFractionDigits: 7 });
+  return isNaN(n) ? value : n.toLocaleString(language, { maximumFractionDigits: 7 });
 }
 
 /** The deposit or withdrawal the user sent, kept for the result once the form clears. */
@@ -97,17 +100,22 @@ function PositionCard({
   rows: Array<{ label: string; value: string | null | undefined }>;
   stale?: boolean | undefined;
 }) {
+  const language = useInheritedLanguage();
   return (
     <div className="pollar-swap-quote pollar-earn-card">
       <div className="pollar-earn-card-head">
         {assetCode && <AssetLogo asset={assetCode} small />}
         <strong className="pollar-earn-card-name">{name}</strong>
-        {typeof apy === 'number' && <span className="pollar-earn-live">{apy.toFixed(2)}% APY</span>}
+        {typeof apy === 'number' && (
+          <span className="pollar-earn-live">
+            {apy.toFixed(2)}% {apyLabel}
+          </span>
+        )}
       </div>
       {rows.map((row) => (
         <div key={row.label} className="pollar-swap-quote-row">
           <span className="pollar-send-hint">{row.label}</span>
-          <span>{row.value == null ? '...' : `${formatAmount(row.value)} ${assetCode}`.trim()}</span>
+          <span>{row.value == null ? '...' : `${formatAmount(row.value, language)} ${assetCode}`.trim()}</span>
         </div>
       ))}
       {typeof apy === 'number' && (
@@ -341,11 +349,9 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
       : network === 'testnet'
         ? 'testnet'
         : 'public';
-  const explorerUrl = !hash
-    ? null
-    : onSolana
-      ? `https://solscan.io/tx/${hash}${network === 'testnet' ? '?cluster=devnet' : ''}`
-      : `https://stellar.expert/explorer/${explorerNetwork}/tx/${hash}`;
+  const explorerUrl = hash
+    ? explorerTxUrl(onSolana ? 'SOLANA' : 'STELLAR', hash, explorerNetwork === 'testnet' ? 'testnet' : 'mainnet')
+    : null;
 
   const isInProgress = txHoldsModal(transaction);
   const inFlight = txInProgress(transaction);
@@ -438,7 +444,7 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
       // Sponsorship is derived automatically from the app config now - no flag.
       const tl = await track(setTrustline({ code: assetCode, issuer: selectedOpportunity.asset.issuer }));
       if (tl.status === 'error') {
-        setFormError(copy.trustlineFailed(assetCode, tl.details ?? copy.unknownError));
+        setFormError(copy.trustlineFailed(assetCode, failureText(tl, language, copy.unknownError)));
         setStep('form');
         return;
       }
@@ -552,7 +558,7 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
         assetCode={assetCode}
         name={copy.positionNow}
         apy={selectedOpportunity.apy}
-        apyLabel="APY"
+        apyLabel={copy.apy}
         rows={[{ label: copy.yourPosition, value: position.balance }]}
       />
     ) : null;
@@ -561,6 +567,7 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
     <PollarOverlay style={overlayStyle} onClick={step !== 'tx' && !isInProgress ? handleClose : undefined}>
       <div
         className="pollar-modal-card pollar-send-modal"
+        {...dialogProps(title)}
         data-theme={theme}
         style={cssVars}
         onClick={(e) => e.stopPropagation()}
@@ -704,7 +711,7 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
                   onChange={setOpportunityId}
                   options={(onSolana ? solanaOpportunities : opportunities).map((o) => ({
                     value: o.id,
-                    label: `${o.name} · ${o.apy.toFixed(2)}% APY`,
+                    label: `${o.name} · ${o.apy.toFixed(2)}% ${copy.apy}`,
                   }))}
                 />
               )}
@@ -734,7 +741,7 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
                 assetCode={assetCode}
                 name={selectedOpportunity.name}
                 apy={selectedOpportunity.apy}
-                apyLabel="APY"
+                apyLabel={copy.apy}
                 rows={[{ label: copy.yourPosition, value: position?.balance }]}
               />
             )}

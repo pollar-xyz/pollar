@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { writeClipboard } from '../../clipboard';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
+import { failureText, thrownText } from '../../lib/error-text';
 import { walletNotReadyReason } from '../../lib/wallet-provisioning';
 import { useChains } from '../../useChains';
 import { modalChrome } from '../modal-theme';
@@ -47,6 +48,7 @@ export function WalletButton() {
   const [copied, setCopied] = useState(false);
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState(false);
+  const [createAccountError, setCreateAccountError] = useState<string | null>(null);
   const [creatingWallet, setCreatingWallet] = useState(false);
   const [createWalletError, setCreateWalletError] = useState<string | null>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -112,14 +114,19 @@ export function WalletButton() {
   async function handleCreateAccount() {
     if (creating) return;
     setCreating(true);
+    setCreateAccountError(null);
     try {
       const res = await getClient().createAccount();
       if (res.status === 'success' || res.status === 'pending') {
         setCreated(true);
         setOpen(false);
         await getClient().refreshBalance();
+      } else if (res.status === 'error') {
+        // The item stays under the reason, so the user can try again.
+        setCreateAccountError(failureText(res, language, copy.createAccountFailed));
       }
-      // On error the item stays, so the user can try again.
+    } catch (err) {
+      setCreateAccountError(thrownText(err, language, copy.createAccountFailed));
     } finally {
       setCreating(false);
     }
@@ -206,6 +213,7 @@ export function WalletButton() {
       {...(appConfig.application?.walletProvisioning === 'NONE' ? {} : { onCreateWallet: handleCreateWallet })}
       notReadyReason={notReadyReason}
       creatingAccount={creating}
+      createAccountError={createAccountError}
       onToggleOpen={() => setOpen((v) => !v)}
       onCreateAccount={handleCreateAccount}
       onCopy={handleCopy}

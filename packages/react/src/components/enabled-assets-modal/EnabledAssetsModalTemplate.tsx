@@ -9,6 +9,7 @@ import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
 import { ENABLED_ASSETS_COPY } from './enabled-assets-copy';
 import { InlineConfirm } from '../confirm-modal/InlineConfirm';
 import { OutcomeIcon } from '../signing-marks';
+import { dialogProps } from '../dialog-props';
 
 type EnabledAssetsCopy = (typeof ENABLED_ASSETS_COPY)['en'];
 
@@ -196,6 +197,7 @@ export function EnabledAssetsModalTemplate({
   return (
     <div
       className="pollar-modal-card pollar-asset-modal"
+      {...dialogProps(copy.title)}
       data-theme={theme}
       style={cssVars}
       onClick={(e) => e.stopPropagation()}
@@ -344,6 +346,7 @@ export function CustomTrustlineModalTemplate({
   return (
     <div
       className="pollar-modal-card pollar-asset-modal"
+      {...dialogProps(copy.customTitle)}
       data-theme={theme}
       style={cssVars}
       onClick={(e) => e.stopPropagation()}

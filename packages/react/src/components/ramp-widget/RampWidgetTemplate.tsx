@@ -61,6 +61,7 @@ import { InlineConfirm } from '../confirm-modal/InlineConfirm';
 import { amountText, rampOrderScreens, type RampScreen } from './ramp-screens';
 import { SaveQrButton } from './SaveQrButton';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
+import { dialogProps } from '../dialog-props';
 
 export type RampStep = 'input' | 'loading_quote' | 'select_route' | 'contact' | 'status' | 'error';
 
@@ -272,12 +273,15 @@ function trustKey(rejection: RampQuoteRejection): string | null {
   return asset ? `${asset.code}:${asset.issuer}` : null;
 }
 
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
 /** Renders again at `at` (ms since epoch), so what lapses then (a signature's button, a payment's code) goes then, not at the next read. */
 function useRenderAt(at: number | null) {
   const [, setTick] = useState(0);
   useEffect(() => {
     if (at === null) return;
-    const timer = setTimeout(() => setTick((n) => n + 1), Math.max(0, at - serverNow()) + 50);
+    // A delay over 2^31 - 1 ms fires at once: a far expiry waits the longest a timer can.
+    const timer = setTimeout(() => setTick((n) => n + 1), Math.min(MAX_TIMER_MS, Math.max(0, at - serverNow()) + 50));
     return () => clearTimeout(timer);
   }, [at]);
 }
@@ -628,6 +632,7 @@ export function RampWidgetTemplate({
   return (
     <div
       className={`pollar-modal-card pollar-ramp-modal ${inline ? 'pollar-modal-card--inline' : ''}`}
+      {...dialogProps(stepTitle[step], inline)}
       style={cssVars}
       onClick={(e) => e.stopPropagation()}
     >

@@ -54,7 +54,8 @@ first file that fails. It runs, in order: `smoke-keys`, `smoke-client`, `smoke-a
 `smoke-form-fields`, `smoke-kyc`, `smoke-kyc-modal`, `smoke-email-code-input`, `smoke-login-modal`,
 `smoke-rn-kyc`, `smoke-rn-adapters`, `smoke-wallet-adapters`, `smoke-rn-ramp`, `smoke-rn-modal-options`, `smoke-ramp-chain-types`,
 `smoke-ramp-client`, `smoke-ramp-stellar-signing`, `smoke-ramp-widget`,
-`smoke-modal-options`, `smoke-host-modal-portal`, `smoke-modal-keyboard`, `smoke-clipboard-explorer`,
+`smoke-modal-options`, `smoke-host-modal-portal`, `smoke-modal-keyboard`, `smoke-modal-details`,
+`smoke-clipboard-explorer`,
 `smoke-custom-ramp`, the
 `test:custom-ramp-example` type check, `smoke-migrate` and `check-comment-ascii`.
 
@@ -543,6 +544,18 @@ Shift+Tab stay inside; the page behind does not scroll and gets its own
 with a signature prompt over a modal it closes neither. Also the modal error
 boundary of `@pollar/react` and `@pollar/react-native`: a modal that throws is
 closed once, after the render.
+
+#### `smoke-modal-details.cjs`
+
+The built templates of `@pollar/react`, mounted in jsdom: a card is a dialog
+with a name (a region when it is shown in the page), a sent transaction links
+to its explorer with the details folded, the swap shows no rate while a quote
+loads and tells two assets with one code apart by their issuer, the send asset
+list answers the arrow keys, Home, End and Escape (which closes the list and
+not the modal), the history with no network says there is nothing to show, and
+a failed Create account says so in the wallet menu. From source: the sentence
+a failure is shown as (`lib/error-text.ts`) and the one reading of a typed send
+amount. From the bundle: the wallet button's rules keep their order.
 
 #### `smoke-rn-ramp.cjs`
 

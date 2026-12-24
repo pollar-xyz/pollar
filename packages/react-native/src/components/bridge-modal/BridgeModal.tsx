@@ -17,6 +17,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
 import { PollarModalFooter } from '../commons';
+import { explorerTxUrl } from '../explorer';
 import { useSurfaceColors } from '../layout';
 import { ActionButton, Card, Choice, Field, Label, useNativeColors } from '../native-ui';
 import { BRIDGE_COPY, type BridgeCopy } from './bridge-copy';
@@ -45,12 +46,8 @@ export interface BridgeModalProps {
 }
 
 const CHAIN_LABEL: Record<BridgeChain, string> = { STELLAR: 'Stellar', SOLANA: 'Solana', POLYGON: 'Polygon' };
-/** Mainnet explorers: the bridge runs on mainnet only. */
-const EXPLORER: Record<BridgeChain, (hash: string) => string> = {
-  STELLAR: (hash) => `https://stellar.expert/explorer/public/tx/${hash}`,
-  SOLANA: (hash) => `https://solscan.io/tx/${hash}`,
-  POLYGON: (hash) => `https://polygonscan.com/tx/${hash}`,
-};
+/** The bridge runs on mainnet only. */
+const explorer = (chain: BridgeChain, hash: string) => explorerTxUrl(chain, hash, 'mainnet');
 const AMOUNT = /^(?:0|[1-9]\d{0,11})(?:\.\d{1,6})?$/;
 const QUOTE_DEBOUNCE_MS = 400;
 
@@ -330,7 +327,7 @@ export function BridgeModal({ onClose, visible = true, initial }: BridgeModalPro
               {
                 label: fill(copy.viewBurn, { chain: names.from }),
                 value: short(transfer.burnTxHash),
-                href: EXPLORER[transfer.fromChain](transfer.burnTxHash),
+                href: explorer(transfer.fromChain, transfer.burnTxHash),
                 copyValue: transfer.burnTxHash,
               },
             ]
@@ -340,7 +337,7 @@ export function BridgeModal({ onClose, visible = true, initial }: BridgeModalPro
               {
                 label: fill(copy.viewMint, { chain: names.to }),
                 value: short(transfer.mintTxHash),
-                href: EXPLORER[transfer.toChain](transfer.mintTxHash),
+                href: explorer(transfer.toChain, transfer.mintTxHash),
                 copyValue: transfer.mintTxHash,
               },
             ]

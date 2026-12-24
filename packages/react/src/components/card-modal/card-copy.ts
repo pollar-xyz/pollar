@@ -26,6 +26,8 @@ export interface CardCopy {
     copy: string;
   };
   notSigned: string;
+  /** A funding from a co-signed wallet whose payment still waits on the device's approval. */
+  awaitingApproval: string;
   title: { addFunds: string; yourCard: string; getCard: string };
   back: string;
   refresh: string;
@@ -203,6 +205,7 @@ export const CARD_COPY: Record<PollarLanguage, CardCopy> = {
       copy: 'Could not copy',
     },
     notSigned: 'The payment was not signed.',
+    awaitingApproval: 'The payment waits for your approval on this device.',
     title: { addFunds: 'Add funds', yourCard: 'Your card', getCard: 'Get a card' },
     back: 'Back',
     refresh: 'Refresh',
@@ -212,7 +215,7 @@ export const CARD_COPY: Record<PollarLanguage, CardCopy> = {
     defaultCardName: (provider) => `a ${provider} card`,
     intro: (card, signedIn) =>
       `Get ${card} funded from your wallet${signedIn ? '' : ' once you sign in'}. You will verify your identity first; it takes a few minutes.`,
-    stepsDone: (completed, total) => `${completed} of ${total} steps done`,
+    stepsDone: (completed, total) => `${completed} of ${total} ${total === 1 ? 'step' : 'steps'} done`,
     starting: 'Starting...',
     continue: 'Continue',
     start: 'Start',
@@ -377,6 +380,7 @@ export const CARD_COPY: Record<PollarLanguage, CardCopy> = {
       copy: 'No se pudo copiar',
     },
     notSigned: 'El pago no fue firmado.',
+    awaitingApproval: 'El pago espera tu aprobación en este dispositivo.',
     title: { addFunds: 'Agregar fondos', yourCard: 'Tu tarjeta', getCard: 'Obtén una tarjeta' },
     back: 'Volver',
     refresh: 'Actualizar',
@@ -386,7 +390,7 @@ export const CARD_COPY: Record<PollarLanguage, CardCopy> = {
     defaultCardName: (provider) => `una tarjeta ${provider}`,
     intro: (card, signedIn) =>
       `Obtén ${card} con fondos de tu billetera${signedIn ? '' : ' cuando inicies sesión'}. Primero verificarás tu identidad; toma unos minutos.`,
-    stepsDone: (completed, total) => `${completed} de ${total} pasos completados`,
+    stepsDone: (completed, total) => `${completed} de ${total} ${total === 1 ? 'paso completado' : 'pasos completados'}`,
     starting: 'Iniciando...',
     continue: 'Continuar',
     start: 'Comenzar',
@@ -551,6 +555,7 @@ export const CARD_COPY: Record<PollarLanguage, CardCopy> = {
       copy: 'Não foi possível copiar',
     },
     notSigned: 'O pagamento não foi assinado.',
+    awaitingApproval: 'O pagamento aguarda sua aprovação neste dispositivo.',
     title: { addFunds: 'Adicionar fundos', yourCard: 'Seu cartão', getCard: 'Obtenha um cartão' },
     back: 'Voltar',
     refresh: 'Atualizar',
@@ -560,7 +565,7 @@ export const CARD_COPY: Record<PollarLanguage, CardCopy> = {
     defaultCardName: (provider) => `um cartão ${provider}`,
     intro: (card, signedIn) =>
       `Obtenha ${card} com fundos da sua carteira${signedIn ? '' : ' assim que você entrar'}. Primeiro você vai verificar sua identidade; leva alguns minutos.`,
-    stepsDone: (completed, total) => `${completed} de ${total} etapas concluídas`,
+    stepsDone: (completed, total) => `${completed} de ${total} ${total === 1 ? 'etapa concluída' : 'etapas concluídas'}`,
     starting: 'Iniciando...',
     continue: 'Continuar',
     start: 'Começar',

@@ -7,6 +7,7 @@ import { NetworkPill } from '../ChainSelect';
 import { CopyButton, cropAddress, explorerTxUrl, PollarModalFooter } from '../commons';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
 import { TX_HISTORY_COPY } from './tx-history-copy';
+import { dialogProps } from '../dialog-props';
 
 type TxHistoryCopy = (typeof TX_HISTORY_COPY)['en'];
 
@@ -22,6 +23,8 @@ export interface TxHistoryModalTemplateProps {
   /** Networks the user holds a wallet on; the first one is the default. */
   chains: WalletChain[];
   selectedChain: WalletChain | null;
+  /** Where the read of the app's networks stands. With no network there is nothing to load, and Refresh has no effect. */
+  chainsStatus?: 'loading' | 'ready' | 'error';
   /** Address of the wallet on {@link selectedChain}. */
   walletAddress: string;
   onSelectChain: (chain: WalletChain) => void;
@@ -41,8 +44,8 @@ function StatusBadge({ status, copy }: { status: TxHistoryRecord['status']; copy
   );
 }
 
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+function formatDate(iso: string, language: string): string {
+  return new Date(iso).toLocaleDateString(language, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 /** Shorten a long identifier (issuer, hash, address) to `head...tail`. */
@@ -126,6 +129,7 @@ export function TxHistoryModalTemplate({
   txHistory,
   offset,
   chains,
+  chainsStatus,
   selectedChain,
   walletAddress,
   onSelectChain,
@@ -149,6 +153,7 @@ export function TxHistoryModalTemplate({
   return (
     <div
       className="pollar-modal-card pollar-hist-modal"
+      {...dialogProps(copy.title)}
       data-theme={theme}
       style={cssVars}
       onClick={(e) => e.stopPropagation()}
@@ -200,7 +205,17 @@ export function TxHistoryModalTemplate({
       )}
 
       <div className="pollar-hist-list">
-        {txHistory.step === 'idle' && <div className="pollar-modal-empty">{copy.idle}</div>}
+        {txHistory.step === 'idle' && (
+          <div className="pollar-modal-empty">
+            {selectedChain
+              ? copy.idle
+              : chainsStatus === 'loading'
+                ? copy.loading
+                : chainsStatus === 'error'
+                  ? copy.loadFailed
+                  : copy.empty}
+          </div>
+        )}
         {isLoading && (
           <div className="pollar-loading-block">
             <div className="pollar-spinner" />
@@ -271,7 +286,7 @@ export function TxHistoryModalTemplate({
               </span>
 
               <div className="pollar-hist-item-footer">
-                <span>{formatDate(record.createdAt)}</span>
+                <span>{formatDate(record.createdAt, language)}</span>
                 {hash && (
                   <>
                     <span className="pollar-hist-item-dot">·</span>

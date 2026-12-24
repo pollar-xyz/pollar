@@ -50,6 +50,7 @@ const STEPS = [
   ['node', 'tests/smoke-modal-options.cjs'],
   ['node', 'tests/smoke-host-modal-portal.cjs'],
   ['node', 'tests/smoke-modal-keyboard.cjs'],
+  ['node', 'tests/smoke-modal-details.cjs'],
   ['node', 'tests/smoke-clipboard-explorer.cjs'],
   ['node', 'tests/smoke-custom-ramp.cjs'],
   ['npm', 'run', 'test:custom-ramp-example'],

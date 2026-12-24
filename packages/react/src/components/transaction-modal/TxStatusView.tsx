@@ -242,6 +242,12 @@ export function TxStatusView({
                 {outcomeNote.text}
               </p>
             )}
+            {/* Unfolded, the details carry the same link under the hash. */}
+            {isSuccess && explorerUrl && !(review && showXdr) && (
+              <a className="pollar-txr-link" href={explorerUrl} target="_blank" rel="noopener noreferrer">
+                {TX_REVIEW_COPY[language].viewOnExplorer}
+              </a>
+            )}
           </div>
         )
       )}

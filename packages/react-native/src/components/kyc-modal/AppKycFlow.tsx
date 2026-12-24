@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { usePollar } from '../../context';
 import { RegistryCheckModal } from '../registry-check-modal/RegistryCheckModal';
 import { RequirementFormModal } from '../requirement-form-modal/RequirementFormModal';
-import { KycModal } from './KycModal';
+import { KycLoadingModal, KycModal } from './KycModal';
 
 interface AppKycFlowProps {
   onClose: () => void;
@@ -96,7 +96,7 @@ export function AppKycFlow({ onClose, country, level, onApproved }: AppKycFlowPr
     void load();
   }, [load]);
 
-  if (state.kind === 'loading') return null;
+  if (state.kind === 'loading') return <KycLoadingModal onClose={onClose} />;
 
   if (state.kind === 'options') {
     return (

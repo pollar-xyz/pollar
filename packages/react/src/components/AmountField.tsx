@@ -36,10 +36,10 @@ export interface AmountFieldProps {
 }
 
 // An unreadable chain shows a dash, never 0: a wallet that failed to load must not look empty.
-export function formatAvailable(available: string | null): string {
+export function formatAvailable(available: string | null, language?: string): string {
   if (available === null) return '—';
   const n = parseFloat(available);
-  return isNaN(n) ? available : n.toLocaleString(undefined, { maximumFractionDigits: 7 });
+  return isNaN(n) ? available : n.toLocaleString(language, { maximumFractionDigits: 7 });
 }
 
 export function AmountField({
@@ -68,7 +68,7 @@ export function AmountField({
         </label>
         {showBalance && (
           <span className="pollar-send-hint">
-            {copy.available} {formatAvailable(available)} {unit ?? ''}
+            {copy.available} {formatAvailable(available, language)} {unit ?? ''}
           </span>
         )}
       </div>

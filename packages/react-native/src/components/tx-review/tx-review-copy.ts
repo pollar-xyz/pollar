@@ -158,7 +158,7 @@ export const TX_REVIEW_COPY: Record<
       approveAmount: (amount) => `Permite mover ${amount}`,
       approveUpTo: (amount) => `Permite mover hasta ${amount}`,
       approveAll: (asset) => `Permite mover tus ${asset}`,
-      swap: (from, to) => `Cambiar ${from} por ${to}`,
+      swap: (from, to) => `Intercambiar ${from} por ${to}`,
       payment: (amount, to) => `Pagar ${amount} a ${to}`,
       createAccount: 'Crear una cuenta',
       activateWallet: 'Activa tu billetera',

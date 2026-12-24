@@ -2,15 +2,14 @@
 
 import { useMemo, useState } from 'react';
 import type { InteractiveAuthAdapter, PollarLanguage } from '@pollar/core';
-import { ModalLogo, ModalStatusBanner, PollarModalFooter } from '../commons';
+import { ModalLogo, ModalStatusBanner, PollarModalFooter, type StateStatus } from '../commons';
 import { EmailCodeInput } from './EmailCodeInput';
 import { GithubButton } from './GithubButton';
 import { GoogleButton } from './GoogleButton';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
 import { LOGIN_COPY } from './login-copy';
 import { CloseButton } from './LoginModalTemplate';
-
-type StateStatus = 'NONE' | 'LOADING' | 'SUCCESS' | 'ERROR';
+import { dialogProps } from '../dialog-props';
 
 interface PrivyLoginSubmodalProps {
   /** The interactive adapter whose login (email/oauth) we drive. */
@@ -132,6 +131,7 @@ export function PrivyLoginSubmodal({
   return (
     <div
       className={`pollar-modal-card pollar-modal ${inline ? 'pollar-modal-card--inline' : ''}`}
+      {...dialogProps(appName, inline)}
       style={cssVars}
       onClick={(e) => e.stopPropagation()}
     >

@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { PollarModalFooter } from '../commons';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
 import { RECOVERY_COPY } from './recovery-copy';
+import { dialogProps } from '../dialog-props';
 
 export type RecoveryView = 'overview' | 'email' | 'export' | 'recover-email';
 
@@ -391,6 +392,7 @@ export function RecoveryModalTemplate(p: RecoveryModalTemplateProps) {
   return (
     <div
       className="pollar-modal-card pollar-recovery-modal"
+      {...dialogProps(copy.title)}
       data-theme={p.theme}
       style={cssVars}
       onClick={(e) => e.stopPropagation()}

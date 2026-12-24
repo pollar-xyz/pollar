@@ -19,6 +19,7 @@ import { TX_REVIEW_COPY } from '../tx-review/tx-review-copy';
 import type { TxReviewData } from '../tx-review/tx-review-model';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
 import { SWAP_COPY } from './swap-copy';
+import { dialogProps } from '../dialog-props';
 
 type SwapCopy = (typeof SWAP_COPY)[PollarLanguage];
 
@@ -85,10 +86,10 @@ const CHAIN_LABELS: Record<SwapChain | SwapDestinationChain, string> = {
   POLYGON: 'Polygon',
 };
 
-function formatAmount(value: string | undefined): string {
+function formatAmount(value: string | undefined, language: string): string {
   if (value === undefined) return '—';
   const n = parseFloat(value);
-  return isNaN(n) ? value : n.toLocaleString(undefined, { maximumFractionDigits: 7 });
+  return isNaN(n) ? value : n.toLocaleString(language, { maximumFractionDigits: 7 });
 }
 
 /** Decimal division for display only. All intermediate arithmetic stays in BigInt. */
@@ -138,6 +139,11 @@ function AssetPill({
   const selected = options.find((option) => assetOptionKey(option) === value);
   const appAssets = options.filter((option) => option.enabledInApp);
   const otherAssets = options.filter((option) => !option.enabledInApp);
+  // Two assets can share a code: those are told apart by their issuer, mint or contract.
+  const labelOf = (option: SwapAssetOption) =>
+    option.issuer && options.some((other) => other !== option && other.code === option.code)
+      ? `${option.code} · ${option.issuer.slice(0, 4)}...${option.issuer.slice(-4)}`
+      : option.code;
 
   return (
     <label className="pollar-swap-asset-pill-wrap">
@@ -152,11 +158,11 @@ function AssetPill({
         options={[
           {
             label: copy.appAssets,
-            options: appAssets.map((option) => ({ value: assetOptionKey(option), label: option.code })),
+            options: appAssets.map((option) => ({ value: assetOptionKey(option), label: labelOf(option) })),
           },
           {
             label: copy.otherAssets,
-            options: otherAssets.map((option) => ({ value: assetOptionKey(option), label: option.code })),
+            options: otherAssets.map((option) => ({ value: assetOptionKey(option), label: labelOf(option) })),
           },
         ]}
       />
@@ -346,7 +352,8 @@ export function SwapModalTemplate({
     !quoteLoading &&
     !usdcAcross &&
     !isLoadingData;
-  const rate = quote && amount ? formatRate(quote.amountOut, amount) : null;
+  // While a quote loads, the one on screen belongs to the amount or the pair before it.
+  const rate = quote && amount && !quoteLoading ? formatRate(quote.amountOut, amount) : null;
   const title = step === 'form' ? copy.title : txTitle;
 
   const selectSell = (key: string) => {
@@ -360,6 +367,7 @@ export function SwapModalTemplate({
   return (
     <div
       className={`pollar-modal-card pollar-swap-modal ${inline ? 'pollar-modal-card--inline' : ''}`}
+      {...dialogProps(title, inline)}
       data-theme={theme}
       style={cssVars}
       onClick={(event) => event.stopPropagation()}
@@ -465,7 +473,10 @@ export function SwapModalTemplate({
               <div className="pollar-swap-panel-foot">
                 <span className="pollar-swap-balance">
                   {copy.balance}{' '}
-                  {formatAmount(sellOptions.some((o) => assetOptionKey(o) === sellKey) ? selectedSell?.available : undefined)}
+                  {formatAmount(
+                    sellOptions.some((o) => assetOptionKey(o) === sellKey) ? selectedSell?.available : undefined,
+                    language,
+                  )}
                 </span>
                 <span aria-hidden>·</span>
                 <button
@@ -507,7 +518,7 @@ export function SwapModalTemplate({
                   {quoteLoading ? (
                     <span className="pollar-spinner pollar-spinner-sm" />
                   ) : quote ? (
-                    `~${formatAmount(quote.amountOut)}`
+                    `~${formatAmount(quote.amountOut, language)}`
                   ) : (
                     '—'
                   )}
@@ -523,7 +534,7 @@ export function SwapModalTemplate({
               </div>
               <div className="pollar-swap-panel-foot">
                 <span className="pollar-swap-balance">
-                  {copy.balance} {formatAmount(selectedBuy?.available)}
+                  {copy.balance} {formatAmount(selectedBuy?.available, language)}
                 </span>
               </div>
             </section>
@@ -649,7 +660,7 @@ export function SwapModalTemplate({
                   <div className="pollar-swap-quote-row">
                     <span>{copy.minimumReceived}</span>
                     <strong>
-                      {formatAmount(quote.minReceived)} {selectedBuy?.code}
+                      {formatAmount(quote.minReceived, language)} {selectedBuy?.code}
                     </strong>
                   </div>
                   <div className="pollar-swap-quote-row">

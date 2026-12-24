@@ -245,6 +245,8 @@ export function CardModal({ onClose, initial }: CardModalProps) {
   const confirmation = useInlineConfirmation(busy === 'fund-send');
   // The funding sent from this panel: its outcome strip sits under the button that sent it.
   const [sentFundingId, setSentFundingId] = useState<string | null>(null);
+  // The funding whose payment the device has not approved yet: nothing moves until it does.
+  const [unapprovedFundingId, setUnapprovedFundingId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const revealTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mounted = useRef(true);
@@ -503,6 +505,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
         }
         setFundings((cur) => [outcome.funding, ...(cur ?? []).filter((f) => f.id !== outcome.funding.id)]);
         setSentFundingId(outcome.funding.id);
+        setUnapprovedFundingId(outcome.status === 'cosign_pending' ? outcome.funding.id : null);
         setFundAmount('');
         initial?.onFunded?.(outcome.funding);
       },
@@ -949,7 +952,9 @@ export function CardModal({ onClose, initial }: CardModalProps) {
                       <Text style={{ color: colors.text, fontSize: 13 }}>
                         {tx.merchantName ?? copy.txLabels[tx.type] ?? tx.type}
                       </Text>
-                      <Text style={{ color: colors.muted, fontSize: 11 }}>{new Date(tx.occurredAt).toLocaleDateString()}</Text>
+                      <Text style={{ color: colors.muted, fontSize: 11 }}>
+                        {new Date(tx.occurredAt).toLocaleDateString(language)}
+                      </Text>
                     </View>
                     <Text style={{ color: tx.direction === 'credit' ? '#15803d' : colors.text, fontSize: 13 }}>
                       {tx.direction === 'credit' ? '+' : tx.direction === 'debit' ? '-' : ''}
@@ -1028,6 +1033,9 @@ export function CardModal({ onClose, initial }: CardModalProps) {
                             {f.error === CREDIT_DELAYED ? copy.fundingProblem.delayed : state?.hint}
                           </Text>
                         )}
+                        {step === 1 && unapprovedFundingId === f.id && (
+                          <Text style={{ color: colors.muted, fontSize: 12 }}>{copy.awaitingApproval}</Text>
+                        )}
                         {failed && (
                           <Text style={{ color: colors.muted, fontSize: 12 }}>{fundingProblemText(f.error, copy)}</Text>
                         )}
@@ -1057,7 +1065,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
                               </Text>
                             )}
                             <Text style={{ color: colors.muted, fontSize: 11 }}>
-                              {new Date(f.createdAt).toLocaleString()}
+                              {new Date(f.createdAt).toLocaleString(language)}
                               {f.status === 'FAILED' ? ` ${fundingProblemText(f.error, copy)}` : ''}
                             </Text>
                           </View>

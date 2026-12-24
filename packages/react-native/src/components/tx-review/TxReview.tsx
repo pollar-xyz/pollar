@@ -57,25 +57,29 @@ function CopyButton({
   colors: Colors;
 }) {
   const copy = COMMONS_COPY[language];
-  const [copied, setCopied] = useState(false);
+  const [outcome, setOutcome] = useState<'copied' | 'failed' | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
+  // A refused write says so in the button, for as long as a copy does.
+  const show = (next: 'copied' | 'failed') => {
+    setOutcome(next);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setOutcome(null), 1500);
+  };
+  const label = outcome === 'copied' ? copy.copied : outcome === 'failed' ? copy.copyFailed : copy.copy;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={copied ? copy.copied : copy.copy}
+      accessibilityLabel={label}
+      accessibilityLiveRegion="polite"
       hitSlop={8}
       onPress={() =>
         void copyText(value)
-          .then(() => {
-            setCopied(true);
-            clearTimeout(timer.current);
-            timer.current = setTimeout(() => setCopied(false), 1500);
-          })
-          .catch(() => undefined)
+          .then(() => show('copied'))
+          .catch(() => show('failed'))
       }
     >
-      <Text style={[styles.copyLabel, { color: colors.accent }]}>{copied ? copy.copied : copy.copy}</Text>
+      <Text style={[styles.copyLabel, { color: colors.accent }]}>{label}</Text>
     </Pressable>
   );
 }

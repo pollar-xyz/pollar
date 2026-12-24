@@ -16,6 +16,8 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
+import { explorerTxUrl } from '../commons';
+import { thrownText } from '../../lib/error-text';
 import '../shared.css';
 import '../transaction-modal/TransactionModal.css';
 import { txHoldsModal, txInProgress } from '../transaction-modal/TxStatusView';
@@ -82,8 +84,8 @@ type AssetLike = { type: 'native' | 'credit_alphanum4' | 'credit_alphanum12'; co
 
 function toRef(a: AssetLike): SwapQuoteParams['sellAsset'] {
   if (a.type === 'native') return { type: 'native' };
-  if (a.type === 'credit_alphanum4') return { type: 'credit_alphanum4', code: a.code, issuer: a.issuer! };
-  return { type: 'credit_alphanum12', code: a.code, issuer: a.issuer! };
+  if (a.type === 'credit_alphanum4') return { type: 'credit_alphanum4', code: a.code, issuer: a.issuer ?? '' };
+  return { type: 'credit_alphanum12', code: a.code, issuer: a.issuer ?? '' };
 }
 
 /** Solana's native SOL is swapped as wrapped SOL, 9 decimals. */
@@ -337,7 +339,7 @@ export function SwapModal({ onClose, initial, inline = false }: SwapModalProps) 
         code: a.code,
         issuer: a.issuer,
         decimals: a.decimals,
-        available: solanaAvailable(a.issuer!),
+        available: solanaAvailable(a.issuer ?? ''),
         enabledInApp: true,
       })),
   ];
@@ -351,8 +353,8 @@ export function SwapModal({ onClose, initial, inline = false }: SwapModalProps) 
       issuer: a.issuer,
       decimals: a.decimals,
       available:
-        balances.find((b) => b.chain === destination && b.issuer?.toLowerCase() === a.issuer!.toLowerCase())?.available ??
-        undefined,
+        balances.find((b) => b.chain === destination && b.issuer?.toLowerCase() === (a.issuer ?? '').toLowerCase())
+          ?.available ?? undefined,
       enabledInApp: true,
     }));
 
@@ -563,7 +565,7 @@ export function SwapModal({ onClose, initial, inline = false }: SwapModalProps) 
         if (!cancelled) {
           setQuotes([]);
           setSolanaQuotes([]);
-          setQuoteError(e instanceof Error ? e.message : copy.quoteFailed);
+          setQuoteError(thrownText(e, language, copy.quoteFailed));
         }
       } finally {
         if (!cancelled) setQuoteLoading(false);
@@ -622,11 +624,7 @@ export function SwapModal({ onClose, initial, inline = false }: SwapModalProps) 
       : network === 'testnet'
         ? 'testnet'
         : 'public';
-  const explorerUrl = !hash
-    ? null
-    : chain === 'SOLANA'
-      ? `https://solscan.io/tx/${hash}${network === 'testnet' ? '?cluster=devnet' : ''}`
-      : `https://stellar.expert/explorer/${explorerNetwork}/tx/${hash}`;
+  const explorerUrl = hash ? explorerTxUrl(chain, hash, explorerNetwork === 'testnet' ? 'testnet' : 'mainnet') : null;
 
   // A Solana swap's transaction carries no build to review: once the confirmation is answered, the
   // review is read from the quote that was sent, so the step keeps saying what is being signed.
@@ -674,12 +672,12 @@ export function SwapModal({ onClose, initial, inline = false }: SwapModalProps) 
               ? 'failed'
               : 'pending';
     const destinationHash = settlement.value?.destinationTxHash ?? null;
-    const scan = network === 'testnet' ? 'https://amoy.polygonscan.com' : 'https://polygonscan.com';
     return {
       kind,
       text: copy.settlement[kind](chainName),
       address: settlement.value?.destinationAddress ?? null,
-      explorerUrl: destinationHash && settlement.chain === 'POLYGON' ? `${scan}/tx/${destinationHash}` : null,
+      explorerUrl:
+        destinationHash && settlement.chain === 'POLYGON' ? explorerTxUrl('POLYGON', destinationHash, network) : null,
     };
   })();
   const isInProgress = txHoldsModal(transaction);

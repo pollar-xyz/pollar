@@ -4,7 +4,6 @@ import {
   isPollarApiError,
   isPollarNetworkError,
   startBackoffPoll,
-  transactionErrorMessage,
   type CardBalance,
   type CardDepositAddress,
   type CardFunding,
@@ -24,6 +23,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
+import { failureText } from '../../lib/error-text';
 import { useChains } from '../../useChains';
 import { useWalletAvailable } from '../../useWalletAvailable';
 import { seededAmount } from '../../modal-options';
@@ -48,6 +48,7 @@ import { PollarSelect } from '../PollarSelect';
 import { useInlineConfirmation } from '../../useInlineConfirmation';
 import { InlineConfirm } from '../confirm-modal/InlineConfirm';
 import { OutcomeIcon } from '../signing-marks';
+import { dialogProps } from '../dialog-props';
 
 /** Where the card modal opens: a starting point the user can change. An option the user cannot use is left out. */
 export interface CardModalOptions {
@@ -138,7 +139,7 @@ function groupPan(pan: string): string {
     .trim();
 }
 
-/** The provider's own words when it rejected something; our code otherwise. */
+/** The catalog's sentence for a code it knows, then the provider's own words, then `fallback`: never a bare code. */
 function errorText(e: unknown, fallback: string, copy: CardCopy, language: PollarLanguage): string {
   if (isPollarApiError(e)) {
     const known = copy.errors[e.code];
@@ -159,8 +160,7 @@ function errorText(e: unknown, fallback: string, copy: CardCopy, language: Polla
     const message = e.body.message;
     if (typeof message === 'string' && message) return message;
     // A funding payment that could not be signed or sent fails with a transaction code: its sentence, when it has one.
-    const signing = transactionErrorMessage(e.code, e.details, language);
-    return signing === transactionErrorMessage(null, null, language) ? e.code : signing;
+    return failureText(e, language, fallback);
   }
   if (isPollarNetworkError(e)) return copy.networkError;
   return e instanceof Error && e.message ? e.message : fallback;
@@ -207,6 +207,8 @@ export function CardModal({ onClose, initial }: CardModalProps) {
   const confirmation = useInlineConfirmation(busy === 'fund-send');
   // The funding sent from this panel: its outcome strip sits under the button that sent it.
   const [sentFundingId, setSentFundingId] = useState<string | null>(null);
+  // The funding whose payment the device has not approved yet: nothing moves until it does.
+  const [unapprovedFundingId, setUnapprovedFundingId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const revealTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -474,6 +476,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
         }
         setFundings((cur) => [outcome.funding, ...(cur ?? []).filter((f) => f.id !== outcome.funding.id)]);
         setSentFundingId(outcome.funding.id);
+        setUnapprovedFundingId(outcome.status === 'cosign_pending' ? outcome.funding.id : null);
         setFundAmount('');
         initial?.onFunded?.(outcome.funding);
       },
@@ -630,6 +633,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
     <PollarOverlay style={overlayStyle} onClick={busy === 'fund-send' ? undefined : onClose}>
       <div
         className="pollar-modal-card pollar-card-modal"
+        {...dialogProps(title)}
         data-theme={theme}
         style={cssVars}
         onClick={(e) => e.stopPropagation()}
@@ -940,7 +944,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
                   <div>
                     {tx.merchantName ?? copy.txLabels[tx.type] ?? tx.type}
                     <span className="pollar-card-tx-meta">
-                      {new Date(tx.occurredAt).toLocaleDateString()}
+                      {new Date(tx.occurredAt).toLocaleDateString(language)}
                       {tx.merchantName ? ` · ${copy.txLabels[tx.type] ?? tx.type}` : ''}
                       {purchaseStatus && purchaseStatus !== 'completed' ? ` · ${purchaseStatus}` : ''}
                     </span>
@@ -1024,6 +1028,9 @@ export function CardModal({ onClose, initial }: CardModalProps) {
                         {f.error === CREDIT_DELAYED ? copy.fundingProblem.delayed : state?.hint}
                       </p>
                     )}
+                    {step === 1 && unapprovedFundingId === f.id && (
+                      <p className="pollar-outcome-note">{copy.awaitingApproval}</p>
+                    )}
                     {failed && <p className="pollar-outcome-note">{fundingProblemText(f.error, copy)}</p>}
                   </div>
                 );
@@ -1051,7 +1058,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
                           </span>
                         )}
                         <span className="pollar-card-tx-meta">
-                          {new Date(f.createdAt).toLocaleString()}
+                          {new Date(f.createdAt).toLocaleString(language)}
                           {f.status === 'FAILED' ? ` · ${fundingProblemText(f.error, copy)}` : ''}
                         </span>
                       </div>

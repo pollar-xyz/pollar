@@ -2,15 +2,14 @@
 
 import { useInheritedLanguage } from '../../language-context';
 import { AUTH_ERROR_CODES, AuthState, authStateErrorMessage, type PollarLanguage, WalletId } from '@pollar/core';
-
-type StateStatus = 'NONE' | 'LOADING' | 'SUCCESS' | 'ERROR';
 import { useState } from 'react';
-import { ModalLogo, ModalStatusBanner, PollarModalFooter } from '../commons';
+import { ModalLogo, ModalStatusBanner, PollarModalFooter, type StateStatus } from '../commons';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
 import { EmailCodeInput } from './EmailCodeInput';
 import { GithubButton } from './GithubButton';
 import { GoogleButton } from './GoogleButton';
 import { LOGIN_COPY } from './login-copy';
+import { dialogProps } from '../dialog-props';
 
 // Re-exported from its old home so consumers that imported it from this module
 // (the dashboard's branding preview, among others) keep working.
@@ -237,6 +236,7 @@ export function LoginModalTemplate({
   return (
     <div
       className={`pollar-modal-card pollar-modal ${inline ? 'pollar-modal-card--inline' : ''}`}
+      {...dialogProps(appName, inline)}
       style={cssVars}
       onClick={(e) => e.stopPropagation()}
     >
@@ -430,6 +430,7 @@ export function LoginModalStatus({
   return (
     <div
       className={`pollar-modal-card pollar-modal ${inline ? 'pollar-modal-card--inline' : ''}`}
+      {...dialogProps(appName, inline)}
       style={cssVars}
       onClick={(e) => e.stopPropagation()}
     >

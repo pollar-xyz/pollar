@@ -39,6 +39,7 @@ export const EARN_COPY: Record<
     unknownError: string;
     network: string;
     opportunity: string;
+    apy: string;
     apyAfterFees: string;
     profit: string;
     stale: string;
@@ -87,6 +88,7 @@ export const EARN_COPY: Record<
     unknownError: 'unknown error',
     network: 'Network',
     opportunity: 'Opportunity',
+    apy: 'APY',
     apyAfterFees: 'APY after fees',
     profit: 'Earned after fees',
     stale: 'Last known figures; they refresh on their own.',
@@ -135,6 +137,7 @@ export const EARN_COPY: Record<
     unknownError: 'error desconocido',
     network: 'Red',
     opportunity: 'Oportunidad',
+    apy: 'APY',
     apyAfterFees: 'APY después de comisiones',
     profit: 'Ganado después de comisiones',
     stale: 'Últimas cifras conocidas; se actualizan solas.',
@@ -183,6 +186,7 @@ export const EARN_COPY: Record<
     unknownError: 'erro desconhecido',
     network: 'Rede',
     opportunity: 'Oportunidade',
+    apy: 'APY',
     apyAfterFees: 'APY após taxas',
     profit: 'Ganho após taxas',
     stale: 'Últimos valores conhecidos; eles se atualizam sozinhos.',

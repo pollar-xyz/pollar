@@ -1377,11 +1377,6 @@ function solanaSwapReview(
     TX_REVIEW_COPY[language],
   );
 }
-function earnExplorerUrl(chain: WalletChain, network: string, hash: string): string {
-  return chain === 'SOLANA'
-    ? `https://solscan.io/tx/${hash}${network === 'testnet' ? '?cluster=devnet' : ''}`
-    : `https://stellar.expert/explorer/${network === 'testnet' ? 'testnet' : 'public'}/tx/${hash}`;
-}
 /** The opportunity by its name, with the asset's logo next to it. */
 function EarnOpportunityName({ asset, name }: { asset: string; name: string }) {
   const { theme = 'light', accentColor = '#005DB4' } = usePollar().styles;
@@ -1630,9 +1625,7 @@ export function EarnPanel({ initial }: { initial?: EarnModalOptions | undefined 
       <TransactionStatus
         review={submission ? reviewForEarn(submission, reviewCopy) : undefined}
         successMessage={submission ? earnOutcome(submission, reviewCopy) : undefined}
-        explorerUrl={
-          submission && p.tx.step === 'success' ? earnExplorerUrl(submission.chain, p.network, p.tx.hash) : undefined
-        }
+        explorerUrl={submission && p.tx.step === 'success' ? explorerTxUrl(submission.chain, p.tx.hash, p.network) : undefined}
       />
       <ActionState action={action} />
     </Card>

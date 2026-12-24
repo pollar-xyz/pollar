@@ -13,6 +13,7 @@ import { NetworkPill, resolveChain } from '../ChainSelect';
 import { BusyOverlay, CopyButton, cropAddress, PollarModalFooter, RefreshIcon, useStickyData } from '../commons';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
 import { WALLET_BALANCE_COPY } from './wallet-balance-copy';
+import { dialogProps } from '../dialog-props';
 
 type WalletBalanceCopy = (typeof WALLET_BALANCE_COPY)['en'];
 
@@ -23,11 +24,11 @@ type WalletBalanceCopy = (typeof WALLET_BALANCE_COPY)['en'];
 //
 // A null balance means the chain could not be read. It renders as a dash, never
 // as 0.0000000 - a wallet that failed to load must not look empty.
-function formatBalance(balance: string | null, decimals = 7): string {
+function formatBalance(balance: string | null, decimals = 7, language?: string): string {
   if (balance === null) return '—';
   const digits = Math.min(decimals, 7);
   const n = parseFloat(balance);
-  return isNaN(n) ? balance : n.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return isNaN(n) ? balance : n.toLocaleString(language, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
 /** A testnet faucet for a given asset: where to top it up, and the link text. */
@@ -77,6 +78,7 @@ function BalanceItem({
   metadata?: EnabledAssetRecord | undefined;
   copy: WalletBalanceCopy;
 }) {
+  const language = useInheritedLanguage();
   const balanceDiffers = record.balance !== record.available;
   const secondary = metadata?.name ?? (record.issuer ? cropAddress(record.issuer) : copy.nativeAsset);
   return (
@@ -105,10 +107,10 @@ function BalanceItem({
         )}
       </div>
       <div className="pollar-bal-amounts">
-        <span className="pollar-bal-amount">{formatBalance(record.balance, record.decimals)}</span>
+        <span className="pollar-bal-amount">{formatBalance(record.balance, record.decimals, language)}</span>
         {balanceDiffers && (
           <span className="pollar-bal-available">
-            {copy.available.replace('{amount}', formatBalance(record.available, record.decimals))}
+            {copy.available.replace('{amount}', formatBalance(record.available, record.decimals, language))}
           </span>
         )}
       </div>
@@ -171,7 +173,13 @@ export function WalletBalanceModalTemplate({
   const showFaucets = selectedChain === 'SOLANA' && network === 'testnet';
 
   return (
-    <div className="pollar-modal-card pollar-bal-modal" data-theme={theme} style={cssVars} onClick={(e) => e.stopPropagation()}>
+    <div
+      className="pollar-modal-card pollar-bal-modal"
+      {...dialogProps(copy.title)}
+      data-theme={theme}
+      style={cssVars}
+      onClick={(e) => e.stopPropagation()}
+    >
       {isLoading && data && <BusyOverlay label={copy.refreshing} />}
 
       <div className="pollar-modal-header">

@@ -15,6 +15,7 @@ import '../cosign-modal/CosignModal.css';
 import { TitleMark } from '../signing-marks';
 import { confirmationReview } from './confirmation-review';
 import { PollarOverlay } from '../PollarOverlay';
+import { dialogProps } from '../dialog-props';
 
 export interface ConfirmModalProps {
   confirmation: PendingConfirmation;
@@ -59,6 +60,7 @@ export function ConfirmModal({ confirmation }: ConfirmModalProps) {
     <PollarOverlay style={overlayStyle}>
       <div
         className="pollar-modal-card pollar-cosign-modal"
+        {...dialogProps(confirmingClose ? copy.closeTitle : review.title)}
         data-theme={theme}
         style={cssVars}
         onClick={(e) => e.stopPropagation()}

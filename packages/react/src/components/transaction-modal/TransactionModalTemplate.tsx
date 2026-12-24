@@ -7,6 +7,7 @@ import { PollarModalFooter } from '../commons';
 import { TRANSACTION_COPY } from './transaction-copy';
 import { TxStatusHeading, TxStatusView, txStatusReview } from './TxStatusView';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
+import { dialogProps } from '../dialog-props';
 
 export interface TransactionModalTemplateProps {
   theme: string;
@@ -54,7 +55,13 @@ export function TransactionModalTemplate({
   const copy = TRANSACTION_COPY[language];
 
   return (
-    <div className="pollar-modal-card pollar-tx-modal" data-theme={theme} style={cssVars} onClick={(e) => e.stopPropagation()}>
+    <div
+      className="pollar-modal-card pollar-tx-modal"
+      {...dialogProps(copy.title)}
+      data-theme={theme}
+      style={cssVars}
+      onClick={(e) => e.stopPropagation()}
+    >
       <div className="pollar-modal-header">
         <TxStatusHeading
           review={txStatusReview({ transaction, explorerUrl, confirmation, network, language })}

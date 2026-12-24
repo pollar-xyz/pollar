@@ -14,6 +14,8 @@ import {
 } from '../src/components/FeaturePanel';
 import { RampWidget } from '../src/components/ramp-widget/RampWidget';
 import { KycModal } from '../src/components/kyc-modal/KycModal';
+import { AppKycFlow } from '../src/components/kyc-modal/AppKycFlow';
+import { TxReview } from '../src/components/tx-review/TxReview';
 import { LoginModalTemplate } from '../src/components/login-modal/LoginModalUI';
 import { ActionButton, ActionState, useAction } from '../src/components/native-ui';
 import { AppShell } from '../src/components/AppShell';
@@ -877,7 +879,7 @@ test('the native widget signs a leg only when the user presses Authorize, once',
   client.signRampLeg.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
   await act(async () => fireEvent.press(view.getByText('Authorize')));
   // While the wallet is asked, the request cannot be sent again.
-  await act(async () => fireEvent.press(view.getByText('Waiting for your wallet…')));
+  await act(async () => fireEvent.press(view.getByText('Waiting for your wallet...')));
   expect(client.signRampLeg).toHaveBeenCalledTimes(1);
   expect(client.signRampLeg).toHaveBeenCalledWith('ramp-1', 'sign');
   await act(async () => finish(order(null, { state: 'processing' })));
@@ -1271,4 +1273,45 @@ test('balances of the same code on two chains are two rows, each naming its chai
   expect(view.getByText('-')).toBeTruthy();
   expect(errors.mock.calls.filter(([message]) => /same key|unique "key"/.test(String(message)))).toHaveLength(0);
   errors.mockRestore();
+});
+test('a copy the device refuses says so in the review, where a copy says Copied', async () => {
+  let refuse = true;
+  const copyText = jest.fn(async () => {
+    if (refuse) throw new Error('Clipboard unavailable');
+  });
+  const view = render(
+    <TxReview
+      data={{ kind: 'send', title: 'Send', rows: [{ label: 'To', value: 'GDEST', copyValue: 'GDEST' }] }}
+      theme="light"
+      accentColor="#005DB4"
+      open
+      copyText={copyText}
+      language="en"
+    />,
+  );
+  await act(async () => fireEvent.press(view.getByText('Copy')));
+  expect(copyText).toHaveBeenCalledWith('GDEST');
+  expect(view.getByText('Could not copy')).toBeTruthy();
+  expect(view.queryByText('Copied')).toBeNull();
+  refuse = false;
+  await act(async () => fireEvent.press(view.getByText('Could not copy')));
+  expect(view.getByText('Copied')).toBeTruthy();
+});
+test("the app's KYC shows its card while it reads which step comes first", async () => {
+  const client = fakeClient();
+  let answer;
+  client.getAppRequirements = jest.fn(() => new Promise((resolve) => (answer = resolve)));
+  const onClose = jest.fn();
+  const view = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <AppKycFlow onClose={onClose} />
+    </PollarProvider>,
+  );
+  expect(view.getByText('Identity verification')).toBeTruthy();
+  expect(view.UNSAFE_queryAllByType(ActivityIndicator).length).toBeGreaterThan(0);
+  fireEvent(view.UNSAFE_getByType(Modal), 'requestClose');
+  expect(onClose).toHaveBeenCalledTimes(1);
+  await act(async () => answer({ total: 0, steps: [], next: null }));
+  expect(client.getAppRequirements).toHaveBeenCalledTimes(1);
+  await view.unmountAsync();
 });

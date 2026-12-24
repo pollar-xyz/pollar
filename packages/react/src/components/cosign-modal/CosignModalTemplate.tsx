@@ -11,6 +11,7 @@ import { OutcomeIcon, TitleMark } from '../signing-marks';
 import { TX_REVIEW_COPY } from '../tx-review/tx-review-copy';
 import { headlineAsset, headlineParty, isSignIn, reviewFromRequest } from '../tx-review/tx-review-model';
 import { COSIGN_COPY } from './cosign-copy';
+import { dialogProps } from '../dialog-props';
 
 type CosignCopy = (typeof COSIGN_COPY)[PollarLanguage];
 
@@ -240,6 +241,7 @@ export function CosignModalTemplate({
   return (
     <div
       className={inline ? 'pollar-cosign-modal pollar-cosign-inline' : 'pollar-modal-card pollar-cosign-modal'}
+      {...dialogProps(heading, inline)}
       data-theme={theme}
       style={cssVars}
       onClick={(e) => e.stopPropagation()}

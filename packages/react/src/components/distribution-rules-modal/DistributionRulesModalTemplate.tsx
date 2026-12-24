@@ -5,6 +5,7 @@ import { DistributionRule, DistributionRulesState, type PollarLanguage } from '@
 import { PollarModalFooter } from '../commons';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
 import { DISTRIBUTION_RULES_COPY } from './distribution-rules-copy';
+import { dialogProps } from '../dialog-props';
 
 type DistributionRulesCopy = (typeof DISTRIBUTION_RULES_COPY)[PollarLanguage];
 
@@ -32,16 +33,16 @@ function reasonLabel(reason: string | null, copy: DistributionRulesCopy): string
   return copy.reasons[reason] ?? copy.notAvailable;
 }
 
-function formatAmount(amount: string): string {
+function formatAmount(amount: string, language: string): string {
   const n = parseFloat(amount);
-  return isNaN(n) ? amount : n.toLocaleString(undefined, { maximumFractionDigits: 7 });
+  return isNaN(n) ? amount : n.toLocaleString(language, { maximumFractionDigits: 7 });
 }
 
-function formatValidity(rule: DistributionRule, copy: DistributionRulesCopy): string | null {
+function formatValidity(rule: DistributionRule, copy: DistributionRulesCopy, language: string): string | null {
   const from = rule.validFrom ? new Date(rule.validFrom) : null;
   const until = rule.validUntil ? new Date(rule.validUntil) : null;
   if (!from && !until) return null;
-  const fmt = (d: Date) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  const fmt = (d: Date) => d.toLocaleDateString(language, { month: 'short', day: 'numeric', year: 'numeric' });
   if (from && until) return `${fmt(from)} → ${fmt(until)}`;
   if (until) return copy.until(fmt(until));
   if (from) return copy.from(fmt(from));
@@ -63,7 +64,8 @@ function RuleCard({
   copy: DistributionRulesCopy;
   onClaim: () => void;
 }) {
-  const validity = formatValidity(rule, copy);
+  const language = useInheritedLanguage();
+  const validity = formatValidity(rule, copy, language);
   const effectivelyClaimable = rule.claimable && !isClaimed;
 
   return (
@@ -71,7 +73,7 @@ function RuleCard({
       <div className="pollar-dist-item-row">
         <span className="pollar-dist-item-name">{rule.name}</span>
         <span className="pollar-dist-item-amount">
-          {formatAmount(rule.amount)} <span className="pollar-dist-item-asset">{rule.assetCode}</span>
+          {formatAmount(rule.amount, language)} <span className="pollar-dist-item-asset">{rule.assetCode}</span>
         </span>
       </div>
       <div className="pollar-dist-item-meta">
@@ -128,6 +130,7 @@ export function DistributionRulesModalTemplate({
   return (
     <div
       className="pollar-modal-card pollar-dist-modal"
+      {...dialogProps(copy.title)}
       data-theme={theme}
       style={cssVars}
       onClick={(e) => e.stopPropagation()}

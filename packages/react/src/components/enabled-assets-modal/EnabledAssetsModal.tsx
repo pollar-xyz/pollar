@@ -4,6 +4,7 @@ import { EnabledAssetRecord, WalletChain } from '@pollar/core';
 import { useCallback, useEffect, useState } from 'react';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
+import { failureText } from '../../lib/error-text';
 import { useChains } from '../../useChains';
 import { addressForChain } from '../ChainSelect';
 import '../shared.css';
@@ -63,7 +64,7 @@ export function EnabledAssetsModal({ onClose }: EnabledAssetsModalProps) {
       try {
         const res = await setTrustline(asset, opts);
         if (res.status === 'error') {
-          setOutcome({ code: asset.code, removing, state: 'failed', note: res.details || updateFailed });
+          setOutcome({ code: asset.code, removing, state: 'failed', note: failureText(res, language, updateFailed) });
           return false;
         }
         // The change waits on the device's approval: its prompt says so, and nothing is added yet.
@@ -81,7 +82,7 @@ export function EnabledAssetsModal({ onClose }: EnabledAssetsModalProps) {
         setBusyKey(null);
       }
     },
-    [setTrustline, refreshAssets, updateFailed],
+    [setTrustline, refreshAssets, updateFailed, language],
   );
 
   const handleToggle = useCallback(

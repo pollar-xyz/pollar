@@ -3,9 +3,13 @@
 import type { AppRequirementStep } from '@pollar/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePollar } from '../../context';
+import { useModalLanguage } from '../../language';
+import { ModalFrame } from '../ModalFrame';
+import { modalChrome } from '../modal-theme';
 import { RegistryCheckModal } from '../registry-check-modal/RegistryCheckModal';
 import { RequirementFormModal } from '../requirement-form-modal/RequirementFormModal';
 import { KycModal } from './KycModal';
+import { KycModalTemplate } from './KycModalTemplate';
 
 interface AppKycFlowProps {
   onClose: () => void;
@@ -38,8 +42,9 @@ type FlowState =
  * steps are read again.
  */
 export function AppKycFlow({ onClose, country, level, onApproved, inline = false }: AppKycFlowProps) {
-  const { getClient } = usePollar();
+  const { getClient, styles } = usePollar();
   const client = getClient();
+  const language = useModalLanguage();
   const [state, setState] = useState<FlowState>({ kind: 'loading' });
   const kycStepDone = useRef(false);
   // On the first read a complete flow shows its verified state; after a step it just closes.
@@ -107,7 +112,34 @@ export function AppKycFlow({ onClose, country, level, onApproved, inline = false
     void load();
   }, [load]);
 
-  if (state.kind === 'loading' || state.kind === 'complete') return null;
+  if (state.kind === 'complete') return null;
+
+  // The KYC modal's own card, waiting: the steps decide which screen replaces it.
+  if (state.kind === 'loading') {
+    const { theme, accentColor, styleOverrides, overlayStyle } = modalChrome(styles);
+    const nothing = () => undefined;
+    return (
+      <ModalFrame inline={inline} overlayStyle={overlayStyle} onClose={onClose}>
+        <KycModalTemplate
+          theme={theme}
+          accentColor={accentColor}
+          styleOverrides={styleOverrides}
+          step="select_provider"
+          providers={[]}
+          selectedProvider={null}
+          session={null}
+          kycStatus="none"
+          isLoading
+          onSelectProvider={nothing}
+          onDoneVerifying={nothing}
+          onRefresh={nothing}
+          onClose={onClose}
+          language={language}
+          inline={inline}
+        />
+      </ModalFrame>
+    );
+  }
 
   if (state.kind === 'options') {
     return (

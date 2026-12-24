@@ -62,6 +62,38 @@
 > - The wallet adapters at `0.12.1` require `@pollar/core@^0.12.1`, and the kit
 >   adapter `@creit.tech/stellar-wallets-kit@^2.2.0`.
 
+- **Web modals: errors read as sentences, every card is a dialog, and one
+  explorer per chain.** A failure with a code the catalog does not know shows
+  the modal's own text, never the bare code (the swap quote, distribution
+  rules, a card funding, a trustline in the assets and Earn modals), and a
+  failed Create account in the wallet button says so under the item. Every
+  modal card has `role="dialog"`, `aria-modal` and a name (a region when it is
+  shown in the page). Send, Swap, Earn and the bridge build their explorer
+  links with the shared `explorerTxUrl`, so a Solana transaction opens on
+  `explorer.solana.com` from any modal, and a sent transaction shows View on
+  explorer without unfolding its details. The swap shows no rate while a quote
+  loads and tells two assets with the same code apart by their issuer; the
+  send asset list answers the arrow keys, Home, End and Escape, and its Send
+  button and its submit read the typed amount the same way. The history of an
+  app with no network says there is nothing to show (`chainsStatus` on
+  `TxHistoryModalTemplate`), `<AppKycFlow>` shows the KYC card with a spinner
+  while it reads the first step, and the ramp widget does not ask for the
+  balance twice on open. Amounts and dates follow the modal's language
+  (balances, swap, Earn, distribution rules, history, sessions, card
+  activity), Earn's Solana cards say their APY is after fees, the Spanish
+  review says "Intercambiar" as the swap modal does, "1 of 1 step done" is
+  singular, and the ramp texts use three plain dots. A co-signed card funding
+  left waiting says "The payment waits for your approval on this device".
+  `WalletButtonTemplate` takes `createAccountError`. The KYC status badge and
+  the wallet button's spinner take the theme's colours, and the wallet
+  button's base rules live in its own stylesheet.
+- **React Native.** A copy the device refuses says "Could not copy" in a
+  review's copy button, `<AppKycFlow>` shows the KYC card while it loads, a
+  co-signed card funding left waiting says so, the bridge and the Earn panel
+  link to the same explorers as the rest, the ramp's support link opens
+  through the https-only opener, and a payment that expires more than 24 days
+  away no longer re-renders at once (web too: a timer cannot wait longer than
+  2^31 - 1 ms).
 - **Core: a retry keeps its login, a bridge step waits like a submit, and a
   Stellar payment can be named.** A login started right after a `logout()` that
   was not awaited (the login modal's Retry does this) keeps its own steps:

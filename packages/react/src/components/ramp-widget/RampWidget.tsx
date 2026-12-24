@@ -353,8 +353,10 @@ export function RampWidget({ onClose, language: languageProp, initial, inline = 
   const chosenQuote = chosenHeld ? null : pickQuote(quotes);
 
   useEffect(() => {
-    if (direction === 'OFFRAMP') void refreshWalletBalance();
-  }, [direction, refreshWalletBalance]);
+    // The balance the sell amount is checked against. A read already on its way (the one
+    // `useWalletAvailable` starts on a wallet nothing has read yet) is that read.
+    if (direction === 'OFFRAMP' && client.getWalletBalanceState().step !== 'loading') void refreshWalletBalance();
+  }, [direction, refreshWalletBalance, client]);
 
   async function loadRoutes(next: RampDirection) {
     setRoutesLoading(true);

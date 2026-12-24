@@ -9,6 +9,7 @@ import { useChains } from '../../useChains';
 import { byCode, oneOf, seededAmount, useSuccessReport } from '../../modal-options';
 import { resolveChain } from '../ChainSelect';
 import { explorerTxUrl } from '../commons';
+import { parseSendAmount } from './send-amount';
 import '../shared.css';
 import '../transaction-modal/TransactionModal.css';
 import { txHoldsModal, txInProgress } from '../transaction-modal/TxStatusView';
@@ -76,9 +77,9 @@ const MIN_STARTING_BALANCE_XLM = 1;
 function assetParam(record: WalletBalanceRecord) {
   if (record.type === 'native') return { type: 'native' as const };
   if (record.type === 'credit_alphanum4') {
-    return { type: 'credit_alphanum4' as const, code: record.code, issuer: record.issuer! };
+    return { type: 'credit_alphanum4' as const, code: record.code, issuer: record.issuer ?? '' };
   }
-  return { type: 'credit_alphanum12' as const, code: record.code, issuer: record.issuer! };
+  return { type: 'credit_alphanum12' as const, code: record.code, issuer: record.issuer ?? '' };
 }
 
 export function SendModal({ onClose, initial }: SendModalProps) {
@@ -193,16 +194,9 @@ export function SendModal({ onClose, initial }: SendModalProps) {
       : network === 'testnet'
         ? 'testnet'
         : 'public';
-  // Each chain has its own explorer, and its own way of saying "testnet".
-  const explorerUrl = !hash
-    ? null
-    : selectedChain === 'SOLANA'
-      ? `https://explorer.solana.com/tx/${hash}${explorerNetwork === 'testnet' ? '?cluster=devnet' : ''}`
-      : selectedChain === 'POLYGON'
-        ? `https://${explorerNetwork === 'testnet' ? 'amoy.' : ''}polygonscan.com/tx/${hash}`
-        : selectedChain === 'HEDERA'
-          ? explorerTxUrl('HEDERA', hash, explorerNetwork === 'testnet' ? 'testnet' : 'mainnet')
-          : `https://stellar.expert/explorer/${explorerNetwork}/tx/${hash}`;
+  const explorerUrl = hash
+    ? explorerTxUrl(selectedChain ?? 'STELLAR', hash, explorerNetwork === 'testnet' ? 'testnet' : 'mainnet')
+    : null;
   const isInProgress = txHoldsModal(transaction);
   const inFlight = txInProgress(transaction);
   const showBack =
@@ -248,14 +242,14 @@ export function SendModal({ onClose, initial }: SendModalProps) {
       setFormError(copy.errors.selectAsset);
       return;
     }
-    const parsed = parseFloat(amount);
-    if (!amount || isNaN(parsed) || parsed <= 0) {
+    const parsed = parseSendAmount(amount);
+    if (isNaN(parsed) || parsed <= 0) {
       setFormError(copy.errors.invalidAmount);
       return;
     }
     // A null `available` means the chain could not be read, so it floors to 0 and
     // blocks the send: never let an unreadable balance pass as "enough".
-    if (parsed > parseFloat(selectedAsset.available ?? '0')) {
+    if (!(parsed <= parseSendAmount(selectedAsset.available ?? '0'))) {
       setFormError(copy.errors.insufficientBalance);
       return;
     }
@@ -336,7 +330,7 @@ export function SendModal({ onClose, initial }: SendModalProps) {
 
   async function handleCreateAccount() {
     const parsedMemo = parseMemo(memoType, memo, copy.errors);
-    if (typeof parsedMemo === 'string' || parseFloat(amount) < MIN_STARTING_BALANCE_XLM) return;
+    if (typeof parsedMemo === 'string' || !(parseSendAmount(amount) >= MIN_STARTING_BALANCE_XLM)) return;
     setCreatesAccount(true);
     setStep('tx');
     await buildTx(

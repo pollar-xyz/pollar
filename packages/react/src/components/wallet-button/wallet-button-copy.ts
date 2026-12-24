@@ -39,6 +39,7 @@ export const WALLET_BUTTON_COPY: Record<
     disconnectWallet: string;
     provisioningDisabled: string;
     createWalletFailed: string;
+    createAccountFailed: string;
     copyFailed: string;
     logoutFailed: string;
   }
@@ -83,6 +84,7 @@ export const WALLET_BUTTON_COPY: Record<
     disconnectWallet: 'Disconnect wallet',
     provisioningDisabled: 'This app does not create wallets.',
     createWalletFailed: 'Could not create the wallet. Try again.',
+    createAccountFailed: 'Could not create the account. Try again.',
     copyFailed: 'Copy failed',
     logoutFailed: 'Logout failed',
   },
@@ -126,6 +128,7 @@ export const WALLET_BUTTON_COPY: Record<
     disconnectWallet: 'Desconectar billetera',
     provisioningDisabled: 'Esta app no crea billeteras.',
     createWalletFailed: 'No se pudo crear la billetera. Intenta de nuevo.',
+    createAccountFailed: 'No se pudo crear la cuenta. Intenta de nuevo.',
     copyFailed: 'No se pudo copiar',
     logoutFailed: 'No se pudo cerrar sesión',
   },
@@ -169,6 +172,7 @@ export const WALLET_BUTTON_COPY: Record<
     disconnectWallet: 'Desconectar carteira',
     provisioningDisabled: 'Este app não cria carteiras.',
     createWalletFailed: 'Não foi possível criar a carteira. Tente novamente.',
+    createAccountFailed: 'Não foi possível criar a conta. Tente novamente.',
     copyFailed: 'Não foi possível copiar',
     logoutFailed: 'Não foi possível sair',
   },

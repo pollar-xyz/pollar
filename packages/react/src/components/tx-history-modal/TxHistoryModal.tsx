@@ -26,7 +26,7 @@ interface TxHistoryModalProps {
 }
 
 export function TxHistoryModal({ onClose, initial }: TxHistoryModalProps) {
-  const { getClient, styles, txHistory, wallets } = usePollar();
+  const { getClient, styles, txHistory, wallets, configStatus } = usePollar();
   const { theme, accentColor, styleOverrides, overlayStyle } = modalChrome(styles);
   const language = useModalLanguage();
   const [offset, setOffset] = useState(0);
@@ -75,6 +75,7 @@ export function TxHistoryModal({ onClose, initial }: TxHistoryModalProps) {
         offset={offset}
         chains={chains}
         selectedChain={selectedChain}
+        chainsStatus={configStatus}
         walletAddress={walletAddress}
         onSelectChain={onSelectChain}
         onRefresh={() => paged(offset)}

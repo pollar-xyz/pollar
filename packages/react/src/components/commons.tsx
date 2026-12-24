@@ -1,6 +1,4 @@
 import { useInheritedLanguage } from '../language-context';
-type StateStatus = 'NONE' | 'LOADING' | 'SUCCESS' | 'ERROR';
-
 import type { PollarLanguage, PollarLogger, StellarNetwork, WalletChain } from '@pollar/core';
 import { Component, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import {
@@ -94,6 +92,9 @@ export function chainOfTxHash(hash: string): WalletChain {
   if (/^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(hash)) return 'SOLANA';
   return 'STELLAR';
 }
+
+/** What a modal's status banner shows. */
+export type StateStatus = 'NONE' | 'LOADING' | 'SUCCESS' | 'ERROR';
 
 /** Shared refresh glyph used by compact modal header actions. */
 export function RefreshIcon({ spinning = false, className = '' }: { spinning?: boolean; className?: string }) {

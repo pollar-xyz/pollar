@@ -525,6 +525,35 @@ export function KycModal({
   );
 }
 
+/** The KYC modal's card while the flow that opens it reads which screen comes first. */
+export function KycLoadingModal({ onClose }: { onClose: () => void }) {
+  const { styles: pollarStyles } = usePollar();
+  const language = useModalLanguage();
+  const nothing = () => undefined;
+  return (
+    <PollarOverlay onCancel={onClose}>
+      <View style={styles.modalWrapper}>
+        <KycModalTemplate
+          theme={pollarStyles.theme}
+          accentColor={pollarStyles.accentColor}
+          step="select_provider"
+          providers={[]}
+          selectedProvider={null}
+          session={null}
+          kycStatus="none"
+          isLoading
+          onSelectProvider={nothing}
+          onOpenVerification={nothing}
+          onDoneVerifying={nothing}
+          onRefresh={nothing}
+          onClose={onClose}
+          language={language}
+        />
+      </View>
+    </PollarOverlay>
+  );
+}
+
 const styles = StyleSheet.create({
   modalWrapper: {
     width: '100%',

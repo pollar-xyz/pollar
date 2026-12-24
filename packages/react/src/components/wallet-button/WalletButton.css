@@ -45,6 +45,40 @@
   font-family: var(--pollar-font-family, inherit);
 }
 
+/* The button's base; the wrapper rules below set its look over it. */
+.pollar-wallet-btn {
+  display: flex;
+  width: 100%;
+  height: var(--pollar-buttons-height, 44px);
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  border-radius: var(--pollar-buttons-border-radius, 0.5rem);
+  border: 1px solid var(--pollar-border);
+  background-color: var(--pollar-btn-secondary-bg, var(--pollar-input-bg));
+  color: var(--pollar-btn-secondary-fg, var(--pollar-text));
+  padding: 0 1rem;
+  font-size: 1rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s;
+  box-sizing: border-box;
+}
+
+.pollar-wallet-btn:hover:not(:disabled) {
+  transform: scale(1.01);
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+}
+
+.pollar-wallet-btn:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.pollar-wallet-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .pollar-wallet-wrapper > .pollar-wallet-btn {
   display: flex;
   align-items: center;

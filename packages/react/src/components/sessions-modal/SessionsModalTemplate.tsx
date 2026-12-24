@@ -5,6 +5,7 @@ import { type PollarLanguage, type SessionInfo, type SessionsState } from '@poll
 import { PollarModalFooter, RefreshIcon } from '../commons';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
 import { SESSIONS_COPY } from './sessions-copy';
+import { dialogProps } from '../dialog-props';
 
 type Copy = (typeof SESSIONS_COPY)['en'];
 
@@ -74,7 +75,7 @@ function parseUserAgent(ua: string): string {
   return ua.slice(0, 48);
 }
 
-function formatRelative(iso: string | null, copy: Copy): string {
+function formatRelative(iso: string | null, copy: Copy, language: string): string {
   if (!iso) return '—';
   const ts = new Date(iso).getTime();
   if (!Number.isFinite(ts)) return '—';
@@ -87,7 +88,7 @@ function formatRelative(iso: string | null, copy: Copy): string {
   if (diffHr < 24) return copy.hoursAgo(diffHr);
   const diffDay = Math.round(diffHr / 24);
   if (diffDay < 30) return copy.daysAgo(diffDay);
-  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  return new Date(iso).toLocaleDateString(language, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 function shortIp(hash: string | null): string {
@@ -173,6 +174,7 @@ export function SessionsModalTemplate({
   return (
     <div
       className="pollar-modal-card pollar-sessions-modal"
+      {...dialogProps(copy.title)}
       data-theme={theme}
       style={cssVars}
       onClick={(e) => e.stopPropagation()}
@@ -253,7 +255,9 @@ export function SessionsModalTemplate({
                       </button>
                     </div>
                     <strong className="pollar-sessions-item-device">{describeDevice(s, copy)}</strong>
-                    <span className="pollar-sessions-item-meta">{formatRelative(s.lastUsedAt ?? s.createdAt, copy)}</span>
+                    <span className="pollar-sessions-item-meta">
+                      {formatRelative(s.lastUsedAt ?? s.createdAt, copy, language)}
+                    </span>
                   </div>
                 );
               })}
