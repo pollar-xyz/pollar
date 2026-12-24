@@ -1,7 +1,7 @@
 'use client';
 
 import { useInheritedLanguage } from '../../language-context';
-import { AUTH_ERROR_CODES, AuthState, authErrorMessage, type PollarLanguage, WalletId } from '@pollar/core';
+import { AUTH_ERROR_CODES, AuthState, authStateErrorMessage, type PollarLanguage, WalletId } from '@pollar/core';
 
 type StateStatus = 'NONE' | 'LOADING' | 'SUCCESS' | 'ERROR';
 import { useState } from 'react';
@@ -213,11 +213,9 @@ export function LoginModalTemplate({
       // A rate limit or a server error on verify: the same code can go again.
       authState.errorCode === AUTH_ERROR_CODES.EMAIL_VERIFY_FAILED);
   const awaitingEmailCode = authState.step === 'entering_code' || authState.step === 'verifying_email_code' || isEmailCodeError;
-  // The catalog's text in the modal's language when the backend named the reason.
-  const statusMessage =
-    authState.step === 'error'
-      ? (authErrorMessage(authState.code, language) ?? authState.message)
-      : copy.status[authState.step];
+  // The catalog's text in the modal's language when the backend named the
+  // reason, else the text of the failure's kind.
+  const statusMessage = authState.step === 'error' ? authStateErrorMessage(authState, language) : copy.status[authState.step];
 
   const BackButton = ({ onClick }: { onClick: () => void }) => (
     <button type="button" className="pollar-back-btn" onClick={onClick} aria-label={copy.back}>

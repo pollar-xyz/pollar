@@ -36,7 +36,7 @@ node tests/smoke-session-races.cjs
 `smoke-cosign-third-party`, `smoke-cosign-modal`, `smoke-providers`, `smoke-session-races`, `smoke-resume`,
 `smoke-lifecycle` (with `--expose-gc`), `smoke-invariants`, `smoke-cross-document`,
 `smoke-react`, `smoke-card-secrets`, `smoke-card-stage`, `smoke-registration-fix`,
-`smoke-form-fields`, `smoke-kyc`, `smoke-kyc-modal`, `smoke-email-code-input`,
+`smoke-form-fields`, `smoke-kyc`, `smoke-kyc-modal`, `smoke-email-code-input`, `smoke-login-modal`,
 `smoke-rn-kyc`, `smoke-rn-adapters`, `smoke-rn-ramp`, `smoke-rn-modal-options`, `smoke-ramp-chain-types`,
 `smoke-ramp-client`, `smoke-ramp-stellar-signing`, `smoke-ramp-widget`,
 `smoke-modal-options`, `smoke-host-modal-portal`, `smoke-custom-ramp`, the
@@ -443,6 +443,15 @@ value and a pattern the engine cannot compile are left to the server.
 The 6-box email code input. OTP autofill on iOS and Android writes the whole
 code into the focused box through an input event, not a paste event, and the
 whole code must survive and be submitted.
+
+#### `smoke-login-modal.cjs`
+
+The login modal of `@pollar/react` over a real client, with sdk-api's answers to
+a refused email code (a 4xx `{ code, success: false }`): for a wrong code, an
+expired one and an address locked after too many wrong codes, the boxes are
+emptied and the reason is shown in English, Spanish and Portuguese. A failure
+with no backend code (a wallet challenge the server did not issue) reads in
+the modal's language too.
 
 ### Ramps
 

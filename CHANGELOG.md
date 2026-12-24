@@ -96,11 +96,12 @@
   the code from the wrong field: all three ended in `EMAIL_VERIFY_FAILED`
   "Failed to verify code". They end in `EMAIL_CODE_INVALID`,
   `EMAIL_CODE_EXPIRED`, and `EMAIL_VERIFY_FAILED` with the backend code
-  `EMAIL_CODE_LOCKED` and a text that says to wait.
-  `authStateErrorMessage(state, language)` gives the line a login screen
-  shows: the catalog's text for the backend `code`, else a text per
-  `errorCode` in Spanish and Portuguese. A passkey failure carries its backend
-  `code`.
+  `EMAIL_CODE_LOCKED` and a text that says to wait; the login modals clear the
+  boxes after each. `authStateErrorMessage(state, language)` gives the line the
+  modals show: the catalog's text for the backend `code`, else a text per
+  `errorCode` in Spanish and Portuguese, so a failed wallet, passkey or OAuth
+  login no longer reads in English in a translated modal. A passkey failure
+  carries its backend `code`.
 - **Smaller session and login fixes.** `destroy()` during the client's start
   leaves no visibility subscription behind, ends an open confirmation as
   declined and drops its subscribers. Reads ask the browser not to answer from
