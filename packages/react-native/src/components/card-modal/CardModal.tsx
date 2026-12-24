@@ -339,6 +339,17 @@ export function CardModal({ onClose, initial }: CardModalProps) {
 
   const stage = cardStage(holder, requirements);
 
+  /** "I am done": reads the holder now and, once approved, the card with it, so an approval never ends on a spinner. */
+  const checkVerification = () =>
+    run(
+      'refresh',
+      async () => {
+        const h = await loadHolder();
+        if (h?.kycStatus === 'APPROVED') await loadCardData();
+      },
+      copy.failed.refresh,
+    );
+
   useEffect(() => {
     if (stage !== 'provider-form') return;
     const profile = getClient().getUserProfile();
@@ -513,20 +524,19 @@ export function CardModal({ onClose, initial }: CardModalProps) {
       copy.failed.loadDeposit,
     );
 
+  const fundingsRef = useRef(fundings);
+  fundingsRef.current = fundings;
   const fundingsInflight = (fundings ?? []).some((f) => FUNDING_INFLIGHT.has(f.status));
   useEffect(() => {
     if (panel !== 'fund' || !fundingsInflight) return;
     return startBackoffPoll(async () => {
       const next = await getClient().listCardFundings();
       if (!mounted.current) return;
-      setFundings((previous) => {
-        // A funding that just got credited moves the card's balance: re-read it.
-        const credited = next.some(
-          (f) => f.status === 'CREDITED' && previous?.find((p) => p.id === f.id)?.status !== 'CREDITED',
-        );
-        if (credited) void loadCardData().catch(() => {});
-        return next;
-      });
+      const previous = fundingsRef.current;
+      setFundings(next);
+      // A funding that just got credited moves the card's balance: re-read it.
+      const credited = next.some((f) => f.status === 'CREDITED' && previous?.find((p) => p.id === f.id)?.status !== 'CREDITED');
+      if (credited) void loadCardData().catch(() => {});
     }, FUNDING_POLL_MS);
   }, [panel, fundingsInflight, getClient, loadCardData]);
 
@@ -710,7 +720,9 @@ export function CardModal({ onClose, initial }: CardModalProps) {
               </View>
             )}
 
-            {!loading && providers?.length === 0 && <Text style={{ color: colors.error }}>{copy.unavailableForApp}</Text>}
+            {!loading && providers?.length === 0 && !loadFailed && (
+              <Text style={{ color: colors.error }}>{copy.unavailableForApp}</Text>
+            )}
             {!loading && provider && !provider.available && <Text style={{ color: colors.error }}>{copy.unavailableNow}</Text>}
 
             {/* Step 1: the platform's steps, then the provider sign-up */}
@@ -829,7 +841,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
                 <Text style={{ color: colors.text, lineHeight: 20 }}>{copy.kycPending[holder.kycStatus]}</Text>
                 {!!holder.kycReason && <Text style={noteStyle}>{holder.kycReason}</Text>}
                 {holder.verificationLink && primary(copy.verifyIdentity, () => openUrl(holder.verificationLink!))}
-                {secondary(copy.done, () => void loadHolder().catch(() => {}))}
+                {secondary(copy.done, () => void checkVerification())}
                 <Text style={noteStyle}>{copy.autoUpdate}</Text>
               </View>
             )}

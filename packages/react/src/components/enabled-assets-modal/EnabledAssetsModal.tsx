@@ -60,16 +60,26 @@ export function EnabledAssetsModal({ onClose }: EnabledAssetsModalProps) {
       const removing = opts.limit === '0';
       setBusyKey(key);
       setOutcome({ code: asset.code, removing, state: 'busy' });
-      const res = await setTrustline(asset, opts);
-      if (res.status === 'error') {
-        setOutcome({ code: asset.code, removing, state: 'failed', note: res.details || updateFailed });
-        setBusyKey(null);
+      try {
+        const res = await setTrustline(asset, opts);
+        if (res.status === 'error') {
+          setOutcome({ code: asset.code, removing, state: 'failed', note: res.details || updateFailed });
+          return false;
+        }
+        // The change waits on the device's approval: its prompt says so, and nothing is added yet.
+        if (res.status === 'cosign_pending') {
+          setOutcome(null);
+          return true;
+        }
+        await refreshAssets();
+        setOutcome({ code: asset.code, removing, state: 'done' });
+        return true;
+      } catch {
+        setOutcome({ code: asset.code, removing, state: 'failed', note: updateFailed });
         return false;
+      } finally {
+        setBusyKey(null);
       }
-      await refreshAssets();
-      setOutcome({ code: asset.code, removing, state: 'done' });
-      setBusyKey(null);
-      return true;
     },
     [setTrustline, refreshAssets, updateFailed],
   );

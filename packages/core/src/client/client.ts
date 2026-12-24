@@ -5382,14 +5382,14 @@ export class PollarClient {
 
   pollKycDecision(
     providerId: string,
-    opts?: { intervalMs?: number; timeoutMs?: number; corridorId?: string; cardProviderId?: string },
+    opts?: { intervalMs?: number; timeoutMs?: number; corridorId?: string; cardProviderId?: string; signal?: AbortSignal },
   ): Promise<KycStatusContent> {
     return pollKycDecision(this._api, providerId, opts);
   }
 
   pollKycStatus(
     providerId: string,
-    opts?: { intervalMs?: number; timeoutMs?: number; corridorId?: string; cardProviderId?: string },
+    opts?: { intervalMs?: number; timeoutMs?: number; corridorId?: string; cardProviderId?: string; signal?: AbortSignal },
   ): Promise<KycStatus> {
     return pollKycStatus(this._api, providerId, opts);
   }

@@ -16,7 +16,7 @@ import { TitleMark } from '../signing-marks';
 import { confirmationReview } from './confirmation-review';
 import { PollarOverlay } from '../PollarOverlay';
 
-interface ConfirmModalProps {
+export interface ConfirmModalProps {
   confirmation: PendingConfirmation;
 }
 

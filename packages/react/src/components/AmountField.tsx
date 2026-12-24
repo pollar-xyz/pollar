@@ -14,7 +14,7 @@ import { COMMONS_COPY } from './commons-copy';
 import './send-modal/SendModal.css';
 import './shared.css';
 
-interface AmountFieldProps {
+export interface AmountFieldProps {
   id?: string | undefined;
   label: string;
   value: string;

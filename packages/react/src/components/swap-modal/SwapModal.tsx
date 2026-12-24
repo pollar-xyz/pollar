@@ -18,6 +18,7 @@ import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
 import '../shared.css';
 import '../transaction-modal/TransactionModal.css';
+import { txHoldsModal, txInProgress } from '../transaction-modal/TxStatusView';
 import '../send-modal/SendModal.css';
 import './SwapModal.css';
 import { SWAP_COPY } from './swap-copy';
@@ -174,14 +175,12 @@ export function SwapModal({ onClose, initial, inline = false }: SwapModalProps) 
   const [quoteError, setQuoteError] = useState('');
   const [formError, setFormError] = useState('');
   const [showXdr, setShowXdr] = useState(false);
-  const [copied, setCopied] = useState(false);
   // The Solana swap in the transaction step, with the assets as the user picked them.
   const [sentSolana, setSentSolana] = useState<{
     quote: SolanaSwapQuote;
     sell: SwapAssetOption;
     buy: SwapAssetOption;
   } | null>(null);
-  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Fixed default slippage (0.5%). Exposed as a constant for now; an advanced
   // control can drive this later without touching the quote/execute wiring.
@@ -244,13 +243,6 @@ export function SwapModal({ onClose, initial, inline = false }: SwapModalProps) 
     void loadConfig();
     void loadCatalog();
   }
-
-  useEffect(
-    () => () => {
-      if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
-    },
-    [],
-  );
 
   const balances = walletBalance.step === 'loaded' ? walletBalance.data.balances : [];
   const assetRecords = enabledAssets.step === 'loaded' ? enabledAssets.data.assets : [];
@@ -368,6 +360,11 @@ export function SwapModal({ onClose, initial, inline = false }: SwapModalProps) 
   const buyOptions: SwapAssetOption[] = (chain === 'SOLANA' ? (crossChain ? destinationBuy : solanaBuy) : stellarBuy).filter(
     (o) => optKey(o) !== buyKeyOfSell || optKey(o) === (selectedBuy ? optKey(selectedBuy) : ''),
   );
+
+  // What the wallet holds of the picked asset comes from the latest read, not from the one current at the pick.
+  const sellAvailable = selectedSell
+    ? (sellOptions.find((o) => optKey(o) === optKey(selectedSell)) ?? selectedSell).available
+    : undefined;
 
   // Auto-select the first sell / buy asset once options are available, and keep a
   // valid selection if the list changes - so the pickers never sit empty.
@@ -525,16 +522,9 @@ export function SwapModal({ onClose, initial, inline = false }: SwapModalProps) 
 
   // Re-quote (debounced) whenever the pair / amount / route changes.
   useEffect(() => {
-    if (
-      step !== 'form' ||
-      swapUnavailable ||
-      configLoading ||
-      !selectedSell ||
-      !selectedBuy ||
-      !amount ||
-      parseFloat(amount) <= 0 ||
-      usdcAcross
-    ) {
+    // Past the form the quote in hand is the one the swap runs on, and the one "Try again" sends again.
+    if (step !== 'form') return;
+    if (swapUnavailable || configLoading || !selectedSell || !selectedBuy || !amount || parseFloat(amount) <= 0 || usdcAcross) {
       setQuotes([]);
       setSolanaQuotes([]);
       setQuoteError('');
@@ -692,22 +682,11 @@ export function SwapModal({ onClose, initial, inline = false }: SwapModalProps) 
       explorerUrl: destinationHash && settlement.chain === 'POLYGON' ? `${scan}/tx/${destinationHash}` : null,
     };
   })();
-
-  const IN_FLIGHT_STEPS = [
-    'building',
-    'signing',
-    'submitting',
-    'submitted',
-    'signing-submitting',
-    'building-signing-submitting',
-  ] as const;
-  // A transaction past its confirmation window is read on in the background: the modal can close meanwhile.
-  const isInProgress =
-    (IN_FLIGHT_STEPS as readonly string[]).includes(transaction.step) &&
-    !(transaction.step === 'submitted' && transaction.slow);
+  const isInProgress = txHoldsModal(transaction);
+  const inFlight = txInProgress(transaction);
   const showBack = step === 'tx' && (transaction.step === 'error' || transaction.step === 'success') && !isInProgress;
 
-  const txTitle = isInProgress
+  const txTitle = inFlight
     ? copy.swapping
     : transaction.step === 'success'
       ? copy.swapped
@@ -730,7 +709,7 @@ export function SwapModal({ onClose, initial, inline = false }: SwapModalProps) 
       setFormError(copy.invalidAmount);
       return;
     }
-    if (selectedSell.available !== undefined && parsed > parseFloat(selectedSell.available)) {
+    if (sellAvailable !== undefined && parsed > parseFloat(sellAvailable)) {
       setFormError(copy.insufficientBalance);
       return;
     }
@@ -758,6 +737,11 @@ export function SwapModal({ onClose, initial, inline = false }: SwapModalProps) 
 
   async function handleRetry() {
     if (transaction.step !== 'error') return;
+    // A price that lapsed meanwhile cannot be sent again: back on the form, which quotes anew.
+    if (chain === 'SOLANA' ? !solanaQuote : !quote) {
+      handleBack();
+      return;
+    }
     if (chain === 'SOLANA') {
       if (!solanaQuote) return;
       const key = newSwapKey();
@@ -771,7 +755,7 @@ export function SwapModal({ onClose, initial, inline = false }: SwapModalProps) 
   }
 
   function handleMax() {
-    if (selectedSell?.available !== undefined) setAmount(selectedSell.available);
+    if (sellAvailable !== undefined) setAmount(sellAvailable);
   }
 
   function handleReverse() {
@@ -781,18 +765,6 @@ export function SwapModal({ onClose, initial, inline = false }: SwapModalProps) 
     const previousSell = selectedSell;
     setSelectedSell(selectedBuy);
     setSelectedBuy(previousSell);
-  }
-
-  function handleCopyHash() {
-    if (!hash) return;
-    navigator.clipboard.writeText(hash).then(() => {
-      setCopied(true);
-      if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => {
-        copyTimerRef.current = null;
-        setCopied(false);
-      }, 2000);
-    });
   }
 
   function handleClose() {
@@ -805,7 +777,6 @@ export function SwapModal({ onClose, initial, inline = false }: SwapModalProps) 
     setSentSolana(null);
     setStep('form');
     setShowXdr(false);
-    setCopied(false);
   }
 
   return (
@@ -818,7 +789,7 @@ export function SwapModal({ onClose, initial, inline = false }: SwapModalProps) 
         txTitle={txTitle}
         sellOptions={sellOptions}
         buyOptions={buyOptions}
-        selectedSell={selectedSell}
+        selectedSell={selectedSell && { ...selectedSell, available: sellAvailable }}
         selectedBuy={selectedBuy}
         amount={amount}
         chains={chains}
@@ -843,7 +814,6 @@ export function SwapModal({ onClose, initial, inline = false }: SwapModalProps) 
         buyNeedsTrustline={buyNeedsTrustline}
         transaction={transaction}
         showXdr={showXdr}
-        copied={copied}
         explorerUrl={explorerUrl}
         walletType={walletType}
         showBack={showBack}
@@ -870,7 +840,6 @@ export function SwapModal({ onClose, initial, inline = false }: SwapModalProps) 
         onProviderChange={setProvider}
         onSwap={() => void handleSwap()}
         onToggleXdr={() => setShowXdr((v) => !v)}
-        onCopyHash={handleCopyHash}
         onRetry={() => void handleRetry()}
         onDone={onClose}
       />

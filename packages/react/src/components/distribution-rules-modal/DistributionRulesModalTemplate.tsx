@@ -8,7 +8,7 @@ import { DISTRIBUTION_RULES_COPY } from './distribution-rules-copy';
 
 type DistributionRulesCopy = (typeof DISTRIBUTION_RULES_COPY)[PollarLanguage];
 
-interface DistributionRulesModalTemplateProps {
+export interface DistributionRulesModalTemplateProps {
   theme: string;
   accentColor: string;
   /** Per-app modal chrome overrides (background, card + button radius). */

@@ -229,9 +229,18 @@ export function KycModalTemplate({
   );
 }
 
+/**
+ * The country the list of options is asked for when the app names none: the list endpoint takes none without one.
+ * An option opened by its id (a route's, a card's, an app step's) is never started with it.
+ */
+const LIST_COUNTRY = 'MX';
+
 export interface KycModalProps {
   onClose: () => void;
-  /** ISO 3166-1 alpha-2 country code to filter providers. Defaults to 'MX'. */
+  /**
+   * ISO 3166-1 alpha-2 country of the user. Without it an option opened by `providerId` starts in the
+   * option's own country, and the list of options is the one for 'MX'.
+   */
   country?: string | undefined;
   /** Legacy fallback for older backends. Named options select their own workflow. */
   level?: 'basic' | 'intermediate' | 'enhanced' | undefined;
@@ -258,7 +267,7 @@ function newIdempotencyKey(): string {
  */
 export function KycModal({
   onClose,
-  country = 'MX',
+  country,
   level = 'basic',
   corridorId,
   cardProviderId,
@@ -290,6 +299,12 @@ export function KycModal({
   // already opened instead of creating (and billing) another one.
   const idempotencyKeys = useRef<Record<string, string>>({});
   const autoOpened = useRef(false);
+  // Whether the option on screen came from the country-filtered list: "Start again" opens it the same way.
+  const listedRef = useRef(true);
+  // Ends the status reads of "I'm done" when the modal goes.
+  const pollAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => pollAbort.current?.abort(), []);
+  const listCountry = country ?? LIST_COUNTRY;
   const openedInBrowser = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -331,6 +346,7 @@ export function KycModal({
   async function handleSelectProvider(provider: KycProvider, listed = true) {
     if (starting.current) return;
     starting.current = true;
+    listedRef.current = listed;
     setSelectedProvider(provider);
     setError(null);
     setStartingProviderId(provider.id);
@@ -339,7 +355,7 @@ export function KycModal({
       const result = await client.resolveKyc(
         provider.id,
         provider.levels?.[0] ?? level,
-        listed ? country : undefined,
+        listed ? listCountry : undefined,
         corridorId,
         key,
         cardProviderId,
@@ -387,7 +403,7 @@ export function KycModal({
     setIsLoading(true);
     setError(null);
     return client
-      .getKycProviders(country, corridorId, cardProviderId)
+      .getKycProviders(listCountry, corridorId, cardProviderId)
       .then((result) => {
         if (mounted.current) setProviders(result.providers);
         return result.providers;
@@ -403,7 +419,7 @@ export function KycModal({
         if (mounted.current) setIsLoading(false);
       });
     // The client instance is stable; getClient is rebuilt with every context update.
-  }, [client, country, corridorId]);
+  }, [client, listCountry, corridorId, cardProviderId]);
 
   useEffect(() => {
     void loadProviders().then((list) => {
@@ -413,7 +429,8 @@ export function KycModal({
       const target = list.find((p) => p.id === providerId);
       // The option a gate or a step names was chosen by the backend for this user: the
       // country this list was filtered by must not hide it behind "no providers".
-      if (target) void handleSelectProvider(target);
+      // Its country is sent only when the app named one: without it the backend takes the option's own.
+      if (target) void handleSelectProvider(target, !!country);
       else
         void handleSelectProvider({ id: providerId, name: copy.title, flow: 'iframe', levels: [level] } as KycProvider, false);
     });
@@ -425,17 +442,21 @@ export function KycModal({
     if (!selectedProvider) return;
     setError(null);
     setStep('polling');
+    pollAbort.current?.abort();
+    const controller = new AbortController();
+    pollAbort.current = controller;
     try {
       const read = await client.pollKycDecision(selectedProvider.id, {
         intervalMs: 3000,
         timeoutMs: 120_000,
+        signal: controller.signal,
         ...(corridorId ? { corridorId } : {}),
         ...(cardProviderId ? { cardProviderId } : {}),
       });
-      if (!mounted.current) return;
+      if (!mounted.current || controller.signal.aborted) return;
       finishWith(read);
     } catch {
-      if (!mounted.current) return;
+      if (!mounted.current || controller.signal.aborted) return;
       setError(copy.notConfirmed);
       setStep('verifying');
     }
@@ -470,7 +491,7 @@ export function KycModal({
     setKycStatus('none');
     setReviewReason(null);
     setProcessing(false);
-    if (selectedProvider) void handleSelectProvider(selectedProvider);
+    if (selectedProvider) void handleSelectProvider(selectedProvider, listedRef.current);
     else setStep('select_provider');
   }
 

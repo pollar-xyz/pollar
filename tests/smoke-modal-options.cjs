@@ -436,8 +436,65 @@ const assetShown = () => document.querySelector('.pollar-send-asset-selector')?.
     client.destroy();
   }
 
+  // --- Card: "I am done" on an approval ends on the card, not on a spinner; the terms name no link the provider lacks ---
+  {
+    let holder = { kycStatus: 'NEEDS_ACTION', verificationLink: 'https://verify.example/x' };
+    const reads = [];
+    const provider = {
+      id: 'issuer',
+      name: 'Card',
+      available: true,
+      fundingAssets: ['USDC'],
+      supports: { freeze: false, terminate: false, physical: false, revealSecrets: false },
+    };
+    const { client } = fixture({
+      getCardProviders: async () => [provider],
+      getCardHolder: async () => holder,
+      getCardRequirements: async () => ({ steps: [], next: null, completed: 0, total: 0 }),
+      getCards: async () => {
+        reads.push('cards');
+        return [{ id: 'card-1', last4: '4242', status: 'ACTIVE', type: 'VIRTUAL', nickname: 'Travel' }];
+      },
+      getCardBalance: async () => ({ available: '0', currency: 'USD' }),
+      getCardTransactions: async () => ({ transactions: [] }),
+      listCardFundings: async () => [],
+      getCardOccupations: async () => [],
+    });
+    const ui = await mount(client);
+    await ui.open('openCardModal');
+    assert.ok(ui.button('I am done'), 'the verification is pending');
+    assert.equal(reads.length, 0);
+    holder = { kycStatus: 'APPROVED' };
+    await ui.click(ui.button('I am done'));
+    assert.deepEqual(reads, ['cards'], 'the approval reads the card');
+    assert.equal(document.querySelector('.pollar-card-modal .pollar-loading-block'), null, 'no spinner is left');
+    assert.match(document.querySelector('.pollar-card-modal').textContent, /Travel/);
+    await ui.unmount();
+    client.destroy();
+
+    // The provider's own form: its terms are named, and linked only when the provider has a page for them.
+    for (const termsUrl of [undefined, 'https://issuer.example/terms']) {
+      const second = fixture({
+        getCardProviders: async () => [{ ...provider, ...(termsUrl ? { termsUrl } : {}) }],
+        getCardHolder: async () => ({ kycStatus: 'NOT_STARTED' }),
+        getCardRequirements: async () => ({ steps: [], next: null, completed: 0, total: 0 }),
+        getCardOccupations: async () => [],
+        getUserProfile: () => null,
+      });
+      const form = await mount(second.client);
+      await form.open('openCardModal');
+      const terms = document.querySelector('.pollar-card-terms');
+      assert.ok(terms, "the provider's form shows its terms");
+      assert.doesNotMatch(terms.textContent, /demo/i, 'no demo wording');
+      assert.match(terms.textContent, /Card terms of service\.$/);
+      assert.equal(terms.querySelector('a')?.getAttribute('href') ?? null, termsUrl ?? null, 'a link only to a real page');
+      await form.unmount();
+      second.client.destroy();
+    }
+  }
+
   console.log(
-    'Modal options: send (prefill, fallback, reset, onSuccess once), earn (provider, opportunity, tab, amount, fallback), receive and history (chain, fallback), swap (assets, late catalog, amount), Solana earn (network, APY after fees, actions), swap toward Polygon (destination, fees, delivery), card (fund panel, onFunded) passed.',
+    'Modal options: send (prefill, fallback, reset, onSuccess once), earn (provider, opportunity, tab, amount, fallback), receive and history (chain, fallback), swap (assets, late catalog, amount), Solana earn (network, APY after fees, actions), swap toward Polygon (destination, fees, delivery), card (fund panel, onFunded, an approval that ends on the card, terms without a placeholder link) passed.',
   );
 })().catch((error) => {
   console.error(error);

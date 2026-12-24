@@ -77,8 +77,11 @@ export function RecoveryModal({ onClose }: RecoveryModalProps) {
     refreshRecovery();
   }, [getClient, refreshRecovery]);
 
+  // Read by the first load's error: a language that settles later must not load the state again.
+  const languageRef = useRef(language);
+  languageRef.current = language;
   useEffect(() => {
-    load().catch((err: unknown) => setError(errorText(err, language)));
+    load().catch((err: unknown) => setError(errorText(err, languageRef.current)));
   }, [load]);
 
   const onCloseRef = useRef(onClose);
@@ -116,7 +119,7 @@ export function RecoveryModal({ onClose }: RecoveryModalProps) {
         setBusy(null);
       }
     },
-    [load],
+    [load, language],
   );
 
   // The address a send in this view would go to, and the seconds until it may get another code.

@@ -140,7 +140,7 @@ export const fiatKey = (fiat: Pick<RampFiat, 'currency' | 'rail'>) => `${fiat.cu
 export const assetKey = (asset: Pick<RampAsset, 'code' | 'chain' | 'identifier'>) =>
   `${asset.code}:${asset.chain}:${asset.identifier ?? ''}`;
 
-interface RampWidgetTemplateProps {
+export interface RampWidgetTemplateProps {
   /** Language of the widget's text and rail labels. Defaults to the user's device; the widget passes the resolved one. */
   language?: PollarLanguage;
   /** Render the card in the page instead of over a backdrop, without its close button. */

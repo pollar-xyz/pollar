@@ -618,7 +618,8 @@ function ClientProvider({
             </ModalErrorBoundary>
           )}
           {custodyMigration?.required && !custodyMigrationLater && (
-            <ModalErrorBoundary onClose={refreshCustodyMigration}>
+            // A gate that crashed is put aside like "later", so it comes back with the next session instead of never.
+            <ModalErrorBoundary onClose={() => setCustodyMigrationLater(true)}>
               <CustodyMigrationModal
                 state={custodyMigration}
                 onMoved={() => {
@@ -646,8 +647,8 @@ function ClientProvider({
             </ModalErrorBoundary>
           )}
           {firstConfirmation && confirmationHosts === 0 && (
-            <ModalErrorBoundary onClose={firstConfirmation.reject}>
-              <ConfirmModal key={firstConfirmation.id} confirmation={firstConfirmation} />
+            <ModalErrorBoundary key={firstConfirmation.id} onClose={firstConfirmation.reject}>
+              <ConfirmModal confirmation={firstConfirmation} />
             </ModalErrorBoundary>
           )}
         </PollarUIProvider>

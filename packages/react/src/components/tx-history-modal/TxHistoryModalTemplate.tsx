@@ -12,7 +12,7 @@ type TxHistoryCopy = (typeof TX_HISTORY_COPY)['en'];
 
 const PAGE_SIZE = 10;
 
-interface TxHistoryModalTemplateProps {
+export interface TxHistoryModalTemplateProps {
   theme: string;
   accentColor: string;
   /** Per-app modal chrome overrides (background, card + button radius). */

@@ -1101,7 +1101,7 @@ client.getKycStatus(providerId?: string, corridorId?: string, cardProviderId?: s
 client.getKycProviders(country: string, corridorId?: string, cardProviderId?: string): Promise<{ providers: KycProvider[] }>;
 client.startKyc(body: KycStartBody & { cardProviderId?: string }): Promise<KycStartResponse>;
 client.resolveKyc(providerId: string, level?: KycLevel, country?: string, corridorId?: string, idempotencyKey?: string, cardProviderId?: string);
-client.pollKycDecision(providerId: string, opts?: { intervalMs?: number; timeoutMs?: number; corridorId?: string; cardProviderId?: string }): Promise<KycStatusContent>;
+client.pollKycDecision(providerId: string, opts?: { intervalMs?: number; timeoutMs?: number; corridorId?: string; cardProviderId?: string; signal?: AbortSignal }): Promise<KycStatusContent>;
 client.pollKycStatus(providerId: string, opts?: { intervalMs?: number; timeoutMs?: number; corridorId?: string; cardProviderId?: string }): Promise<KycStatus>;
 ```
 

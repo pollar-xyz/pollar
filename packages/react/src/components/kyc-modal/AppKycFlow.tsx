@@ -3,6 +3,7 @@
 import type { AppRequirementStep } from '@pollar/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePollar } from '../../context';
+import { RegistryCheckModal } from '../registry-check-modal/RegistryCheckModal';
 import { RequirementFormModal } from '../requirement-form-modal/RequirementFormModal';
 import { KycModal } from './KycModal';
 
@@ -33,7 +34,8 @@ type FlowState =
 /**
  * The app's own KYC, step by step: the user completes every step the app configured,
  * in order, and only the pending one is shown. A KYC step opens the KYC modal on its
- * option; a form step opens the form. After each one the steps are read again.
+ * option, a form step the form, and a registry check its own screen. After each one the
+ * steps are read again.
  */
 export function AppKycFlow({ onClose, country, level, onApproved, inline = false }: AppKycFlowProps) {
   const { getClient } = usePollar();
@@ -81,6 +83,9 @@ export function AppKycFlow({ onClose, country, level, onApproved, inline = false
       if (!requirements.total) return setState({ kind: 'options' });
       const first = firstRead.current;
       firstRead.current = false;
+      // A registration is with a route's or a card's provider, and the app's own steps name neither: the
+      // enabled options are listed instead of opening a verification on an id that is not one.
+      if (requirements.next?.type === 'PROVIDER_REGISTRATION') return setState({ kind: 'options' });
       if (requirements.next) return setState({ kind: 'step', step: requirements.next });
       onApproved?.();
       if (inline) return setState({ kind: 'complete' });
@@ -133,6 +138,19 @@ export function AppKycFlow({ onClose, country, level, onApproved, inline = false
         inline={inline}
         onClose={onClose}
         onSubmitted={() => void load()}
+      />
+    );
+  }
+  if (step.type === 'REGISTRY_CHECK') {
+    return (
+      <RegistryCheckModal
+        key={step.optionId}
+        optionId={step.optionId}
+        progress={progress}
+        inline={inline}
+        onClose={onClose}
+        onApproved={() => void load()}
+        onVerifyAgain={(optionId) => setState({ kind: 'step', step: { ...step, type: 'KYC', optionId } })}
       />
     );
   }

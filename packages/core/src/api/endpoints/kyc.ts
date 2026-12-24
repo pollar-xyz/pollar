@@ -2,6 +2,7 @@ import type { KycLevel, KycProvider, KycStartBody, KycStartResponse, KycStatus, 
 import { isPollarApiError, PollarApiError } from '../../types';
 import type { PollarApiClient } from '../client';
 import { isRecord, stringField } from '../error-fields';
+import { abortError, throwIfAborted } from '../../lib/abort';
 
 /** Wrap an error body into a {@link PollarApiError}, keeping the code the UI branches on. */
 function kycApiError(error: unknown, fallback: string): PollarApiError {
@@ -137,7 +138,8 @@ export function isKycSettled({ status, decisionStatus }: KycStatusContent): bool
  * and still being recorded (`status: 'pending'`, `decisionStatus: 'approved'`), and
  * returns that read.
  * A failed read throws at once so the caller can offer a retry.
- * Throws if timeoutMs is exceeded.
+ * Throws if timeoutMs is exceeded, and with an AbortError as soon as `signal` aborts:
+ * a screen that closes stops the reads instead of leaving them to run out the window.
  *
  * With `corridorId` the read is scoped to the route only: the route answers
  * `approved` through whichever accepted option the user holds.
@@ -150,16 +152,29 @@ export async function pollKycDecision(
     timeoutMs = 300_000,
     corridorId,
     cardProviderId,
-  }: { intervalMs?: number; timeoutMs?: number; corridorId?: string; cardProviderId?: string } = {},
+    signal,
+  }: { intervalMs?: number; timeoutMs?: number; corridorId?: string; cardProviderId?: string; signal?: AbortSignal } = {},
 ): Promise<KycStatusContent> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
+    throwIfAborted(signal);
     const read =
       corridorId || cardProviderId
         ? await getKycStatus(api, undefined, corridorId, cardProviderId)
         : await getKycStatus(api, providerId);
+    throwIfAborted(signal);
     if (isKycSettled(read)) return read;
-    await new Promise((r) => setTimeout(r, intervalMs));
+    await new Promise<void>((resolve, reject) => {
+      const onAbort = () => {
+        clearTimeout(timer);
+        reject(abortError());
+      };
+      const timer = setTimeout(() => {
+        signal?.removeEventListener?.('abort', onAbort);
+        resolve();
+      }, intervalMs);
+      signal?.addEventListener('abort', onAbort, { once: true });
+    });
   }
   throw new Error('KYC polling timed out');
 }
@@ -172,7 +187,7 @@ export async function pollKycDecision(
 export async function pollKycStatus(
   api: PollarApiClient,
   providerId: string,
-  opts: { intervalMs?: number; timeoutMs?: number; corridorId?: string; cardProviderId?: string } = {},
+  opts: { intervalMs?: number; timeoutMs?: number; corridorId?: string; cardProviderId?: string; signal?: AbortSignal } = {},
 ): Promise<KycStatus> {
   const read = await pollKycDecision(api, providerId, opts);
   return read.decisionStatus === 'expired' ? 'expired' : read.status;

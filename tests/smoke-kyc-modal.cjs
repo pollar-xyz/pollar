@@ -12,7 +12,7 @@ function load(relativePath, overrides = {}) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   // tsup defines the version at build time; the footer reads it.
-  const scope = { exports: {}, setTimeout, clearTimeout, globalThis, __POLLAR_VERSION__: 'test' };
+  const scope = { exports: {}, setTimeout, clearTimeout, globalThis, AbortController, __POLLAR_VERSION__: 'test' };
   // Read on use: jsdom is set up after the modules load.
   Object.defineProperty(scope, 'document', { get: () => globalThis.document });
   // Theme is a .ts utility rather than a React component.
@@ -197,6 +197,39 @@ async function mount(extra, mockClient) {
   await React.act(async () => view.onSelectProvider(option));
   assert.notEqual(starts[1][4], starts[0][4]);
   await unmount();
+
+  // The app named the user's country: the option starts with it.
+  assert.equal(starts[0][2], 'BO');
+
+  // No country named: an option opened by its id starts with none, so the backend takes the option's
+  // own country, on the first open and on "Start again" alike. No country is assumed for the user.
+  starts.length = 0;
+  let pollSignal = null;
+  unmount = await mount(
+    { providerId: 'option-a', cardProviderId: 'card-a', country: undefined },
+    {
+      getKycProviders: async () => ({ providers: [option] }),
+      resolveKyc: async (...args) => {
+        starts.push(args);
+        return { alreadyApproved: false, sessionId: 's', kycUrl: 'https://kyc.example' };
+      },
+      getKycStatus: async () => ({ status: 'pending' }),
+      pollKycDecision: (_id, opts) =>
+        new Promise(() => {
+          pollSignal = opts.signal;
+        }),
+    },
+  );
+  assert.equal(starts.length, 1);
+  assert.equal(starts[0][2], undefined, 'no country is sent for an option the backend chose');
+  await React.act(async () => view.onStartAgain());
+  assert.equal(starts.length, 2);
+  assert.equal(starts[1][2], undefined, '"Start again" sends none either');
+  // "I'm done" reads the status until the decision; closing the modal ends those reads.
+  await React.act(async () => void view.onDoneVerifying());
+  assert.equal(pollSignal?.aborted, false);
+  await unmount();
+  assert.equal(pollSignal.aborted, true, 'the status reads stop with the modal');
 
   // Already approved on start counts as approved.
   let approved = 0;

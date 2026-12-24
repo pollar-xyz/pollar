@@ -2,15 +2,7 @@ import { useInheritedLanguage } from '../language-context';
 type StateStatus = 'NONE' | 'LOADING' | 'SUCCESS' | 'ERROR';
 
 import type { PollarLanguage, PollarLogger, StellarNetwork, WalletChain } from '@pollar/core';
-import {
-  Component,
-  useEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type MouseEvent as ReactMouseEvent,
-  type ReactNode,
-} from 'react';
+import { Component, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import {
   LOGO_POLLAR_MARK_ON_DARK,
   LOGO_POLLAR_MARK_ON_LIGHT,
@@ -40,16 +32,14 @@ export class ModalErrorBoundary extends Component<{ children: ReactNode; onClose
     return { crashed: true };
   }
 
+  // Closing sets state in the provider, which a render must not do: it runs here, once per crash.
   componentDidCatch(error: unknown) {
     _modalLog.error('[PollarProvider] Modal crashed:', error);
+    this.props.onClose();
   }
 
   render() {
-    if (this.state.crashed) {
-      this.props.onClose();
-      return null;
-    }
-    return this.props.children;
+    return this.state.crashed ? null : this.props.children;
   }
 }
 
@@ -161,14 +151,18 @@ export function CopyButton({ value, label, className, language: languageProp }: 
   function handleCopy(e: ReactMouseEvent<HTMLButtonElement>) {
     e.stopPropagation();
     if (!value || !navigator.clipboard) return;
-    void navigator.clipboard.writeText(value).then(() => {
-      setCopied(true);
-      if (timerRef.current !== null) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(() => {
-        setCopied(false);
-        timerRef.current = null;
-      }, 1500);
-    });
+    // A refused write (no permission, an unfocused document) shows no tick and rejects nothing.
+    navigator.clipboard.writeText(value).then(
+      () => {
+        setCopied(true);
+        if (timerRef.current !== null) clearTimeout(timerRef.current);
+        timerRef.current = setTimeout(() => {
+          setCopied(false);
+          timerRef.current = null;
+        }, 1500);
+      },
+      () => {},
+    );
   }
 
   return (
@@ -242,30 +236,6 @@ export function ModalStatusBanner({ message, status, onCancel, onRetry, language
         </button>
       )}
     </div>
-  );
-}
-
-/**
- * The chain an asset lives on, as a short accented tag.
- *
- * Shared by the balance and asset lists: both render per-chain rows and must
- * agree on the label and colour, so the palette lives in one place. Callers show
- * it only when the app spans more than one chain - a Stellar-only app would just
- * see the same tag on every row.
- */
-const CHAIN_TAG: Record<string, { label: string; color: string }> = {
-  STELLAR: { label: 'Stellar', color: '#7d00ff' },
-  POLYGON: { label: 'Polygon', color: '#8247e5' },
-  SOLANA: { label: 'Solana', color: '#14f195' },
-  HEDERA: { label: 'Hedera', color: '#222222' },
-};
-
-export function ChainTag({ chain }: { chain: string }) {
-  const tag = CHAIN_TAG[chain] ?? { label: chain, color: '#6b7280' };
-  return (
-    <span className="pollar-chain-tag" style={{ '--pollar-chain-color': tag.color } as CSSProperties}>
-      {tag.label}
-    </span>
   );
 }
 

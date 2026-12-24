@@ -53,6 +53,21 @@ API version) keep it: the state stays `authenticated` with `verified: false`
 and the check runs again when the app comes back to the foreground. An app that
 relied on a 403 to send the user to the login screen reads `verified` instead.
 
+`<KycModal>` assumes no country for an option opened by its id. An app that
+mounts `<KycModal providerId="...">` (or calls `openKycModal({ providerId })`)
+for an option that serves more than one country passes `country` too; without
+it the backend answers `VALIDATION_ERROR` with `reason: 'country_required'`
+where the modal used to send `MX`. An option that serves one country needs
+nothing. The list of options (no `providerId`) is unchanged: without `country`
+it is the list for `MX`.
+
+In `@pollar/react`, `copied` and `onCopyHash` on `TxStatusView`,
+`SendModalTemplate`, `SwapModalTemplate` and `TransactionModalTemplate` are
+optional and deprecated: the hash copies from the transaction's details, so a
+custom container can stop passing them. A custom template can import
+`AmountField`, `useWalletAvailable`, `ConfirmModal`, `TxReview` and the props
+types of every built-in template from the package instead of copying them.
+
 A failed email code now ends in the bucket that names it. An app that switches
 on `authState.errorCode` gets `EMAIL_CODE_INVALID` for a wrong code and
 `EMAIL_CODE_EXPIRED` for an expired one, where both arrived as

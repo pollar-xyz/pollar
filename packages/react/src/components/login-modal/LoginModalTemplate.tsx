@@ -110,7 +110,7 @@ function authStateToStatus(step: AuthState['step']): StateStatus {
   return 'NONE';
 }
 
-interface LoginModalTemplateProps {
+export interface LoginModalTemplateProps {
   theme: string;
   accentColor: string;
   /** Per-app modal chrome overrides (background, card + button radius). */

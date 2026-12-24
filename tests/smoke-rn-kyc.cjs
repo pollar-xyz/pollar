@@ -53,7 +53,7 @@ function load(file) {
   const output = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
   }).outputText;
-  const scope = { exports: {}, setInterval, clearInterval, setTimeout, clearTimeout, globalThis };
+  const scope = { exports: {}, setInterval, clearInterval, setTimeout, clearTimeout, globalThis, AbortController };
   scope.require = (id) => {
     if (id === 'react-native') return reactNative;
     if (id === '@pollar/core') return core;

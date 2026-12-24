@@ -8,14 +8,14 @@ import {
   SolanaEarnPosition,
   startBackoffPoll,
 } from '@pollar/core';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
 import { useWalletAvailable } from '../../useWalletAvailable';
 import { AmountField } from '../AmountField';
 import { PollarModalFooter } from '../commons';
 import { buildModalCssVars, modalChrome } from '../modal-theme';
-import { TxStatusHeading, TxStatusView, txStatusReview } from '../transaction-modal/TxStatusView';
+import { TxStatusHeading, TxStatusView, txHoldsModal, txInProgress, txStatusReview } from '../transaction-modal/TxStatusView';
 import { AssetLogo } from '../tx-review/TxReview';
 import { TX_REVIEW_COPY } from '../tx-review/tx-review-copy';
 import { earnOutcome, reviewForEarn } from '../tx-review/tx-review-model';
@@ -59,15 +59,6 @@ const PROVIDER_LABELS: Record<EarnProviderId, string> = {
   blend: 'Blend',
   defindex: 'DeFindex',
 };
-
-const IN_FLIGHT_STEPS = [
-  'building',
-  'signing',
-  'submitting',
-  'submitted',
-  'signing-submitting',
-  'building-signing-submitting',
-] as const;
 
 function formatAmount(value: string): string {
   const n = parseFloat(value);
@@ -185,8 +176,6 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
   const [refreshing, setRefreshing] = useState(false);
   const [showXdr, setShowXdr] = useState(false);
   const [submission, setSubmission] = useState<EarnSubmission | null>(null);
-  const [copied, setCopied] = useState(false);
-  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // --- Providers ------------------------------------------------------------
   const loadProviders = useCallback(() => {
@@ -300,13 +289,6 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
     return startBackoffPoll(async () => refreshPosition(), POSITION_POLL_MS);
   }, [step, onSolana, provider, opportunityId, refreshPosition]);
 
-  useEffect(
-    () => () => {
-      if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
-    },
-    [],
-  );
-
   // --- Derived ----------------------------------------------------------------
   const providersLoading = networksLoading;
   const earnUnavailable = !networksLoading && networks.length === 0;
@@ -363,13 +345,11 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
       ? `https://solscan.io/tx/${hash}${network === 'testnet' ? '?cluster=devnet' : ''}`
       : `https://stellar.expert/explorer/${explorerNetwork}/tx/${hash}`;
 
-  // A transaction past its confirmation window is read on in the background: the modal can close meanwhile.
-  const isInProgress =
-    (IN_FLIGHT_STEPS as readonly string[]).includes(transaction.step) &&
-    !(transaction.step === 'submitted' && transaction.slow);
+  const isInProgress = txHoldsModal(transaction);
+  const inFlight = txInProgress(transaction);
   const showBack = step === 'tx' && (transaction.step === 'error' || transaction.step === 'success') && !isInProgress;
 
-  const txTitle = isInProgress
+  const txTitle = inFlight
     ? tab === 'deposit'
       ? copy.depositing
       : copy.withdrawing
@@ -494,22 +474,9 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
     await runEarn();
   }
 
-  function handleCopyHash() {
-    if (!hash) return;
-    navigator.clipboard.writeText(hash).then(() => {
-      setCopied(true);
-      if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => {
-        copyTimerRef.current = null;
-        setCopied(false);
-      }, 2000);
-    });
-  }
-
   function handleBack() {
     setStep('form');
     setShowXdr(false);
-    setCopied(false);
     refreshPosition();
   }
 
@@ -793,12 +760,10 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
           <TxStatusView
             transaction={transaction}
             showXdr={showXdr}
-            copied={copied}
             explorerUrl={explorerUrl}
             walletType={walletType}
             onSignAndSend={() => {}}
             onToggleXdr={() => setShowXdr((v) => !v)}
-            onCopyHash={handleCopyHash}
             onRetry={() => void handleRetry()}
             onDone={onClose}
             language={language}

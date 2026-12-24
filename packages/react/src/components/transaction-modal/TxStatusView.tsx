@@ -20,7 +20,7 @@ import { headlineAsset, reviewFromBuild, type TxDetailRow, type TxReviewData } f
 import { TRANSACTION_COPY } from './transaction-copy';
 
 /** Step values that represent in-flight work (spinner / non-cancellable UI). */
-const IN_FLIGHT_STEPS = new Set<TransactionState['step']>([
+export const IN_FLIGHT_STEPS: ReadonlySet<TransactionState['step']> = new Set<TransactionState['step']>([
   'building',
   'signing',
   'submitting',
@@ -30,19 +30,34 @@ const IN_FLIGHT_STEPS = new Set<TransactionState['step']>([
   'awaiting_cosign',
 ]);
 
+/**
+ * Whether the modal around a transaction stays open on it: in flight, except a transaction past its
+ * confirmation window (read on in the background) and one waiting on the device's vote, which its own
+ * request carries on.
+ */
+export function txHoldsModal(transaction: TransactionState): boolean {
+  if (transaction.step === 'awaiting_cosign') return false;
+  return IN_FLIGHT_STEPS.has(transaction.step) && !(transaction.step === 'submitted' && transaction.slow);
+}
+
+/** Whether the transaction is still on its way, for the title and the busy marks. */
+export function txInProgress(transaction: TransactionState): boolean {
+  return IN_FLIGHT_STEPS.has(transaction.step) && !(transaction.step === 'submitted' && transaction.slow);
+}
+
 export interface TxStatusViewProps {
   transaction: TransactionState;
   /** Whether the details (addresses, network, fee, raw transaction, hash) are unfolded. */
   showXdr: boolean;
-  /** Unused: the hash copies from the details. */
-  copied: boolean;
+  /** @deprecated Unused: the hash copies from the details. */
+  copied?: boolean;
   explorerUrl: string | null;
   walletType?: WalletId | null | undefined;
   onSignAndSend: () => void;
   /** Folds and unfolds the details. */
   onToggleXdr: () => void;
-  /** Unused: the hash copies from the details. */
-  onCopyHash: () => void;
+  /** @deprecated Unused: the hash copies from the details. */
+  onCopyHash?: () => void;
   onRetry?: (() => void) | undefined;
   onDone: () => void;
   /** Language of the status text. Defaults to the user's device; the modals pass the resolved one. */

@@ -222,7 +222,8 @@ export interface SendModalTemplateProps {
   onCreateAccount?: () => void;
   transaction: TransactionState;
   showXdr: boolean;
-  copied: boolean;
+  /** @deprecated Unused: the hash copies from the transaction's details. */
+  copied?: boolean;
   explorerUrl: string | null;
   walletType?: WalletId | null | undefined;
   showBack: boolean;
@@ -247,7 +248,8 @@ export interface SendModalTemplateProps {
   onSubmit: () => void;
   onSignAndSend: () => void;
   onToggleXdr: () => void;
-  onCopyHash: () => void;
+  /** @deprecated Unused: the hash copies from the transaction's details. */
+  onCopyHash?: () => void;
   onRetry: () => void;
   onDone: () => void;
   /** Language of the modal. Defaults to the user's device; the modal passes the resolved one. */
@@ -280,7 +282,6 @@ export function SendModalTemplate({
   onCreateAccount,
   transaction,
   showXdr,
-  copied,
   explorerUrl,
   walletType,
   showBack,
@@ -300,7 +301,6 @@ export function SendModalTemplate({
   onSubmit,
   onSignAndSend,
   onToggleXdr,
-  onCopyHash,
   onRetry,
   onDone,
   language: languageProp,
@@ -523,12 +523,10 @@ export function SendModalTemplate({
         <TxStatusView
           transaction={transaction}
           showXdr={showXdr}
-          copied={copied}
           explorerUrl={explorerUrl}
           walletType={walletType}
           onSignAndSend={onSignAndSend}
           onToggleXdr={onToggleXdr}
-          onCopyHash={onCopyHash}
           onRetry={onRetry}
           onDone={onDone}
           confirmation={confirmation}

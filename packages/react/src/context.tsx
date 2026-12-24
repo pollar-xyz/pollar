@@ -92,6 +92,11 @@ const DEFAULT_APP_CONFIG: PollarConfig = {
  * If a field is added to `PollarPersistedSession` that consumers read through
  * context, list it here too.
  */
+/** The session's wallets as one comparable string: a wallet derived after the login changes nothing else. */
+function walletsSignature(session: PollarPersistedSession | null): string {
+  return (session?.wallets ?? []).map((w) => `${w.chain ?? ''}:${w.address ?? ''}:${w.type}:${w.provisioning ?? ''}`).join('|');
+}
+
 function sessionsEqual(a: PollarPersistedSession | null, b: PollarPersistedSession | null): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
@@ -107,7 +112,8 @@ function sessionsEqual(a: PollarPersistedSession | null, b: PollarPersistedSessi
     // other field changing. Leaving it out of the comparison is what would make
     // the whole provisioning UI dead: the short-circuit below would swallow the
     // one emission that says the wait is over.
-    a.wallet?.provisioning === b.wallet?.provisioning
+    a.wallet?.provisioning === b.wallet?.provisioning &&
+    walletsSignature(a) === walletsSignature(b)
   );
 }
 
@@ -219,7 +225,7 @@ interface PollarContextValue {
   ) => Promise<BuildOutcome>;
   signAndSubmitTx: (unsignedXdr?: string) => Promise<SubmitOutcome>;
   /** Sign only. Embedded sessions sign server-side, external sessions through their adapter. Smart wallets use `signAndSubmitTx`. */
-  signTx: (unsignedXdr: string) => Promise<SignOutcome>;
+  signTx: (unsignedXdr: string, options?: { skipSponsorship?: boolean }) => Promise<SignOutcome>;
   submitTx: (signedXdr: string) => Promise<SubmitOutcome>;
   /** One-shot: build -> sign -> submit. Drives the same TransactionState flow as the split calls. */
   buildAndSignAndSubmitTx: (
@@ -813,6 +819,7 @@ export function PollarProvider({
   // dependency list moves. Without this, a wallet going from CREATING to READY
   // updates the session and re-renders nothing.
   const walletProvisioning = sessionState?.wallet?.provisioning;
+  const walletsKey = walletsSignature(sessionState);
   // Signed in is having a session: a user of an app that creates wallets on
   // demand is authenticated before they have an address.
   const hasSession = sessionState !== null;
@@ -950,7 +957,7 @@ export function PollarProvider({
       logout: () => pollarClient.logout(),
       buildTx: (operation, params, options) => pollarClient.buildTx(operation, params, options),
       signAndSubmitTx: (unsignedXdr?: string) => pollarClient.signAndSubmitTx(unsignedXdr),
-      signTx: (unsignedXdr: string) => pollarClient.signTx(unsignedXdr),
+      signTx: (unsignedXdr: string, options?: { skipSponsorship?: boolean }) => pollarClient.signTx(unsignedXdr, options),
       submitTx: (signedXdr: string) => pollarClient.submitTx(signedXdr),
       buildAndSignAndSubmitTx: (operation, params, options) => pollarClient.buildAndSignAndSubmitTx(operation, params, options),
       runTx: (operation, params, options) => pollarClient.runTx(operation, params, options),
@@ -1085,11 +1092,12 @@ export function PollarProvider({
       retryConfig,
       adapters,
     } as PollarContextValue;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- walletProvisioning is an intentional recompute trigger, not read in the body
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- walletProvisioning and walletsKey are intentional recompute triggers, not read in the body
   }, [
     clientMethods,
     walletAddress,
     walletProvisioning,
+    walletsKey,
     recovery,
     recoveryLocked,
     refreshRecovery,
@@ -1217,7 +1225,8 @@ export function PollarProvider({
           </ModalErrorBoundary>
         )}
         {custodyMigration?.required && !custodyMigrationLater && (
-          <ModalErrorBoundary onClose={refreshCustodyMigration}>
+          // A gate that crashed is put aside like "later", so it comes back with the next session instead of never.
+          <ModalErrorBoundary onClose={() => setCustodyMigrationLater(true)}>
             <CustodyMigrationModal
               state={custodyMigration}
               onMoved={() => {
@@ -1245,8 +1254,8 @@ export function PollarProvider({
           </ModalErrorBoundary>
         )}
         {firstConfirmation && confirmationHosts === 0 && (
-          <ModalErrorBoundary onClose={firstConfirmation.reject}>
-            <ConfirmModal key={firstConfirmation.id} confirmation={firstConfirmation} />
+          <ModalErrorBoundary key={firstConfirmation.id} onClose={firstConfirmation.reject}>
+            <ConfirmModal confirmation={firstConfirmation} />
           </ModalErrorBoundary>
         )}
         {distributionRulesModalOpen && (

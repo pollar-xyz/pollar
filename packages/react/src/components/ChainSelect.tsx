@@ -81,8 +81,7 @@ export function ChainSelect({ label, value, options, onChange, disabled = false,
   const language = useInheritedLanguage(languageProp);
   // A single-network app gets no picker: one option is not a choice, and the
   // modals would carry a dead control. The parent still defaults to that chain,
-  // so everything below stays filtered to it. Matches how the per-row ChainTag
-  // is gated on `multichain` elsewhere.
+  // so everything below stays filtered to it.
   if (options.length < 2) return null;
 
   return (

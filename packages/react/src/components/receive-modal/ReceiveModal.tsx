@@ -55,16 +55,20 @@ export function ReceiveModal({ onClose, initial }: ReceiveModalProps) {
   );
 
   function copyAndTick(text: string, setTick: (value: boolean) => void) {
-    navigator.clipboard.writeText(text).then(() => {
-      setCopied(false);
-      setEvmCopied(false);
-      setTick(true);
-      if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => {
-        copyTimerRef.current = null;
-        setTick(false);
-      }, 2000);
-    });
+    // A refused write (no permission, an unfocused document) shows no tick and rejects nothing.
+    navigator.clipboard?.writeText(text).then(
+      () => {
+        setCopied(false);
+        setEvmCopied(false);
+        setTick(true);
+        if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = setTimeout(() => {
+          copyTimerRef.current = null;
+          setTick(false);
+        }, 2000);
+      },
+      () => {},
+    );
   }
 
   function handleCopy() {

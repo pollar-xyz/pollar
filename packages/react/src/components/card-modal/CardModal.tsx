@@ -217,6 +217,10 @@ export function CardModal({ onClose, initial }: CardModalProps) {
   const card = cards?.[0] ?? null;
   const expiry = card?.expMonth && card.expYear ? `${card.expMonth}/${card.expYear.slice(-2)}` : null;
 
+  // Read by the first load's error: a language that settles later must not load the card again.
+  const copyRef = useRef(copy);
+  copyRef.current = copy;
+
   // --- Loading ----------------------------------------------------------------
   const loadHolder = useCallback(async () => {
     const h = await getClient().getCardHolder();
@@ -267,7 +271,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
       } catch (e) {
         if (!cancelled) {
           setProviders((cur) => cur ?? []);
-          setError(errorText(e, copy.failed.load, copy));
+          setError(errorText(e, copyRef.current.failed.load, copyRef.current));
           setLoadFailed(true);
         }
       }
@@ -385,6 +389,17 @@ export function CardModal({ onClose, initial }: CardModalProps) {
       copy.failed.issue,
     );
 
+  /** "I am done": reads the holder now and, once approved, the card with it, so an approval never ends on a spinner. */
+  const checkVerification = () =>
+    run(
+      'refresh',
+      async () => {
+        const h = await loadHolder();
+        if (h?.kycStatus === 'APPROVED') await loadCardData();
+      },
+      copy.failed.refresh,
+    );
+
   const refresh = () =>
     run(
       'refresh',
@@ -470,19 +485,18 @@ export function CardModal({ onClose, initial }: CardModalProps) {
     );
 
   // Fundings move on their own server-side; keep the panel honest while any is in flight.
+  const fundingsRef = useRef(fundings);
+  fundingsRef.current = fundings;
   const fundingsInflight = (fundings ?? []).some((f) => FUNDING_INFLIGHT.has(f.status));
   useEffect(() => {
     if (panel !== 'fund' || !fundingsInflight) return;
     return startBackoffPoll(async () => {
       const next = await getClient().listCardFundings();
-      setFundings((previous) => {
-        // A funding that just got credited moves the card's balance: re-read it.
-        const credited = next.some(
-          (f) => f.status === 'CREDITED' && previous?.find((p) => p.id === f.id)?.status !== 'CREDITED',
-        );
-        if (credited) void loadCardData().catch(() => {});
-        return next;
-      });
+      const previous = fundingsRef.current;
+      setFundings(next);
+      // A funding that just got credited moves the card's balance: re-read it.
+      const credited = next.some((f) => f.status === 'CREDITED' && previous?.find((p) => p.id === f.id)?.status !== 'CREDITED');
+      if (credited) void loadCardData().catch(() => {});
     }, FUNDING_POLL_MS);
   }, [panel, fundingsInflight, getClient, loadCardData]);
 
@@ -666,7 +680,9 @@ export function CardModal({ onClose, initial }: CardModalProps) {
           </div>
         )}
 
-        {!loading && providers?.length === 0 && <div className="pollar-modal-error">{copy.unavailableForApp}</div>}
+        {!loading && providers?.length === 0 && !loadFailed && (
+          <div className="pollar-modal-error">{copy.unavailableForApp}</div>
+        )}
         {!loading && provider && !provider.available && <div className="pollar-modal-error">{copy.unavailableNow}</div>}
 
         {/* Step 1: the platform's steps, then the provider sign-up */}
@@ -735,10 +751,14 @@ export function CardModal({ onClose, initial }: CardModalProps) {
               <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} />
               <span>
                 {copy.termsPrefix}
-                <a className="pollar-card-link" href={provider.termsUrl ?? '#'} target="_blank" rel="noreferrer">
-                  {copy.termsLink(provider.name)}
-                </a>
-                {provider.termsUrl ? '' : copy.termsPending}.
+                {provider.termsUrl ? (
+                  <a className="pollar-card-link" href={provider.termsUrl} target="_blank" rel="noreferrer">
+                    {copy.termsLink(provider.name)}
+                  </a>
+                ) : (
+                  copy.termsLink(provider.name)
+                )}
+                .
               </span>
             </label>
 
@@ -766,7 +786,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
                   {copy.verifyIdentity}
                 </a>
               )}
-              <button type="button" className="pollar-btn-secondary" onClick={() => void loadHolder().catch(() => {})}>
+              <button type="button" className="pollar-btn-secondary" onClick={() => void checkVerification()}>
                 {copy.done}
               </button>
             </div>
@@ -956,7 +976,12 @@ export function CardModal({ onClose, initial }: CardModalProps) {
                 type="button"
                 className="pollar-btn-primary"
                 onClick={() => void fund()}
-                disabled={busy !== null || !selectedRoute || !(Number(fundAmount) >= 1)}
+                disabled={
+                  busy !== null ||
+                  !selectedRoute ||
+                  !(Number(fundAmount) >= 1) ||
+                  (typeof fundAvailable === 'string' && Number(fundAmount) > Number(fundAvailable))
+                }
               >
                 {busy === 'fund-send' ? copy.sending : copy.fundFromWallet}
               </button>

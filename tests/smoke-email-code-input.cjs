@@ -161,6 +161,16 @@ async function mount() {
   assert.deepEqual(view.submitted, []);
   await view.unmount();
 
+  // Every box already holds a digit (a refused code left on screen) and autofill writes the new code over
+  // the first one: the six autofilled digits are the code that is submitted, none of the old ones.
+  view = await mount();
+  await view.input(0, '999999', [0, 0]);
+  assert.deepEqual(view.submitted, ['999999']);
+  await view.input(0, '123456', [0, 1]);
+  assert.deepEqual(view.values(), filled('123456'));
+  assert.deepEqual(view.submitted, ['999999', '123456']);
+  await view.unmount();
+
   console.log(
     'Email code input: autofill, keystrokes, overtype, partial runs, paste, box names per language and mounted selection passed',
   );

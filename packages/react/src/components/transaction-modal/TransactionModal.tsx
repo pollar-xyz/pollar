@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
 import '../shared.css';
@@ -25,15 +25,6 @@ export function TransactionModal({ onClose }: TransactionModalProps) {
   // The signature's yes is asked here, under the review, not in a prompt over the modal.
   const confirmation = useInlineConfirmation(true);
   const [showXdr, setShowXdr] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(
-    () => () => {
-      if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
-    },
-    [],
-  );
 
   const hash = transaction.step === 'success' ? transaction.hash : null;
   const buildData = 'buildData' in transaction ? transaction.buildData : null;
@@ -52,18 +43,6 @@ export function TransactionModal({ onClose }: TransactionModalProps) {
     }
   }
 
-  function handleCopyHash() {
-    if (!hash) return;
-    navigator.clipboard.writeText(hash).then(() => {
-      setCopied(true);
-      if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => {
-        copyTimerRef.current = null;
-        setCopied(false);
-      }, 2000);
-    });
-  }
-
   async function handleRetry() {
     if (transaction.step === 'error' && transaction.buildData) {
       await getClient().signAndSubmitTx(transaction.buildData.unsignedXdr);
@@ -80,13 +59,11 @@ export function TransactionModal({ onClose }: TransactionModalProps) {
         network={network}
         transaction={transaction}
         showXdr={showXdr}
-        copied={copied}
         explorerUrl={explorerUrl}
         walletType={walletType}
         onClose={onClose}
         onSignAndSend={handleSignAndSend}
         onToggleXdr={() => setShowXdr((v) => !v)}
-        onCopyHash={handleCopyHash}
         onRetry={handleRetry}
         language={language}
       />

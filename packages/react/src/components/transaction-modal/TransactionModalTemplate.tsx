@@ -15,13 +15,15 @@ export interface TransactionModalTemplateProps {
   styleOverrides?: ModalStyleOverrides;
   transaction: TransactionState;
   showXdr: boolean;
-  copied: boolean;
+  /** @deprecated Unused: the hash copies from the transaction's details. */
+  copied?: boolean;
   explorerUrl: string | null;
   walletType?: WalletId | null;
   onClose: () => void;
   onSignAndSend: () => void;
   onToggleXdr: () => void;
-  onCopyHash: () => void;
+  /** @deprecated Unused: the hash copies from the transaction's details. */
+  onCopyHash?: () => void;
   onRetry?: () => void;
   /** Language of the modal. Defaults to the user's device; the modal passes the resolved one. */
   language?: PollarLanguage | undefined;
@@ -37,13 +39,11 @@ export function TransactionModalTemplate({
   styleOverrides,
   transaction,
   showXdr,
-  copied,
   explorerUrl,
   walletType,
   onClose,
   onSignAndSend,
   onToggleXdr,
-  onCopyHash,
   onRetry,
   language: languageProp,
   confirmation = null,
@@ -80,12 +80,10 @@ export function TransactionModalTemplate({
       <TxStatusView
         transaction={transaction}
         showXdr={showXdr}
-        copied={copied}
         explorerUrl={explorerUrl}
         walletType={walletType}
         onSignAndSend={onSignAndSend}
         onToggleXdr={onToggleXdr}
-        onCopyHash={onCopyHash}
         onRetry={onRetry}
         onDone={onClose}
         language={language}

@@ -89,7 +89,12 @@ export function WalletButton() {
 
   async function handleCopy() {
     if (!walletAddress) return;
-    await navigator.clipboard.writeText(walletAddress);
+    try {
+      await navigator.clipboard.writeText(walletAddress);
+    } catch {
+      // A refused write (no permission, an unfocused document) shows no tick.
+      return;
+    }
     setCopied(true);
     if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
     copyTimerRef.current = setTimeout(() => {
@@ -113,8 +118,7 @@ export function WalletButton() {
         setOpen(false);
         await getClient().refreshBalance();
       }
-      // On error, keep the item so the user can retry (createAccount surfaces the
-      // reason in res.details; the send/receive modals also report failures).
+      // On error the item stays, so the user can try again.
     } finally {
       setCreating(false);
     }

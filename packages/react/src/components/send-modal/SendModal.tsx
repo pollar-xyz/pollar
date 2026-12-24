@@ -11,6 +11,7 @@ import { resolveChain } from '../ChainSelect';
 import { explorerTxUrl } from '../commons';
 import '../shared.css';
 import '../transaction-modal/TransactionModal.css';
+import { txHoldsModal, txInProgress } from '../transaction-modal/TxStatusView';
 import './SendModal.css';
 import { SEND_COPY } from './send-copy';
 import { SendModalTemplate, type SendMemoType } from './SendModalTemplate';
@@ -115,11 +116,9 @@ export function SendModal({ onClose, initial }: SendModalProps) {
   );
   // The asset option, used on the first pick only: a network the user switches to starts on its first asset.
   const assetSeed = useRef(initial?.asset);
-  const [selectedAsset, setSelectedAsset] = useState<WalletBalanceRecord | null>(null);
+  const [pickedAsset, setSelectedAsset] = useState<WalletBalanceRecord | null>(null);
   const [showXdr, setShowXdr] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [formError, setFormError] = useState('');
-  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const { chains } = useChains();
   const [selectedChain, setSelectedChain] = useState<WalletChain | null>(null);
@@ -146,13 +145,6 @@ export function SendModal({ onClose, initial }: SendModalProps) {
     void refreshWalletBalance();
   }, [refreshWalletBalance]);
 
-  useEffect(
-    () => () => {
-      if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
-    },
-    [],
-  );
-
   const balanceData = walletBalance.step === 'loaded' ? walletBalance.data : null;
   // Only the picked network's assets. The backend returns every chain in one
   // payload, so this is a local filter - switching networks costs no request.
@@ -164,6 +156,17 @@ export function SendModal({ onClose, initial }: SendModalProps) {
     // An unreadable balance (null) is not a positive one, so it stays out.
     ...allAssets.filter((b) => !b.enabledInApp && (b.type === 'native' || parseFloat(b.balance ?? '0') > 0)),
   ];
+
+  // The pick names an asset; its record is the one the latest balance read holds, so "Available" and Max
+  // never come from the read that was current when the user picked.
+  const selectedAsset = pickedAsset
+    ? (sortedAssets.find(
+        (a) =>
+          resolveChain(a.chain) === resolveChain(pickedAsset.chain) &&
+          a.code === pickedAsset.code &&
+          a.issuer === pickedAsset.issuer,
+      ) ?? pickedAsset)
+    : null;
 
   // Auto-select the first asset once balances load (no "Select asset" step).
   // Switching networks strands the previous chain's asset, so it is dropped and
@@ -200,32 +203,21 @@ export function SendModal({ onClose, initial }: SendModalProps) {
         : selectedChain === 'HEDERA'
           ? explorerTxUrl('HEDERA', hash, explorerNetwork === 'testnet' ? 'testnet' : 'mainnet')
           : `https://stellar.expert/explorer/${explorerNetwork}/tx/${hash}`;
-
-  const IN_FLIGHT_STEPS = [
-    'building',
-    'signing',
-    'submitting',
-    'submitted',
-    'signing-submitting',
-    'building-signing-submitting',
-  ] as const;
-  // A transaction past its confirmation window is read on in the background: the modal can close meanwhile.
-  const isInProgress =
-    (IN_FLIGHT_STEPS as readonly string[]).includes(transaction.step) &&
-    !(transaction.step === 'submitted' && transaction.slow);
+  const isInProgress = txHoldsModal(transaction);
+  const inFlight = txInProgress(transaction);
   const showBack =
     step === 'create-account' ||
     (step === 'tx' && (transaction.step === 'error' || transaction.step === 'success') && !isInProgress);
 
   const txTitle = createsAccount
-    ? isInProgress
+    ? inFlight
       ? copy.tx.creatingAccount
       : transaction.step === 'success'
         ? copy.tx.accountCreated
         : transaction.step === 'error'
           ? copy.tx.createAccountFailed
           : copy.tx.confirmCreateAccount
-    : isInProgress
+    : inFlight
       ? copy.tx.sending
       : transaction.step === 'success'
         ? copy.tx.sent
@@ -395,18 +387,6 @@ export function SendModal({ onClose, initial }: SendModalProps) {
     }
   }
 
-  function handleCopyHash() {
-    if (!hash) return;
-    navigator.clipboard.writeText(hash).then(() => {
-      setCopied(true);
-      if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => {
-        copyTimerRef.current = null;
-        setCopied(false);
-      }, 2000);
-    });
-  }
-
   async function handleRetry() {
     if (transaction.step === 'error' && transaction.buildData) {
       await track(signAndSubmitTx(transaction.buildData.unsignedXdr));
@@ -422,7 +402,6 @@ export function SendModal({ onClose, initial }: SendModalProps) {
     setStep('form');
     setCreatesAccount(false);
     setShowXdr(false);
-    setCopied(false);
   }
 
   return (
@@ -449,7 +428,6 @@ export function SendModal({ onClose, initial }: SendModalProps) {
         onCreateAccount={() => void handleCreateAccount()}
         transaction={transaction}
         showXdr={showXdr}
-        copied={copied}
         explorerUrl={explorerUrl}
         walletType={walletType}
         showBack={showBack}
@@ -469,7 +447,6 @@ export function SendModal({ onClose, initial }: SendModalProps) {
         onSubmit={() => void handleSubmit()}
         onSignAndSend={handleSignAndSend}
         onToggleXdr={() => setShowXdr((v) => !v)}
-        onCopyHash={handleCopyHash}
         onRetry={() => void handleRetry()}
         onDone={onClose}
         language={language}

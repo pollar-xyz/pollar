@@ -115,6 +115,53 @@
   watched until it lands, and a readiness check issued before another tab
   wrote `READY` does not walk it back. Base64url input with a character outside
   the alphabet throws in any position.
+- **The email code input keeps the whole code when autofill replaces a digit.**
+  An OTP autofill over a box that already holds a digit (a refused code left on
+  screen) dropped the first digit and, with every box filled, submitted a wrong
+  code. The input records each box's selection before the change, so the six
+  autofilled digits are the code that is submitted, whether they replace the
+  old digit or land beside it. Contributed in #91.
+- **Send, Swap and Earn read a co-signed wait as in progress.** While a
+  co-signed wallet waits for the device's vote (`awaiting_cosign`) the header
+  says "Sending..." instead of "Confirm Send"; the modal can still be closed,
+  since the request carries on by itself. `IN_FLIGHT_STEPS` is one set for the
+  three modals and the status view.
+- **Modal fixes.** A wallet derived after the login (a Solana wallet for a
+  swap, a rail wallet set up for a route) reaches the chain pickers: the
+  provider compared sessions without their `wallets`. "I am done" on the card's
+  verification reads the card when the holder is approved instead of ending on
+  a spinner (web and React Native). "Try again" on a failed swap sends the
+  quote again, or goes back to the form when the price lapsed; it did nothing.
+  Send and Swap read "Available" and Max from the latest balance, not from the
+  one current when the asset was picked. The sessions list scrolls inside its
+  card, so "Sign out everywhere" stays in view. The app's own KYC opens a
+  registry check on its own screen instead of as a verification option (web
+  and React Native). A modal that crashes is closed from `componentDidCatch`
+  instead of during render, and the confirmation prompt gets a fresh boundary
+  per signature. A refused clipboard write, a throwing trustline change and a
+  failed card load no longer leave an unhandled rejection, a stuck row or
+  "cards are not available" beside the real error. The step indicator of the
+  ramp widget keeps its own spacing (a second rule with the same class
+  overrode it). The context's `signTx` takes `{ skipSponsorship }`.
+- **The KYC modal assumes no country for an option the backend chose.**
+  `<KycModal providerId>` without `country` (the card flow, a step of the app's
+  own KYC) starts the option with no country, and the backend takes the
+  option's own: it used to send `MX`. The list of options still needs a
+  country to be asked for; without one it is the list for `MX`, as before.
+  "Start again" opens the option the way it was opened. "I'm done" stops
+  reading the status when the modal closes (`pollKycDecision` and
+  `pollKycStatus` take a `signal`).
+- **The card terms name no link the provider lacks.** Without a `termsUrl` the
+  terms line is plain text; the placeholder link and its "demo" wording are
+  gone.
+- **`@pollar/react` exports the pieces a custom template needs.** The props of
+  `LoginModalTemplate`, `KycModalTemplate`, `RampWidgetTemplate`,
+  `TxHistoryModalTemplate` and `DistributionRulesModalTemplate`;
+  `AmountField`, `useWalletAvailable`, `ConfirmModal` and `TxReview` with
+  `TxReviewData`. `copied` and `onCopyHash` on `TxStatusView` and on the
+  Send, Swap and Transaction templates are optional and deprecated (the hash
+  copies from the details), as are `LoginButtonProps` and `AuthModalProps`,
+  which no component takes.
 - **Ramp orders are followed to their end, on the server's clock.** An order
   whose legs are all done is read until its state says `completed`: the
   polling used to stop between the two writes and leave "processing" on screen

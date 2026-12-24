@@ -60,7 +60,6 @@ export interface CardCopy {
   country: string;
   termsPrefix: string;
   termsLink: (provider: string) => string;
-  termsPending: string;
   readTerms: string;
   sending: string;
   verifyIdentity: string;
@@ -238,7 +237,6 @@ export const CARD_COPY: Record<PollarLanguage, CardCopy> = {
     country: 'Country (2 letters)',
     termsPrefix: 'I have read and accept the ',
     termsLink: (provider) => `${provider} terms of service`,
-    termsPending: ' (demo: the final terms link is pending)',
     readTerms: 'Read the terms',
     sending: 'Sending...',
     verifyIdentity: 'Verify my identity',
@@ -412,7 +410,6 @@ export const CARD_COPY: Record<PollarLanguage, CardCopy> = {
     country: 'País (2 letras)',
     termsPrefix: 'Leí y acepto los ',
     termsLink: (provider) => `términos de servicio de ${provider}`,
-    termsPending: ' (demo: el enlace final a los términos está pendiente)',
     readTerms: 'Leer los términos',
     sending: 'Enviando...',
     verifyIdentity: 'Verificar mi identidad',
@@ -586,7 +583,6 @@ export const CARD_COPY: Record<PollarLanguage, CardCopy> = {
     country: 'País (2 letras)',
     termsPrefix: 'Li e aceito os ',
     termsLink: (provider) => `termos de serviço da ${provider}`,
-    termsPending: ' (demo: o link final dos termos está pendente)',
     readTerms: 'Ler os termos',
     sending: 'Enviando...',
     verifyIdentity: 'Verificar minha identidade',

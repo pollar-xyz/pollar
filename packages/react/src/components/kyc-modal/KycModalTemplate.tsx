@@ -11,7 +11,7 @@ import { kycProcessingMessage, kycReviewMessage } from './kyc-messages';
 
 export type KycStep = 'select_provider' | 'verifying' | 'polling' | 'done';
 
-interface KycModalTemplateProps {
+export interface KycModalTemplateProps {
   theme: string;
   accentColor: string;
   /** Per-app modal chrome overrides (background, card + button radius). */

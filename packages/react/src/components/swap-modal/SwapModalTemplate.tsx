@@ -203,7 +203,8 @@ export interface SwapModalTemplateProps {
   buyNeedsTrustline: boolean;
   transaction: TransactionState;
   showXdr: boolean;
-  copied: boolean;
+  /** @deprecated Unused: the hash copies from the transaction's details. */
+  copied?: boolean;
   explorerUrl: string | null;
   walletType?: WalletId | null | undefined;
   showBack: boolean;
@@ -226,7 +227,8 @@ export interface SwapModalTemplateProps {
   onProviderChange: (p: string) => void;
   onSwap: () => void;
   onToggleXdr: () => void;
-  onCopyHash: () => void;
+  /** @deprecated Unused: the hash copies from the transaction's details. */
+  onCopyHash?: () => void;
   onRetry: () => void;
   onDone: () => void;
 }
@@ -264,7 +266,6 @@ export function SwapModalTemplate({
   buyNeedsTrustline,
   transaction,
   showXdr,
-  copied,
   explorerUrl,
   walletType,
   showBack,
@@ -285,7 +286,6 @@ export function SwapModalTemplate({
   onProviderChange,
   onSwap,
   onToggleXdr,
-  onCopyHash,
   onRetry,
   onDone,
 }: SwapModalTemplateProps) {
@@ -695,12 +695,10 @@ export function SwapModalTemplate({
         <TxStatusView
           transaction={transaction}
           showXdr={showXdr}
-          copied={copied}
           explorerUrl={explorerUrl}
           walletType={walletType}
           onSignAndSend={() => {}}
           onToggleXdr={onToggleXdr}
-          onCopyHash={onCopyHash}
           onRetry={onRetry}
           onDone={onDone}
           confirmation={confirmation}

@@ -442,7 +442,11 @@ value and a pattern the engine cannot compile are left to the server.
 
 The 6-box email code input. OTP autofill on iOS and Android writes the whole
 code into the focused box through an input event, not a paste event, and the
-whole code must survive and be submitted.
+whole code must survive and be submitted. The pure helpers cover the code landing before,
+after or over a digit already in the box; the mounted input drives real
+`beforeinput` and `input` events, so a code that replaces the selected digit,
+one typed beside it, and an autofill over six filled boxes each submit what
+the user sees.
 
 #### `smoke-login-modal.cjs`
 
