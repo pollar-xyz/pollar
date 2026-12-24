@@ -442,3 +442,78 @@ test('a Polygon token is priced whatever the case its address is written in', ()
   assert.equal(value('0x3C499C542CEF5E3811E1192CE70D8CC03D5C3359'), 2.5);
   assert.equal(value('0xc2132D05D31c914a87C6611C10748AEb04B58e8F'), null);
 });
+
+test('a Solana program call or earn move from a wallet that is not connected is refused before the user is asked', async () => {
+  const { client, asked } = clientAsking('confirm');
+  const { calls, api } = refusingApi();
+  client._api = api;
+  client.getWallets = () => [{ chain: 'SOLANA', custody: 'external', address: 'So1' }];
+  client._externalSignerMissing = () => ({ status: 'error', details: 'Wallet not connected. Reconnect your wallet to sign.' });
+
+  const called = await client._callSolanaProgram({ instructions: [] });
+  assert.equal(called.status, 'error');
+  assert.match(called.details, /Wallet not connected/);
+  const earned = await client.earnSolanaDeposit({ opportunity: 'o1', amount: '1' });
+  assert.equal(earned.status, 'error');
+
+  // A connected wallet that has no Solana signing is told so, not asked.
+  client._externalSignerMissing = () => null;
+  client._walletAdapter = { type: 'plain' };
+  const unable = await client.earnSolanaWithdraw({ opportunity: 'o1', amount: '1' });
+  assert.match(unable.details, /cannot sign a Solana transaction/);
+
+  assert.equal(asked.length, 0);
+  assert.deepEqual(calls, [], 'nothing was built');
+  client.destroy();
+});
+
+test("a Stellar payment carries the caller's idempotency key, and none when the caller names none", async () => {
+  const { client } = clientAsking('confirm');
+  const bodies: Array<Record<string, unknown>> = [];
+  client._api = {
+    POST: async (_path: string, init: { body: Record<string, unknown> }) => {
+      bodies.push(init.body);
+      return { data: { success: true, content: { hash: 'h', status: 'SUCCESS' } } };
+    },
+  };
+  const send = { destination: PAY_TO, amount: '1', asset: { type: 'native' } };
+  await client.sendPayment({ ...send, idempotencyKey: 'retry-1' });
+  await client.sendPayment(send);
+  await client.runTx('payment', send, undefined, { idempotencyKey: 'retry-2' });
+  assert.deepEqual(
+    bodies.map((b) => b.idempotencyKey),
+    ['retry-1', undefined, 'retry-2'],
+  );
+  client.destroy();
+});
+
+test('a co-signed card funding is held to the amount the user confirmed', async () => {
+  const run = async (request: Record<string, unknown>, amount: string) => {
+    const client = fundingClient({ kind: 'cosign', request: { id: 'r1', status: 'PENDING', ...request } });
+    client._cosignManual = true;
+    const rejected: string[] = [];
+    client.cosign.reject = async (r: { id: string }) => {
+      rejected.push(r.id);
+    };
+    const outcome = await client.fundCard({ amount }).catch((err: unknown) => err);
+    client.destroy();
+    return { outcome, rejected };
+  };
+  const stellar = { network: 'STELLAR', operation: 'payment', details: { amount: '10.5000000' } };
+  const solana = { network: 'SOLANA', operation: 'transfer', details: { amount: '10500000' } };
+
+  for (const request of [stellar, solana]) {
+    const same = await run(request, '10.50');
+    assert.equal(same.outcome.status, 'cosign_pending', `${request.network}: the amount asked for`);
+    assert.deepEqual(same.rejected, []);
+
+    const other = await run(request, '1.05');
+    assert.ok(other.outcome instanceof PollarApiError);
+    assert.equal(other.outcome.code, 'SDK_COSIGN_VERIFICATION_FAILED');
+    assert.deepEqual(other.rejected, ['r1'], `${request.network}: a request for another amount is closed`);
+  }
+
+  // A request on a chain whose details are not read here is left to the device's own check of the payload.
+  const elsewhere = await run({ network: 'POLYGON', operation: 'transfer', details: { amount: '1' } }, '10.50');
+  assert.equal(elsewhere.outcome.status, 'cosign_pending');
+});

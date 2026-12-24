@@ -131,3 +131,47 @@ test('a 401 on the session check, with a refresh the server refuses, ends the se
   assert.equal(made.storage.data.has(await sessionKey()), false);
   made.client.destroy();
 });
+
+test('a login begun right after an unawaited logout keeps its own steps: idle never lands over it', async () => {
+  let release: (() => void) | null = null;
+  const made = makeClient(async (call) => {
+    if (call.path === '/auth/session') await new Promise<void>((resolve) => (release = resolve));
+    return json({ success: true, content: { clientSessionId: 'cs_new' } });
+  });
+  await made.client.ready();
+  await settle();
+  const steps: string[] = [];
+  made.client.onAuthStateChange((state) => steps.push(state.step));
+  steps.length = 0;
+
+  // What a login modal's retry does: neither call is awaited.
+  void made.client.logout();
+  made.client.beginEmailLogin();
+  await settle();
+  assert.ok(steps.length > 0, 'the login reported a step');
+  assert.ok(!steps.includes('idle'), `no idle over the login: ${steps.join(', ')}`);
+  release!();
+  await settle();
+  assert.equal(made.client.getAuthState().step, 'entering_email');
+  assert.ok(!steps.includes('idle'), `no idle over the login: ${steps.join(', ')}`);
+  made.client.destroy();
+});
+
+test('a logout with no login after it still ends idle', async () => {
+  const made = await loggedIn(() => json({ success: true, content: {} }));
+  await made.client.logout();
+  assert.equal(made.client.getAuthState().step, 'idle');
+  made.client.destroy();
+});
+
+test('listSessions called before the start finished waits for the session it restores', async () => {
+  const storage = memoryStorage();
+  storage.data.set(await sessionKey(), JSON.stringify(sessionRow()));
+  const made = makeClient(
+    (call) => json({ success: true, content: call.path === '/auth/sessions' ? { sessions: [{ familyId: 'f1' }] } : {} }),
+    { storage },
+  );
+  // No `ready()` first: the session is still being read from storage.
+  assert.deepEqual(await made.client.listSessions(), [{ familyId: 'f1' }]);
+  made.client.destroy();
+});

@@ -77,10 +77,11 @@ throw the code the server answered with when it sent one (for example
 `SDK_COSIGN_REQUEST_NOT_FOUND` on them keeps those as the fallback when the
 answer carries no code.
 
-`sendPayment` on Solana, Polygon and Hedera takes an optional
-`idempotencyKey`. An app that retries a payment after a timeout passes the same
-key on the retry, and the backend answers with the transfer it already sent.
-Nothing changes for a call without it.
+`sendPayment` takes an optional `idempotencyKey` on every chain (on Stellar,
+for a wallet Pollar signs for; `buildAndSignAndSubmitTx` and `runTx` take it as
+a fourth argument, `{ idempotencyKey }`). An app that retries a payment after a
+timeout passes the same key on the retry, and the backend answers with the
+transfer it already sent. Nothing changes for a call without it.
 
 On a co-signed wallet the device now reads a Stellar transaction and refuses
 one that is not what its request describes, and a signing call refuses a

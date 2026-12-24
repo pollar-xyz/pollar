@@ -636,12 +636,15 @@ Signs and submits in one call. This is the path smart-wallet (passkey) sessions 
 and the argument is optional (it defaults to the transaction currently in `TransactionState`). Embedded and external
 sessions can call it too.
 
-#### `client.buildAndSignAndSubmitTx(operation, params, options?): Promise<SubmitOutcome>`
+#### `client.buildAndSignAndSubmitTx(operation, params, options?, submit?): Promise<SubmitOutcome>`
 
 Build + sign + submit in one call. External and passkey wallets keep the granular `building -> built -> signing ->
 submitting -> success` transitions (each composed call emits its own); embedded wallets take a single round-trip to
 `/tx/build-sign-submit` and emit the compound `building-signing-submitting` step. For separate "Building..." /
 "Signing..." / "Submitting..." indicators on an embedded flow, call `buildTx` / `signTx` / `submitTx` yourself instead.
+
+`submit.idempotencyKey` names one transaction on the embedded path: a retry with the same key (after a response that
+never arrived) answers with the transaction the backend already sent. An external or passkey wallet does not use it.
 
 `client.runTx(...)` is an alias with the same signature - a shorter "just do the thing" name.
 
@@ -656,6 +659,10 @@ optional build `options`, and Solana / Polygon / Hedera members with an integer 
 SPL mint, the ERC-20 contract on Polygon, or the HTS token id `0.0.N` on Hedera). A Hedera `destination` is an account
 id `0.0.N`, with HBAR amounts in tinybars, and a Hedera payment always asks for confirmation, since no USD price is
 published for Hedera assets.
+
+Every member takes an optional `idempotencyKey` that names one payment: pass the same key when retrying a payment whose
+answer never arrived, and the backend answers with the one it already sent. On Stellar the key applies to an embedded
+wallet.
 
 ```ts
 // Stellar

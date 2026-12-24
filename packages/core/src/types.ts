@@ -946,6 +946,8 @@ export type SendPaymentParams =
       amount: string;
       asset: { type: 'native' } | { type: 'credit_alphanum4' | 'credit_alphanum12'; code: string; issuer: string };
       options?: TxBuildBody['options'];
+      /** Names this one payment: a retry with the same key returns the payment already sent. */
+      idempotencyKey?: string;
     }
   | {
       chain: 'SOLANA';

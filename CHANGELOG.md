@@ -62,6 +62,24 @@
 > - The wallet adapters at `0.12.1` require `@pollar/core@^0.12.1`, and the kit
 >   adapter `@creit.tech/stellar-wallets-kit@^2.2.0`.
 
+- **Core: a retry keeps its login, a bridge step waits like a submit, and a
+  Stellar payment can be named.** A login started right after a `logout()` that
+  was not awaited (the login modal's Retry does this) keeps its own steps:
+  `idle` is not written over it. `listSessions()` and `revokeSession()` wait for
+  the client to finish starting, so a call made before `ready()` reads the
+  session being restored and a start that failed rejects with its own cause.
+  `signBridgeStep()` sends the signature with the submit timeout
+  (`submitTimeoutMs`), and when the call gets no answer it reads the transfer
+  again and returns it if it moved past that step, as `signRampLeg()` does.
+  `fundCard()` on a co-signed wallet refuses, with
+  `SDK_COSIGN_VERIFICATION_FAILED`, a request whose amount is not the one the
+  user confirmed (a Stellar payment or a Solana transfer). `solana.callProgram()`,
+  `earnSolanaDeposit()` and `earnSolanaWithdraw()` check that the user's own
+  Solana wallet is connected and can sign before they ask for confirmation.
+  `sendPayment()` on Stellar takes `idempotencyKey`, and so do
+  `buildAndSignAndSubmitTx()` and `runTx()` as a fourth argument
+  (`{ idempotencyKey }`): for a wallet Pollar signs for, a retry with the same
+  key answers with the payment already sent.
 - **Packaging: what is published is built at publish time, and says what it
   bundles.** Each released package runs its build right before it is packed
   (`prepublishOnly`), so a stale `dist/` cannot be published. `@pollar/core`'s

@@ -245,3 +245,48 @@ test("a ramp leg's signature waits as long as a submit, and an unanswered one is
   assert.equal(refused.reads(), 1);
   refused.c.destroy();
 });
+
+function bridgeClient(transfers: Array<Record<string, unknown>>, submit: () => unknown) {
+  const c = client();
+  const headers: Array<Record<string, string> | undefined> = [];
+  let reads = 0;
+  c._api = {
+    GET: async () => ({ data: { content: { transfer: transfers[Math.min(reads++, transfers.length - 1)] } } }),
+    POST: async (_path: string, init: { headers?: Record<string, string> }) => {
+      headers.push(init.headers);
+      return submit();
+    },
+  };
+  c.registerRampSigningHandler('STELLAR', 'xdr', async () => 'SIGNED');
+  return { c, headers, reads: () => reads };
+}
+
+test("a bridge step's signature waits as long as a submit, and an unanswered one is read again before it fails", async () => {
+  const waiting = { id: 't1', status: 'AWAITING_ACTION', pendingAction: action };
+  const moved = { id: 't1', status: 'PENDING', pendingAction: null };
+  const offline = () => {
+    throw new TypeError('Network request failed');
+  };
+
+  const answered = bridgeClient([waiting], () => ({ data: { content: { transfer: moved } } }));
+  assert.equal((await answered.c.signBridgeStep('t1', 'a1')).status, 'PENDING');
+  assert.equal(answered.headers[0]?.['x-pollar-timeout-ms'], '30000');
+  answered.c.destroy();
+
+  // No answer, and the transfer moved past the action: the server took the signature.
+  const taken = bridgeClient([waiting, moved], offline);
+  assert.equal((await taken.c.signBridgeStep('t1', 'a1')).status, 'PENDING');
+  assert.equal(taken.reads(), 2);
+  taken.c.destroy();
+
+  // No answer, and the transfer still waits on the same action: the failure is the caller's.
+  const lost = bridgeClient([waiting, waiting], offline);
+  await assert.rejects(lost.c.signBridgeStep('t1', 'a1'), /Network request failed/);
+  lost.c.destroy();
+
+  // A refusal the server did answer with is not read around.
+  const refused = bridgeClient([waiting, moved], () => ({ error: { code: 'SDK_BRIDGE_ACTION_EXPIRED' } }));
+  await assert.rejects(refused.c.signBridgeStep('t1', 'a1'), { code: 'SDK_BRIDGE_ACTION_EXPIRED' });
+  assert.equal(refused.reads(), 1);
+  refused.c.destroy();
+});

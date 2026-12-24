@@ -175,7 +175,7 @@ const {
   signTx, // (unsignedXdr: string) => Promise<SignOutcome>  (embedded: server signs; external: adapter signs; not for smart wallets)
   sendPayment, // (params: SendPaymentParams) => Promise<SubmitOutcome>
   submitTx, // (signedXdr: string) => Promise<SubmitOutcome>
-  buildAndSignAndSubmitTx, // (operation, params, options?) => Promise<SubmitOutcome>  (one-shot)
+  buildAndSignAndSubmitTx, // (operation, params, options?, submit?) => Promise<SubmitOutcome>  (one-shot)
   runTx, // alias of buildAndSignAndSubmitTx
   openTxModal, // () => void
 

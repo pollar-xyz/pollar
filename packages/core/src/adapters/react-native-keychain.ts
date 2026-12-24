@@ -41,7 +41,7 @@ type KeychainApi = {
   ) => Promise<false | { service: string; storage?: string }>;
   getGenericPassword: (options?: KeychainOptions) => Promise<false | KeychainCredentials>;
   resetGenericPassword: (options?: KeychainOptions) => Promise<boolean>;
-  ACCESSIBLE?: Record<string, string | undefined>;
+  ACCESSIBLE?: { WHEN_UNLOCKED_THIS_DEVICE_ONLY?: string };
 };
 
 /**
@@ -85,7 +85,7 @@ export async function createKeychainAdapter(options: KeychainAdapterOptions = {}
   const Keychain = RNKeychain as unknown as KeychainApi;
 
   const accessible: string | undefined =
-    options.accessible !== undefined ? options.accessible : Keychain.ACCESSIBLE?.['WHEN_UNLOCKED_THIS_DEVICE_ONLY'];
+    options.accessible !== undefined ? options.accessible : Keychain.ACCESSIBLE?.WHEN_UNLOCKED_THIS_DEVICE_ONLY;
 
   function buildOptions(key: string): KeychainOptions {
     const opts: KeychainOptions = { service: key };

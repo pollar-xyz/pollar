@@ -113,6 +113,7 @@ import { redactBody, redactDeep } from '../lib/logging';
 import { randomUUID } from '../lib/random-uuid';
 import { parseRetryAfterMs, retryAfterDelayMs } from '../lib/retry-after';
 import { onChainErrorCode } from '../lib/tx-error-messages';
+import { toBaseUnits } from '../lib/units';
 import { apiErrorFields, isRecord, responseErrorCode, stringField } from '../api/error-fields';
 import { bytesToHex, hexToBytes } from '../cosign/encoding';
 import { authEntryMismatch } from '../cosign/stellar-auth-entry';
@@ -359,6 +360,27 @@ function samePayment(asked: {
     if (asset) {
       const label = asset.type === 'native' ? 'XLM' : `${asset.code}:${asset.issuer}`;
       if (details.asset !== label) return NOT_ASKED;
+    }
+    return null;
+  };
+}
+
+/**
+ * A card funding pays the amount the user confirmed. A Stellar payment states it as a decimal and a Solana transfer
+ * in the base units of USDC; a request on any other chain is left to the device's own reading of the payload.
+ */
+function sameFundingAmount(amount: string): (request: CosignRequest) => string | null {
+  return (request) => {
+    const details = (request.details ?? {}) as Record<string, unknown>;
+    if (request.network === 'STELLAR') {
+      return typeof details.amount === 'string' && Number(details.amount) === Number(amount) ? null : NOT_ASKED;
+    }
+    if (request.network === 'SOLANA') {
+      try {
+        return String(details.amount) === toBaseUnits(amount, 6) ? null : NOT_ASKED;
+      } catch {
+        return NOT_ASKED;
+      }
     }
     return null;
   };
@@ -2574,7 +2596,7 @@ export class PollarClient {
       droppedOwnRow = this._droppedRowOf === ownedId;
     } else {
       try {
-        droppedOwnRow = await this._clearSession();
+        droppedOwnRow = await this._clearSession(null);
       } catch (err) {
         this._log.warn('[PollarClient] Local logout cleanup failed', err);
       }
@@ -2616,6 +2638,9 @@ export class PollarClient {
       warnServerSide('listSessions');
       return [];
     }
+    // A start that failed rejects here with its own cause; a start still
+    // running has not restored the session this check reads.
+    await this._initialized;
     if (!this._session?.token?.accessToken) {
       throw new Error('[PollarClient] listSessions requires an authenticated session');
     }
@@ -2665,6 +2690,7 @@ export class PollarClient {
       warnServerSide('revokeSession');
       return;
     }
+    await this._initialized;
     if (!this._session?.token?.accessToken) {
       throw new Error('[PollarClient] revokeSession requires an authenticated session');
     }
@@ -4860,11 +4886,15 @@ export class PollarClient {
    * If you need granular UI feedback for embedded flows (separate
    * "Building...", "Signing...", "Submitting..." indicators), call `buildTx`,
    * `signTx`, and `submitTx` separately instead.
+   *
+   * `submit.idempotencyKey` names one transaction on the embedded path: a retry
+   * with the same key answers with the transaction the backend already sent.
    */
   async buildAndSignAndSubmitTx(
     operation: TxBuildBody['operation'],
     params: TxBuildBody['params'],
     options?: TxBuildBody['options'],
+    submit?: { idempotencyKey?: string },
   ): Promise<SubmitOutcome> {
     this._beginTx();
     const noSigner = this._externalSignerMissing();
@@ -4913,6 +4943,7 @@ export class PollarClient {
           operation,
           params,
           options: options ?? {},
+          ...(submit?.idempotencyKey && { idempotencyKey: submit.idempotencyKey }),
           // Async ack + client-side status poll (see submitTx / _awaitTxConfirmation).
           waitForConfirmation: false,
         } as TxBuildBody & { idempotencyKey?: string; waitForConfirmation?: boolean },
@@ -4987,10 +5018,12 @@ export class PollarClient {
    * the backend submits ({@link _sendSolanaExternal}). Polygon has no wallet the
    * user brings: its wallets are custodial or co-signed, both sent in one call.
    *
-   * Off Stellar, `idempotencyKey` names one payment the user means to make: send
-   * the same key when retrying it (a response that never arrived) and the
-   * backend answers with the transfer it already sent instead of sending again.
-   * Without one, every call is a new payment.
+   * `idempotencyKey` names one payment the user means to make: send the same key
+   * when retrying it (a response that never arrived) and the backend answers
+   * with the transfer it already sent instead of sending again. Without one,
+   * every call is a new payment. On Stellar the key reaches the backend for a
+   * wallet Pollar signs for; a wallet that signs for itself submits under the
+   * key of its own signature.
    */
   async sendPayment(params: SendPaymentParams): Promise<SubmitOutcome> {
     if (params.chain === undefined || params.chain === 'STELLAR') {
@@ -4998,6 +5031,7 @@ export class PollarClient {
         'payment',
         { destination: params.destination, amount: params.amount, asset: params.asset },
         params.options,
+        params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : undefined,
       );
     }
 
@@ -5235,8 +5269,9 @@ export class PollarClient {
     operation: TxBuildBody['operation'],
     params: TxBuildBody['params'],
     options?: TxBuildBody['options'],
+    submit?: { idempotencyKey?: string },
   ): Promise<SubmitOutcome> {
-    return this.buildAndSignAndSubmitTx(operation, params, options);
+    return this.buildAndSignAndSubmitTx(operation, params, options, submit);
   }
 
   /**
@@ -5699,6 +5734,8 @@ export class PollarClient {
    * chain and encoding ({@link registerRampSigningHandler}: a bridge step signs
    * like a ramp leg) and sends it. Call it only from the user's explicit
    * Authorize: the action is read again and must still be the one the user saw.
+   * The call waits as long as a submit does; when it still gets no answer the
+   * transfer is read again, and returned if it moved past this action.
    */
   async signBridgeStep(transferId: string, actionId: string): Promise<BridgeTransfer> {
     const transfer = await getBridgeTransfer(this._api, transferId);
@@ -5715,7 +5752,20 @@ export class PollarClient {
     } finally {
       this._rampSigning--;
     }
-    return submitBridgeSignature(this._api, transferId, { actionId, signedPayload });
+    try {
+      return await submitBridgeSignature(
+        this._api,
+        transferId,
+        { actionId, signedPayload },
+        { timeoutMs: this._submitTimeoutMs },
+      );
+    } catch (err) {
+      if (!isRetryableTransportError(err)) throw err;
+      // As in `signRampLeg`: a transfer that no longer waits on this action took the signature.
+      const after = await getBridgeTransfer(this._api, transferId).catch(() => null);
+      if (!after || after.pendingAction?.actionId === actionId) throw err;
+      return after;
+    }
   }
 
   // --- Distribution ---------------------------------------------------------
@@ -6030,6 +6080,21 @@ export class PollarClient {
       return { status: 'error', details };
     }
 
+    // Before the prompt, as in `swapSolana`: a wallet that cannot sign is never asked to confirm.
+    const adapter = this._walletAdapter;
+    if (wallet.custody === 'external') {
+      const noSigner = this._externalSignerMissing('SOLANA');
+      if (noSigner) {
+        this._setTransactionState({ step: 'error', phase: 'building', details: noSigner.details });
+        return noSigner;
+      }
+      if (!adapter?.signSolanaTransaction) {
+        const details = `Wallet "${adapter?.type}" cannot sign a Solana transaction.`;
+        this._setTransactionState({ step: 'error', phase: 'building', details });
+        return { status: 'error', details };
+      }
+    }
+
     // Under a confirmation window, a call that takes nothing from the wallet passes as $0: the simulation says what it takes.
     const policy = this._rampSigning > 0 ? 'prompt' : effectivePolicy(this._confirmation, await this._appSignConfirmation());
     const simulated =
@@ -6045,20 +6110,6 @@ export class PollarClient {
       },
     });
     if (!answer.ok) return this._declined('building', undefined, answer);
-
-    const adapter = this._walletAdapter;
-    if (wallet.custody === 'external') {
-      const noSigner = this._externalSignerMissing('SOLANA');
-      if (noSigner) {
-        this._setTransactionState({ step: 'error', phase: 'building', details: noSigner.details });
-        return noSigner;
-      }
-      if (!adapter?.signSolanaTransaction) {
-        const details = `Wallet "${adapter?.type}" cannot sign a Solana transaction.`;
-        this._setTransactionState({ step: 'error', phase: 'building', details });
-        return { status: 'error', details };
-      }
-    }
 
     // One key ties the call to its submit (external) or to the co-sign request, and makes a retry safe.
     const idempotencyKey = opts?.idempotencyKey ?? randomUUID();
@@ -6258,14 +6309,7 @@ export class PollarClient {
       this._setTransactionState({ step: 'error', phase: 'building', details: 'No Solana wallet' });
       return { status: 'error', details: 'No Solana wallet' };
     }
-    const answer = await this._confirm({
-      kind: 'build_sign_submit',
-      network: 'SOLANA',
-      operation: action === 'deposit' ? 'earn_deposit' : 'earn_withdraw',
-      details: { action, opportunity: params.opportunity, amount: params.amount },
-    });
-    if (!answer.ok) return this._declined('building', undefined, answer);
-
+    // Before the prompt, as in `swapSolana`: a wallet that cannot sign is never asked to confirm.
     const adapter = this._walletAdapter;
     if (wallet.custody === 'external') {
       const noSigner = this._externalSignerMissing('SOLANA');
@@ -6279,6 +6323,14 @@ export class PollarClient {
         return { status: 'error', details };
       }
     }
+
+    const answer = await this._confirm({
+      kind: 'build_sign_submit',
+      network: 'SOLANA',
+      operation: action === 'deposit' ? 'earn_deposit' : 'earn_withdraw',
+      details: { action, opportunity: params.opportunity, amount: params.amount },
+    });
+    if (!answer.ok) return this._declined('building', undefined, answer);
 
     const idempotencyKey = params.idempotencyKey ?? randomUUID();
     this._setTransactionState({ step: 'building' });
@@ -6478,7 +6530,11 @@ export class PollarClient {
       // the store, so the prompt never opens on a vote this call is about to cast.
       if (!this._cosignManual) this._autoHandling.add(request.id);
       this._noteCosignRequest(request);
-      const settled = await this._settleCosign(request, { intent: 'sign_and_send', phase: 'signing-submitting' });
+      const settled = await this._settleCosign(request, {
+        intent: 'sign_and_send',
+        phase: 'signing-submitting',
+        expect: sameFundingAmount(params.amount),
+      });
       if (settled.status === 'cosign_pending') {
         return { status: 'cosign_pending', funding: started.funding, request: settled.request };
       }
@@ -7183,8 +7239,11 @@ export class PollarClient {
    * the DPoP keypair rotation on that answer: the keypair is the most shared
    * piece of state on the origin, so a client that was not entitled to drop the
    * row is not entitled to destroy the key either.
+   *
+   * `loginAtStart` is the login this clear knows about. `logout()` passes
+   * `null`, having aborted its own: any login after that is a newer one.
    */
-  private async _clearSession(): Promise<boolean> {
+  private async _clearSession(loginAtStart: AbortController | null = this._loginController): Promise<boolean> {
     this._log.info('[PollarClient] Session cleared');
     this._stopProvisioningWatch();
     // Identify the session being torn down BEFORE dropping it: the persisted
@@ -7237,7 +7296,14 @@ export class PollarClient {
     }
     if (droppedOwnRow && owned) this._droppedRowOf = owned;
     this._resetReactiveStores();
-    this._setAuthState({ step: 'idle' });
+    // A login the app started while the row was being removed owns the auth
+    // state from its first step on. Callers such as a login modal's retry fire
+    // `logout()` and begin a login without awaiting, and `idle` here would land
+    // over that login's step. `authenticated` is the cleared session's own
+    // state, so it is replaced either way.
+    const login = this._loginController;
+    const loginBegan = login !== null && login !== loginAtStart && !login.signal.aborted;
+    if (!loginBegan || this._authState.step === 'authenticated') this._setAuthState({ step: 'idle' });
     // Only now tell the same-document siblings, and only if we actually dropped
     // the shared row. They never see the `storage` event that removal emits -
     // browsers fire it at OTHER documents only - so a second instance in this

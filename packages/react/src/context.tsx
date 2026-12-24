@@ -232,12 +232,14 @@ interface PollarContextValue {
     operation: TxBuildBody['operation'],
     params: TxBuildBody['params'],
     options?: TxBuildBody['options'],
+    submit?: { idempotencyKey?: string },
   ) => Promise<SubmitOutcome>;
   /** Alias of `buildAndSignAndSubmitTx`. */
   runTx: (
     operation: TxBuildBody['operation'],
     params: TxBuildBody['params'],
     options?: TxBuildBody['options'],
+    submit?: { idempotencyKey?: string },
   ) => Promise<SubmitOutcome>;
   /**
    * Send a payment on any chain the user holds a wallet on. Stellar keeps the
@@ -959,8 +961,9 @@ export function PollarProvider({
       signAndSubmitTx: (unsignedXdr?: string) => pollarClient.signAndSubmitTx(unsignedXdr),
       signTx: (unsignedXdr: string, options?: { skipSponsorship?: boolean }) => pollarClient.signTx(unsignedXdr, options),
       submitTx: (signedXdr: string) => pollarClient.submitTx(signedXdr),
-      buildAndSignAndSubmitTx: (operation, params, options) => pollarClient.buildAndSignAndSubmitTx(operation, params, options),
-      runTx: (operation, params, options) => pollarClient.runTx(operation, params, options),
+      buildAndSignAndSubmitTx: (operation, params, options, submit) =>
+        pollarClient.buildAndSignAndSubmitTx(operation, params, options, submit),
+      runTx: (operation, params, options, submit) => pollarClient.runTx(operation, params, options, submit),
       sendPayment: (params) => pollarClient.sendPayment(params),
       setTrustline: (asset, opts) => pollarClient.setTrustline(asset, opts),
       getSwapConfig: () => pollarClient.getSwapConfig(),

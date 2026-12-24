@@ -597,7 +597,7 @@ function request(overrides = {}) {
     trustOutcome,
   );
 
-  const fundOutcome = await client.fundCard({ amount: '5', chain: 'SOLANA' });
+  const fundOutcome = await client.fundCard({ amount: '1.5', chain: 'SOLANA' });
   check(
     'fundCard on a co-signed wallet answers cosign_pending with the request and the funding',
     fundOutcome.status === 'cosign_pending' && fundOutcome.request.id === 'req-1' && fundOutcome.funding.id === 'fund-1',
@@ -976,7 +976,7 @@ function request(overrides = {}) {
 
   // A card funding from a co-signed wallet: the device votes, cosign sends the
   // payment, and fundCard hands back the funding as the server now reads it.
-  const autoFund = await auto.fundCard({ amount: '5' });
+  const autoFund = await auto.fundCard({ amount: '1.5' });
   check(
     'fundCard on a co-signed wallet settles the vote and returns the funding read again',
     autoFund.status === 'ok' && autoFund.funding.status === 'SENT' && calls.includes('GET /v3/cards/funding/fund-1'),
