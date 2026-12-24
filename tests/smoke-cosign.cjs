@@ -67,6 +67,33 @@ const SPONSORED_PAYMENT_XDR =
 const CREATE_OTHER_XDR =
   'AAAAAgAAAAD9FyQ4WqDHW2T7eM1gL6HZkf3r92sTxY7XAurINen2GAAAAGQAAAAAAAAADwAAAAEAAAAAAAAAAAAAAABqzRtIAAAAAAAAAAEAAAAAAAAAAAAAAABmvn4zLHpFMzK9nQp/fbBV9cXvGgatpm2Ys5+2gQxHOgAAAAAAmJaAAAAAAAAAAAA=';
 
+// An unsigned Soroban auth entry for SOURCE, as an app hands it to `signAuthEntry`, and the same entry as sdk-api
+// puts it in the request: with the expiration asked for and nothing else changed.
+const { Address, nativeToScVal, xdr } = require('@stellar/stellar-sdk');
+const AUTH_VALID_UNTIL = 1100;
+const authEntryXdr = (expiration) =>
+  new xdr.SorobanAuthorizationEntry({
+    credentials: xdr.SorobanCredentials.sorobanCredentialsAddress(
+      new xdr.SorobanAddressCredentials({
+        address: new Address(SOURCE).toScAddress(),
+        nonce: new xdr.Int64(7),
+        signatureExpirationLedger: expiration,
+        signature: xdr.ScVal.scvVoid(),
+      }),
+    ),
+    rootInvocation: new xdr.SorobanAuthorizedInvocation({
+      function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
+        new xdr.InvokeContractArgs({
+          contractAddress: new Address('CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75').toScAddress(),
+          functionName: 'transfer',
+          args: [nativeToScVal(SOURCE, { type: 'address' }), nativeToScVal(10000n, { type: 'i128' })],
+        }),
+      ),
+      subInvocations: [],
+    }),
+  }).toXDR('base64');
+const AUTH_ENTRY_XDR = authEntryXdr(0);
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function waitFor(predicate, ms = 3_000) {
   const until = Date.now() + ms;
@@ -90,7 +117,8 @@ function request(overrides = {}) {
     refreshable: false,
     operation: 'payment',
     summary: 'Send 1.5 XLM',
-    details: { amount: '1.5', destination: 'GD6RO...' },
+    // As sdk-api describes the payment in UNSIGNED_XDR: the device holds the transaction to it.
+    details: { amount: '1.5000000', destination: 'GD6ROJBYLKQMOW3E7N4M2YBPUHMZD7PL65VRHRMO24BOVSBV5H3BQRSL', asset: 'XLM' },
     expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
     createdAt: new Date().toISOString(),
     resolvedAt: null,
@@ -318,7 +346,13 @@ function request(overrides = {}) {
         content: {
           pendingSignature: {
             kind: 'cosign',
-            request: request({ id: 'req-auth', kind: 'AUTH_ENTRY', intent: 'sign', operation: 'soroban_auth' }),
+            request: request({
+              id: 'req-auth',
+              kind: 'AUTH_ENTRY',
+              intent: 'sign',
+              operation: 'soroban_auth',
+              unsignedPayload: authEntryXdr(AUTH_VALID_UNTIL),
+            }),
           },
         },
       });
@@ -529,7 +563,7 @@ function request(overrides = {}) {
 
   // A client of its own: the request it opens stays pending in that client's store.
   const authClient = await makeClient({ cosignManual: true });
-  const authOutcome = await authClient.signAuthEntry('AAAA', { validUntilLedger: 1100 });
+  const authOutcome = await authClient.signAuthEntry(AUTH_ENTRY_XDR, { validUntilLedger: AUTH_VALID_UNTIL });
   check(
     'signAuthEntry on a co-signed wallet answers cosign_pending with the AUTH_ENTRY request',
     authOutcome.status === 'cosign_pending' && authOutcome.request.kind === 'AUTH_ENTRY',
