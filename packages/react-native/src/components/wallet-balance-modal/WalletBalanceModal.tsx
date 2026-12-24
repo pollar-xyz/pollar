@@ -15,7 +15,7 @@ export function WalletBalanceModal({ onClose }: WalletBalanceModalProps) {
   const language = useModalLanguage();
 
   useEffect(() => {
-    refreshBalance();
+    void refreshBalance().catch(() => undefined);
     return startBackoffPoll(async () => refreshBalance(), 10_000);
   }, []);
 
@@ -30,7 +30,7 @@ export function WalletBalanceModal({ onClose }: WalletBalanceModalProps) {
               walletBalance={walletBalance}
               appName={config.application?.name ?? 'Pollar'}
               onClose={onClose}
-              onRefresh={() => refreshBalance()}
+              onRefresh={() => void refreshBalance().catch(() => undefined)}
               language={language}
             />
           </View>

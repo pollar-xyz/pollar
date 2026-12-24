@@ -6,6 +6,10 @@ import { usePollar } from '../context';
 import { WalletButton } from './wallet-button/WalletButton';
 import { useSurfaceColors } from './layout';
 import { NEXT_LANGUAGE, SHELL_COPY } from './shell-copy';
+/**
+ * @deprecated Demo scaffolding, not part of the SDK: it leaves `@pollar/react-native` in the next minor.
+ * Copy it into the app that uses it.
+ */
 export interface AppShellGroup {
   key: string;
   section: string;
@@ -13,6 +17,10 @@ export interface AppShellGroup {
   isNew?: boolean;
   tabs: { href: string; label: string }[];
 }
+/**
+ * @deprecated Demo scaffolding, not part of the SDK: it leaves `@pollar/react-native` in the next minor.
+ * Copy it into the app that uses it.
+ */
 export interface AppShellProps {
   children: React.ReactNode;
   path: string;
@@ -26,6 +34,10 @@ export interface AppShellProps {
   logo?: ImageSourcePropType;
   applicationKeyLabel?: string;
 }
+/**
+ * @deprecated Demo scaffolding, not part of the SDK: it leaves `@pollar/react-native` in the next minor.
+ * Copy it into the app that uses it.
+ */
 export function AppShell({
   children,
   path,

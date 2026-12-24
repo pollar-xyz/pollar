@@ -53,6 +53,33 @@ API version) keep it: the state stays `authenticated` with `verified: false`
 and the check runs again when the app comes back to the foreground. An app that
 relied on a 403 to send the user to the login screen reads `verified` instead.
 
+In React Native the send modal takes a decimal amount on every chain, where
+off Stellar it took integer base units. An app that opens it with a seeded
+amount on Solana, Polygon or Hedera (`openSendModal({ chain: 'SOLANA', amount })`,
+`<SendModal initial={...}>`) passes the decimal amount now: `'1.5'` for 1.5
+SOL, not `'1500000000'`. The one exception is a token whose decimals the
+client does not know: its field is labelled "Amount in base units" and still
+takes an integer.
+
+The React Native login modal no longer lists Freighter and Albedo. Those
+adapters are the web's (a browser extension and a popup). An app that
+registered its own adapters under those ids through `walletAdapters` signs in
+with them by calling `login({ provider: WalletType.FREIGHTER })` from its own
+button. `LoginModalTemplate` keeps `embeddedWallets`, `onFreighterConnect` and
+`onAlbedoConnect` as optional props that do nothing.
+
+In React Native, copying goes through `platform.copyText`; pass
+`platform.readText` too, so a card number or CVC is taken off the clipboard
+after 60 seconds only while the clipboard still holds it. The demo scaffolding
+the package exported (`AppShell`, `FeatureCatalog`, `FeatureExample` and its
+forms, `AccountOnboarding`, `KycPreview`) is deprecated and leaves in the next
+minor: copy the ones you use into your app.
+
+`useCosign().loaded` (web) is true only after a read of the pending requests
+that succeeded; a failed read sets the new `loadFailed` and leaves `loaded`
+false. An app that waited on `loaded` to hide a spinner also reads
+`loadFailed`, and calls `refresh()` to read again.
+
 The web modals close on Escape, hold focus inside while they are open and
 stop the page behind from scrolling (`overflow: hidden` on `body`, put back as
 it was when the last one closes). An app with its own Escape handler on

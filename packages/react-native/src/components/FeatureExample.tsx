@@ -7,6 +7,10 @@ import { usePollar } from '../context';
 import { useModalLanguage } from '../language';
 import { EXAMPLE_COPY } from './example-copy';
 import { useSurfaceColors } from './layout';
+/**
+ * @deprecated Demo scaffolding, not part of the SDK: it leaves `@pollar/react-native` in the next minor.
+ * Copy it into the app that uses it.
+ */
 export interface PaymentRequest {
   operation: string;
   destination?: string;
@@ -16,6 +20,10 @@ export interface PaymentRequest {
   assetCode?: string;
   assetIssuer?: string;
 }
+/**
+ * @deprecated Demo scaffolding, not part of the SDK: it leaves `@pollar/react-native` in the next minor.
+ * Copy it into the app that uses it.
+ */
 export type PaymentRequestParser = (uri: string) => PaymentRequest;
 type Mode = 'core' | 'native' | 'scan';
 const modalMethods = {
@@ -55,6 +63,10 @@ const coreExamples: Record<FeatureName, string> = {
   distribution:
     'const rules = await client.listDistributionRules();\n// Review eligibility before client.claimDistributionRule({ ruleId }).',
 };
+/**
+ * @deprecated Demo scaffolding, not part of the SDK: it leaves `@pollar/react-native` in the next minor.
+ * Copy it into the app that uses it.
+ */
 export function FeatureExample({
   feature,
   signOnly = false,
@@ -173,8 +185,8 @@ export function FeatureExample({
             />
           </Card>
         </>
-      ) : mode === 'scan' ? (
-        <PaymentRequestForm parsePaymentRequest={parsePaymentRequest!} />
+      ) : mode === 'scan' && parsePaymentRequest ? (
+        <PaymentRequestForm parsePaymentRequest={parsePaymentRequest} />
       ) : feature === 'send' ? (
         <PaymentForm />
       ) : feature === 'wallet' ? (
@@ -185,6 +197,10 @@ export function FeatureExample({
     </>
   );
 }
+/**
+ * @deprecated Demo scaffolding, not part of the SDK: it leaves `@pollar/react-native` in the next minor.
+ * Copy it into the app that uses it.
+ */
 export function BalanceLookup() {
   const [publicKey, setPublicKey] = useState('');
   const p = usePollar();
@@ -212,6 +228,10 @@ export function BalanceLookup() {
     </Card>
   );
 }
+/**
+ * @deprecated Demo scaffolding, not part of the SDK: it leaves `@pollar/react-native` in the next minor.
+ * Copy it into the app that uses it.
+ */
 export function SignTransactionForm() {
   const p = usePollar();
   const copy = EXAMPLE_COPY[useModalLanguage()];
@@ -268,6 +288,10 @@ export function SignTransactionForm() {
     </Card>
   );
 }
+/**
+ * @deprecated Demo scaffolding, not part of the SDK: it leaves `@pollar/react-native` in the next minor.
+ * Copy it into the app that uses it.
+ */
 export function PaymentForm({
   initial,
 }: {
@@ -412,6 +436,10 @@ export function PaymentForm({
     </Card>
   );
 }
+/**
+ * @deprecated Demo scaffolding, not part of the SDK: it leaves `@pollar/react-native` in the next minor.
+ * Copy it into the app that uses it.
+ */
 export function PaymentRequestForm({ parsePaymentRequest }: { parsePaymentRequest: PaymentRequestParser }) {
   const [uri, setUri] = useState('');
   const copy = EXAMPLE_COPY[useModalLanguage()];

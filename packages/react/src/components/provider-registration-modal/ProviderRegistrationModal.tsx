@@ -81,6 +81,11 @@ export function ProviderRegistrationModal({
   }, []);
 
   useEffect(() => {
+    // Without a route or a card provider there is nothing to register with: no request goes out.
+    if (!cardProviderId && !corridorId) {
+      setError(copy.loadError);
+      return;
+    }
     const load = cardProviderId
       ? client.getCardProviderRegistration(cardProviderId).then((loaded) => {
           setTermsUrl(loaded.termsUrl);

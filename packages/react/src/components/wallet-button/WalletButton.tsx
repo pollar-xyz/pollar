@@ -2,6 +2,7 @@
 
 import { type CosignCustody, isPollarApiError } from '@pollar/core';
 import { useEffect, useRef, useState } from 'react';
+import { writeClipboard } from '../../clipboard';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
 import { walletNotReadyReason } from '../../lib/wallet-provisioning';
@@ -90,7 +91,7 @@ export function WalletButton() {
   async function handleCopy() {
     if (!walletAddress) return;
     try {
-      await navigator.clipboard.writeText(walletAddress);
+      await writeClipboard(walletAddress);
     } catch {
       // A refused write (no permission, an unfocused document) shows no tick.
       return;

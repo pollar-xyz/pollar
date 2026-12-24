@@ -18,18 +18,10 @@ import {
   type CardTransaction,
 } from '@pollar/core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Image,
-  Linking,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { SECRET_CLIPBOARD_MS } from '../../clipboard';
 import { usePollar } from '../../context';
+import { openHttpsUrl } from '../../open-url';
 import { useModalLanguage } from '../../language';
 import { useWalletAvailable } from '../../useWalletAvailable';
 import { AmountField } from '../AmountField';
@@ -163,21 +155,19 @@ function errorText(e: unknown, fallback: string, copy: CardCopy): string {
   return e instanceof Error && e.message ? e.message : fallback;
 }
 
-/**
- * The card flow on React Native: the same screens as the web modal, with the
- * provider's hosted verification opened in the system browser.
- */
 /** A copy control on the card art: white like the art's text, "Copied" for a moment after a tap. */
 function CardCopyButton({
   value,
   label,
   copy,
   text,
+  onError,
 }: {
   value: string;
   label: string;
   copy: (text: string) => Promise<void>;
   text: Pick<CardCopy, 'copy' | 'copied'>;
+  onError: () => void;
 }) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -192,7 +182,7 @@ function CardCopyButton({
           setCopied(true);
           clearTimeout(timer.current);
           timer.current = setTimeout(() => setCopied(false), 1500);
-        })
+        }, onError)
       }
     >
       <Text style={styles.copyLabel}>{copied ? text.copied : text.copy}</Text>
@@ -200,6 +190,10 @@ function CardCopyButton({
   );
 }
 
+/**
+ * The card flow on React Native: the same screens as the web modal, with the
+ * provider's hosted verification opened in the system browser.
+ */
 export function CardModal({ onClose, initial }: CardModalProps) {
   const { getClient, copyText, styles: pollarStyles, appConfig } = usePollar();
   const language = useModalLanguage();
@@ -541,8 +535,10 @@ export function CardModal({ onClose, initial }: CardModalProps) {
   }, [panel, fundingsInflight, getClient, loadCardData]);
 
   function openUrl(url: string) {
-    Linking.openURL(url).catch(() => setError(copy.failed.openPage));
+    openHttpsUrl(url).catch(() => setError(copy.failed.openPage));
   }
+  const copySecret = (text: string) => copyText(text, { clearAfterMs: SECRET_CLIPBOARD_MS });
+  const copyFailed = () => setError(copy.failed.copy);
 
   const kycComplete =
     kyc.firstName &&
@@ -570,7 +566,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
       // Ignore a step that finishes after it was cancelled or replaced.
       if (stepAttempt.current !== pendingStep) return;
       close();
-      void afterStep();
+      void run('after-step', afterStep, copy.failed.refresh);
     };
     if (pendingStep.type === 'FORM') {
       return (
@@ -879,18 +875,42 @@ export function CardModal({ onClose, initial }: CardModalProps) {
                     <Text style={styles.visualNumber}>
                       {secrets ? groupPan(secrets.pan) : `**** **** **** ${card.last4 ?? '****'}`}
                     </Text>
-                    {secrets && <CardCopyButton value={secrets.pan} label={copy.copyCardNumber} copy={copyText} text={copy} />}
+                    {secrets && (
+                      <CardCopyButton
+                        value={secrets.pan}
+                        label={copy.copyCardNumber}
+                        copy={copySecret}
+                        text={copy}
+                        onError={copyFailed}
+                      />
+                    )}
                   </View>
                   <View style={styles.visualRow}>
                     <View style={styles.copyRow}>
                       <Text style={styles.visualSmall}>
                         {copy.expShort} {expiry ?? '--/--'}
                       </Text>
-                      {expiry && <CardCopyButton value={expiry} label={copy.copyExpiry} copy={copyText} text={copy} />}
+                      {expiry && (
+                        <CardCopyButton
+                          value={expiry}
+                          label={copy.copyExpiry}
+                          copy={copyText}
+                          text={copy}
+                          onError={copyFailed}
+                        />
+                      )}
                     </View>
                     <View style={styles.copyRow}>
                       <Text style={styles.visualSmall}>CVC {secrets ? secrets.cvc : '***'}</Text>
-                      {secrets && <CardCopyButton value={secrets.cvc} label={copy.copyCvc} copy={copyText} text={copy} />}
+                      {secrets && (
+                        <CardCopyButton
+                          value={secrets.cvc}
+                          label={copy.copyCvc}
+                          copy={copySecret}
+                          text={copy}
+                          onError={copyFailed}
+                        />
+                      )}
                     </View>
                     <Text style={styles.visualSmall}>{card.currency}</Text>
                   </View>

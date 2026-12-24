@@ -14,16 +14,16 @@ export interface TransactionModalTemplateProps {
   transaction: TransactionState;
   /** Whether the details (addresses, network, fee, raw transaction, hash) are unfolded. */
   showXdr: boolean;
-  /** Unused: the hash copies from the details. */
-  copied: boolean;
+  /** @deprecated Unused: the hash copies from the details. */
+  copied?: boolean;
   explorerUrl: string | null;
   walletType?: WalletId | null;
   onClose: () => void;
   onSignAndSend: () => void;
   /** Folds and unfolds the details. */
   onToggleXdr: () => void;
-  /** Unused: the hash copies from the details. */
-  onCopyHash: () => void;
+  /** @deprecated Unused: the hash copies from the details. */
+  onCopyHash?: () => void;
   /** Puts a value on the clipboard, for the copy buttons in the details. */
   copyText?: ((text: string) => Promise<void>) | undefined;
   onRetry?: () => void;

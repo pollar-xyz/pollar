@@ -45,7 +45,77 @@
 >   unverified, where it logged the user out.
 > - A wrong or expired email code ends in `EMAIL_CODE_INVALID` or
 >   `EMAIL_CODE_EXPIRED`, where every refusal ended in `EMAIL_VERIFY_FAILED`.
+> - React Native: the send modal (and `openSendModal({ amount })`) takes a
+>   decimal amount off Stellar where it took base units, and the login modal
+>   offers no Freighter or Albedo.
+> - A card number or a CVC copied from the card modal leaves the clipboard
+>   after 60 seconds.
+> - `useCosign().loaded` stays false after a failed read (`loadFailed` says
+>   so), and the co-sign prompt stays open on one.
 
+- **React Native: a Copy button without a clipboard says so.** The package has
+  no clipboard module: copying goes through `platform.copyText`, and
+  `usePollar().copyText` rejects when the app passed none. The copy buttons on
+  the card (number, expiry, CVC) left that rejection unhandled; they show
+  "Could not copy" in the modal. The README has the adapter for
+  `expo-clipboard` and `@react-native-clipboard/clipboard` in its setup.
+- **A copied card number or CVC leaves the clipboard after 60 seconds (web and
+  React Native).** Best effort, and only while the clipboard still holds that
+  value. On the web the clipboard is read only when the browser already
+  granted it; in React Native through the new optional `platform.readText`.
+  Where it cannot be read, it is emptied while the value is the last one the
+  SDK copied, so a later copy from a Pollar modal is left alone. A clipboard
+  that refuses is left as it is and nothing is thrown. `copyText` in
+  `usePollar()` (React Native) takes `{ clearAfterMs }`, and the web
+  `<CopyButton>` a `clearAfterMs` prop.
+- **React Native: the send modal takes a decimal amount on every chain.** Off
+  Stellar it asked for integer base units (lamports, wei, tinybars). The amount
+  is converted with the token's decimals: the native coin's (SOL 9, POL 18,
+  HBAR 8) or the ones the enabled asset carries, and an amount with more
+  decimals than the token has is refused instead of rounded. A token whose
+  decimals the client does not know keeps the base-unit field, labelled
+  "Amount in base units". `openSendModal({ amount })` follows the same rule.
+- **React Native: the login modal offers no browser wallet.** Freighter and
+  Albedo are a browser extension and a popup; the "Wallet" button that listed
+  them is gone, whatever the dashboard enables. `LoginModalTemplate` still
+  accepts `embeddedWallets`, `onFreighterConnect` and `onAlbedoConnect`, now
+  optional, deprecated and unused. An app with its own adapters under those
+  ids calls `login({ provider })` itself.
+- **The transaction modal links to the explorer of the transaction's chain (web
+  and React Native).** `<TransactionModal>` built a stellar.expert link for
+  every hash. It follows the chain of the build, or of the hash itself when
+  the transaction ran without one (a send on Solana, Polygon or Hedera).
+- **The co-sign prompt tells a failed read from an empty queue (web and React
+  Native).** A read of the pending requests that failed counted as "nothing
+  waits" and closed the prompt, and an outcome left from an earlier flow could
+  close it before its first read. It closes by itself only once it knows what
+  waits (its first read, or a request resolved in it), shows a spinner until
+  then, and says the read failed with a Retry. `useCosign()` (web) returns
+  `loadFailed`, and its `loaded` stays false after a failed read.
+  `CosignModalTemplate` takes `queue` and `onRetryLoad`.
+- **React Native: smaller fixes in the modals.** The balance list keys its rows
+  by chain, code and issuer (the same code on two chains shared a key), names
+  the chain of each row when there is more than one, and shows a dash for a
+  balance that could not be read. A transaction signed and not yet sent shows
+  its status without a spinner, and the web status view shows that status at
+  all. Links the server sends (card terms, the card's verification page, a
+  registration's terms, the KYC page) open only when they are https. The
+  login's auto-close timer is cleared when the modal unmounts. An error while
+  reading the card again after a step is shown in the card modal, web
+  included, where it was an unhandled rejection. `<ProviderRegistrationModal>`
+  without `corridorId` or `cardProviderId` shows its load error instead of
+  calling the API with an empty id (web included). A chain logo that does not
+  load leaves no empty ring, and an accent color that is not `#rgb` or
+  `#rrggbb` no longer produces an invalid tint. `TransactionModalTemplate`'s
+  `copied` and `onCopyHash` are optional and deprecated, as on the web. The
+  ramp texts know `SDK_RAMPS_ORDER_NOT_CANCELLABLE`.
+- **React Native: the demo scaffolding is deprecated.** `AppShell`,
+  `FeatureCatalog`, `FeatureExample`, `PaymentForm`, `BalanceLookup`,
+  `SignTransactionForm`, `PaymentRequestForm`, `AccountOnboarding`,
+  `KycPreview` and their types, and the unused `AuthProviderProps`,
+  `AuthContextValue`, `LoginButtonProps` and `AuthModalProps`, stay exported in
+  0.12.1 marked `@deprecated` and leave `@pollar/react-native` in the next
+  minor. An app that uses one copies it into its own code.
 - **A listener of the app that throws breaks nothing.** Every store hands its
   value to each listener on its own, as the transaction store did: auth,
   network, history, balance, assets, sessions and locale. A listener that threw

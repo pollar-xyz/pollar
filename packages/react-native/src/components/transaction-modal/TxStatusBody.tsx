@@ -21,7 +21,6 @@ import { TRANSACTION_COPY } from './transaction-copy';
 const IN_FLIGHT_STEPS = new Set<TransactionState['step']>([
   'building',
   'signing',
-  'signed',
   'submitting',
   'signing-submitting',
   'submitted',
@@ -124,6 +123,8 @@ export function TxStatusBody({
     transaction.step === 'error' ? transactionErrorMessage(transaction.code, transaction.details, language) : null;
   const isBuilt = transaction.step === 'built';
   const isInFlight = IN_FLIGHT_STEPS.has(transaction.step);
+  // Signed and not sent is a rest: the app sends it when it chooses, so nothing spins.
+  const isSigned = transaction.step === 'signed';
   const isSuccess = transaction.step === 'success';
   const isError = transaction.step === 'error';
   const asking = !!confirmation && !isSuccess && !isError;
@@ -171,7 +172,7 @@ export function TxStatusBody({
           <Text style={styles.primaryBtnText}>{copy.signAndSend}</Text>
         </TouchableOpacity>
       ) : (
-        (isInFlight || isSuccess || isError) && (
+        (isInFlight || isSigned || isSuccess || isError) && (
           <View
             style={[
               styles.outcome,

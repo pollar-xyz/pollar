@@ -8,7 +8,7 @@ signing, ramps, KYC, cards and the modals around them).
 Most files import the **built** packages (`packages/*/dist`), not `src/`. A few
 (`smoke-card-stage`, `smoke-registration-fix`, `smoke-form-fields`,
 `smoke-email-code-input`, `smoke-kyc-modal`, `smoke-cosign-modal`, `smoke-earn-review`,
-`smoke-rn-kyc`, `smoke-rn-ramp`, `smoke-rn-bridge-modal`, `smoke-rn-modal-options`) transpile the component sources on
+`smoke-rn-kyc`, `smoke-rn-ramp`, `smoke-rn-bridge-modal`, `smoke-rn-modal-options`, `smoke-clipboard-explorer`) transpile the component sources on
 the fly with `typescript`.
 
 ## How to run
@@ -48,7 +48,8 @@ node tests/smoke-session-races.cjs
 `smoke-form-fields`, `smoke-kyc`, `smoke-kyc-modal`, `smoke-email-code-input`, `smoke-login-modal`,
 `smoke-rn-kyc`, `smoke-rn-adapters`, `smoke-rn-ramp`, `smoke-rn-modal-options`, `smoke-ramp-chain-types`,
 `smoke-ramp-client`, `smoke-ramp-stellar-signing`, `smoke-ramp-widget`,
-`smoke-modal-options`, `smoke-host-modal-portal`, `smoke-modal-keyboard`, `smoke-custom-ramp`, the
+`smoke-modal-options`, `smoke-host-modal-portal`, `smoke-modal-keyboard`, `smoke-clipboard-explorer`,
+`smoke-custom-ramp`, the
 `test:custom-ramp-example` type check, `smoke-migrate` and `check-comment-ascii`.
 
 ## What each file covers
@@ -545,6 +546,16 @@ cannot use falls back to the default, and `onSuccess` hears the outcome once.
 `defineRampAdapterRegistration` is exported, and every application ramp call goes
 to the Pollar backend. The `test:custom-ramp-example` script type-checks
 [`examples/custom-ramp`](../examples/custom-ramp) under strict settings.
+
+#### `smoke-clipboard-explorer.cjs`
+
+Two helpers of `@pollar/react`, transpiled from source. The clipboard write of
+the card modal: a card number or CVC is taken off after its time only while
+the clipboard still holds it (read only when the browser already granted the
+read, else while it is the last value the SDK wrote), a plain copy is never
+cleared, and a browser that refuses the clear rejects nothing. And
+`chainOfTxHash`: the explorer `<TransactionModal>` opens follows the shape of
+the hash (Stellar, Polygon, Solana, Hedera).
 
 ### Tooling
 

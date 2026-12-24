@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
-import { WalletButtonTemplate } from './WalletButtonUI'; // Bypassing cache
+import { WalletButtonTemplate } from './WalletButtonUI';
 import { WALLET_BUTTON_COPY } from './wallet-button-copy';
 
 export function WalletButton() {

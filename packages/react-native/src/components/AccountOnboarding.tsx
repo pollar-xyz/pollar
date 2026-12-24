@@ -4,13 +4,22 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { PollarLanguage } from '@pollar/core';
 import { ScreenLayout as Screen } from './layout';
 import { LANGUAGE_NAMES, NEXT_LANGUAGE, ONBOARDING_COPY } from './shell-copy';
+/**
+ * @deprecated Demo scaffolding, not part of the SDK: it leaves `@pollar/react-native` in the next minor.
+ * Copy it into the app that uses it.
+ */
 export interface ApplicationSummary {
   id: string;
   name: string;
   network: 'testnet' | 'mainnet';
   accessType?: string;
 }
-/** Account data only: credentials and Hub transport never enter this template. */
+/**
+ * Account data only: credentials and Hub transport never enter this template.
+ *
+ * @deprecated Demo scaffolding, not part of the SDK: it leaves `@pollar/react-native` in the next minor.
+ * Copy it into the app that uses it.
+ */
 export interface AccountOnboardingProps {
   account: {
     loaded: boolean;
@@ -33,6 +42,10 @@ export interface AccountOnboardingProps {
   onPreferencesChange: (next: AccountOnboardingProps['settings']) => Promise<void>;
 }
 
+/**
+ * @deprecated Demo scaffolding, not part of the SDK: it leaves `@pollar/react-native` in the next minor.
+ * Copy it into the app that uses it.
+ */
 export function AccountOnboarding({ account, settings, onPreferencesChange: save }: AccountOnboardingProps) {
   const [name, setName] = useState('');
   const copy = ONBOARDING_COPY[settings.language];

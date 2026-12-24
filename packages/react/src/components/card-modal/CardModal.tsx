@@ -28,6 +28,7 @@ import { useWalletAvailable } from '../../useWalletAvailable';
 import { seededAmount } from '../../modal-options';
 import { AmountField } from '../AmountField';
 import { ChainSelect } from '../ChainSelect';
+import { SECRET_CLIPBOARD_MS } from '../../clipboard';
 import { CopyButton, PollarModalFooter } from '../commons';
 import { KycModal } from '../kyc-modal/KycModal';
 import { buildModalCssVars, modalChrome } from '../modal-theme';
@@ -571,7 +572,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
       // Ignore a step that finishes after it was cancelled or replaced.
       if (stepAttempt.current !== pendingStep) return;
       close();
-      void afterStep();
+      void run('after-step', afterStep, copy.failed.refresh);
     };
     const progress = pendingStep.progress ? { progress: pendingStep.progress } : {};
     if (pendingStep.type === 'FORM') {
@@ -844,6 +845,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
                     label={copy.copyCardNumber}
                     className="pollar-copy-btn-sm pollar-card-copy"
                     language={language}
+                    clearAfterMs={SECRET_CLIPBOARD_MS}
                   />
                 )}
               </div>
@@ -872,6 +874,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
                         label={copy.copyCvc}
                         className="pollar-copy-btn-sm pollar-card-copy"
                         language={language}
+                        clearAfterMs={SECRET_CLIPBOARD_MS}
                       />
                     )}
                   </div>

@@ -228,6 +228,9 @@ const seededAmount = (amount: string | undefined) => (DECIMAL.test(amount?.trim(
 const sameCode = (code: string, wanted: string | undefined) =>
   wanted !== undefined && code.toUpperCase() === wanted.trim().toUpperCase();
 
+/** Decimals of each chain's native coin: SOL, POL and HBAR. */
+const NATIVE_DECIMALS: Partial<Record<WalletChain, number>> = { SOLANA: 9, POLYGON: 18, HEDERA: 8 };
+
 type MemoType = 'text' | 'id' | 'hash';
 const MEMO_TYPES: readonly MemoType[] = ['text', 'id', 'hash'];
 const MAX_MEMO_ID = 18446744073709551615n;
@@ -542,6 +545,10 @@ export function SendPanel({ initial }: { initial?: SendModalOptions | undefined 
     if (match) setSelected(assetKey(match));
   }, [p.enabledAssets]);
   const asset = assets.find((a) => assetKey(a) === selected);
+  // Off Stellar the API takes integer base units. The field is in decimals when the token's are known:
+  // the native coin's, or the ones the enabled asset carries. Without them it asks for base units and says so.
+  const decimals = chain === 'STELLAR' ? undefined : asset ? asset.decimals : NATIVE_DECIMALS[chain];
+  const inBaseUnits = chain !== 'STELLAR' && decimals === undefined;
   async function send() {
     if (!destination.trim() || !/^(?:\d+)(?:\.\d+)?$/.test(amount) || Number(amount) <= 0) throw new Error(copy.send.invalid);
     if (chain === 'STELLAR') {
@@ -562,8 +569,16 @@ export function SendPanel({ initial }: { initial?: SendModalOptions | undefined 
       return p.sendPayment({ destination: destination.trim(), amount, asset: { type: 'native' }, ...options });
     }
     if (p.wallet?.provider === 'privy') throw new Error(copy.privyStellarOnly);
-    if (!/^\d+$/.test(amount)) throw new Error(copy.send.baseUnits);
-    return p.sendPayment({ chain, destination: destination.trim(), amount, ...(asset?.issuer ? { mint: asset.issuer } : {}) });
+    if (inBaseUnits && !/^\d+$/.test(amount)) throw new Error(copy.send.baseUnits);
+    // More decimals than the token has cannot be sent as typed.
+    const units = decimals === undefined ? amount : toBaseUnits(amount, decimals);
+    if (!units) throw new Error(copy.send.invalid);
+    return p.sendPayment({
+      chain,
+      destination: destination.trim(),
+      amount: units,
+      ...(asset?.issuer ? { mint: asset.issuer } : {}),
+    });
   }
   return (
     <Card
@@ -602,7 +617,7 @@ export function SendPanel({ initial }: { initial?: SendModalOptions | undefined 
         }}
       />
       <Field
-        label={chain === 'STELLAR' ? copy.amount : copy.send.amountBaseUnits}
+        label={inBaseUnits ? copy.send.amountBaseUnits : copy.amount}
         keyboardType="decimal-pad"
         value={amount}
         onChangeText={(v) => {
@@ -860,6 +875,10 @@ export function SessionsPanel() {
     </Card>
   );
 }
+/**
+ * @deprecated Demo scaffolding, not part of the SDK: it leaves `@pollar/react-native` in the next minor.
+ * Copy it into the app that uses it.
+ */
 export function KycPreview() {
   const copy = FEATURE_COPY[useModalLanguage()];
   return (
@@ -1901,16 +1920,19 @@ export function ChainsPanel() {
   return (
     <Card title={copy.chains.title}>
       <Label>{copy.chains.intro}</Label>
-      {p.wallets.map((wallet) => (
-        <View key={wallet.chain + ':' + wallet.address} style={{ gap: 8 }}>
-          <Label>{wallet.chain ?? 'STELLAR'}</Label>
-          <ResultView value={wallet.address} />
-          <ActionButton
-            title={copy.copyChainAddress(String(wallet.chain))}
-            onPress={() => void action.run(() => p.copyText(wallet.address))}
-          />
-        </View>
-      ))}
+      {p.wallets.map((wallet) => {
+        const chain = wallet.chain ?? 'STELLAR';
+        return (
+          <View key={chain + ':' + wallet.address} style={{ gap: 8 }}>
+            <Label>{chain}</Label>
+            <ResultView value={wallet.address} />
+            <ActionButton
+              title={copy.copyChainAddress(chain)}
+              onPress={() => void action.run(() => p.copyText(wallet.address))}
+            />
+          </View>
+        );
+      })}
       <ActionState action={action} />
     </Card>
   );

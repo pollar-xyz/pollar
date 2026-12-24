@@ -1,8 +1,10 @@
+import type { WalletChain } from '@pollar/core';
 import React, { useState } from 'react';
-import { View, StyleSheet, TouchableWithoutFeedback, Linking } from 'react-native';
+import { View, StyleSheet, TouchableWithoutFeedback } from 'react-native';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
 import { useInlineConfirmation } from '../../useInlineConfirmation';
+import { chainOfTxHash, explorerTxUrl } from '../explorer';
 import { TransactionModalTemplate } from './TransactionModalUI';
 
 interface TransactionModalProps {
@@ -17,7 +19,6 @@ export function TransactionModal({ onClose }: TransactionModalProps) {
   // The signature's yes is asked here, under the review, not in a prompt over the modal.
   const confirmation = useInlineConfirmation(true);
   const [showXdr, setShowXdr] = useState(false);
-  const [copied, setCopied] = useState(false);
 
   const hash = transaction.step === 'success' ? transaction.hash : null;
   const buildData = 'buildData' in transaction ? transaction.buildData : null;
@@ -28,20 +29,16 @@ export function TransactionModal({ onClose }: TransactionModalProps) {
       : network === 'testnet'
         ? 'testnet'
         : 'public';
-  const explorerUrl = hash ? `https://stellar.expert/explorer/${explorerNetwork}/tx/${hash}` : null;
+  // A transaction that ran without a build (a send on another chain) carries only its hash: the chain is read from it.
+  const builtChain = (buildData as { chain?: WalletChain } | null)?.chain;
+  const explorerUrl = hash
+    ? explorerTxUrl(builtChain ?? chainOfTxHash(hash), hash, explorerNetwork === 'testnet' ? 'testnet' : 'mainnet')
+    : null;
 
   function handleSignAndSend() {
     if (transaction.step === 'built') {
       void getClient().signAndSubmitTx(transaction.buildData.unsignedXdr);
     }
-  }
-
-  function handleCopyHash() {
-    if (!hash) return;
-    // Mobile clipboard implementation usually requires @react-native-clipboard/clipboard
-    // This is skipped for generic template placeholder completeness
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
   }
 
   async function handleRetry() {
@@ -60,13 +57,11 @@ export function TransactionModal({ onClose }: TransactionModalProps) {
               accentColor={accentColor}
               transaction={transaction}
               showXdr={showXdr}
-              copied={copied}
               explorerUrl={explorerUrl}
               walletType={walletType}
               onClose={onClose}
               onSignAndSend={handleSignAndSend}
               onToggleXdr={() => setShowXdr((v) => !v)}
-              onCopyHash={handleCopyHash}
               copyText={copyText}
               onRetry={handleRetry}
               language={language}

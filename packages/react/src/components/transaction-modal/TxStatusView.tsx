@@ -173,6 +173,8 @@ export function TxStatusView({
     transaction.step === 'error' ? transactionErrorMessage(transaction.code, transaction.details, language) : null;
   const isBuilt = transaction.step === 'built';
   const isInFlight = IN_FLIGHT_STEPS.has(transaction.step);
+  // Signed and not sent is a rest: the app sends it when it chooses, so nothing spins.
+  const isSigned = transaction.step === 'signed';
   const isSuccess = transaction.step === 'success';
   const isError = transaction.step === 'error';
   const asking = !!confirmation && !isSuccess && !isError;
@@ -217,7 +219,7 @@ export function TxStatusView({
           {copy.signAndSend}
         </button>
       ) : (
-        (isInFlight || isSuccess || isError) && (
+        (isInFlight || isSigned || isSuccess || isError) && (
           <div className={`pollar-outcome${failed ? ' pollar-outcome-bad' : ''}${isInFlight ? ' pollar-outcome-busy' : ''}`}>
             <p className="pollar-outcome-main">
               {isInFlight ? SPINNER : <OutcomeIcon ok={!failed} />}

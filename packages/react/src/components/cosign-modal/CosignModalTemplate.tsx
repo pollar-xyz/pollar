@@ -4,6 +4,7 @@ import { useInheritedLanguage } from '../../language-context';
 import { type CosignRequest, type CosignVerification, type PollarLanguage, type StellarNetwork } from '@pollar/core';
 import { useState } from 'react';
 import { PollarModalFooter } from '../commons';
+import { COMMONS_COPY } from '../commons-copy';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
 import { TxReview } from '../tx-review/TxReview';
 import { OutcomeIcon, TitleMark } from '../signing-marks';
@@ -26,6 +27,12 @@ export interface CosignModalTemplateProps {
   verification: CosignVerification | null;
   busy: 'approving' | 'rejecting' | null;
   error: string | null;
+  /**
+   * Where the read of the pending requests stands. With nothing to show, `'reading'` says so and
+   * `'failed'` says the read failed and offers `onRetryLoad`, instead of an empty queue.
+   */
+  queue?: 'reading' | 'read' | 'failed';
+  onRetryLoad?: () => void;
   /** Approve stays off for a request whose approval just failed. */
   approveBlocked?: boolean;
   /** This device is not one of the wallet's devices: it cannot vote, only reject, until it is added. */
@@ -144,6 +151,8 @@ export function CosignModalTemplate({
   verification,
   busy,
   error,
+  queue = 'read',
+  onRetryLoad,
   approveBlocked = false,
   deviceNotLinked = false,
   onLinkDevice,
@@ -287,7 +296,22 @@ export function CosignModalTemplate({
               </div>
             ) : (
               <div className="pollar-cosign-empty">
-                <p className="pollar-cosign-muted">{copy.nothingWaiting}</p>
+                {queue === 'failed' ? (
+                  <>
+                    <p className="pollar-cosign-error" role="alert">
+                      {copy.loadFailed}
+                    </p>
+                    {onRetryLoad && (
+                      <button type="button" className="pollar-btn-secondary pollar-cosign-retry" onClick={onRetryLoad}>
+                        {COMMONS_COPY[language].retry}
+                      </button>
+                    )}
+                  </>
+                ) : queue === 'reading' ? (
+                  <span className="pollar-spinner pollar-spinner-sm" role="status" aria-label={copy.checking} />
+                ) : (
+                  <p className="pollar-cosign-muted">{copy.nothingWaiting}</p>
+                )}
                 {closesIn !== null && <p className="pollar-cosign-muted pollar-cosign-closing">{copy.closingIn(closesIn)}</p>}
               </div>
             ))}

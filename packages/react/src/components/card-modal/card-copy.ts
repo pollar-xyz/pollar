@@ -23,6 +23,7 @@ export interface CardCopy {
     fund: string;
     loadDeposit: string;
     openPage: string;
+    copy: string;
   };
   notSigned: string;
   title: { addFunds: string; yourCard: string; getCard: string };
@@ -199,6 +200,7 @@ export const CARD_COPY: Record<PollarLanguage, CardCopy> = {
       fund: 'Could not fund the card',
       loadDeposit: 'Could not load the deposit address',
       openPage: 'Could not open the page. Please try again.',
+      copy: 'Could not copy',
     },
     notSigned: 'The payment was not signed.',
     title: { addFunds: 'Add funds', yourCard: 'Your card', getCard: 'Get a card' },
@@ -372,6 +374,7 @@ export const CARD_COPY: Record<PollarLanguage, CardCopy> = {
       fund: 'No se pudo recargar la tarjeta',
       loadDeposit: 'No se pudo cargar la dirección de depósito',
       openPage: 'No se pudo abrir la página. Intenta de nuevo.',
+      copy: 'No se pudo copiar',
     },
     notSigned: 'El pago no fue firmado.',
     title: { addFunds: 'Agregar fondos', yourCard: 'Tu tarjeta', getCard: 'Obtén una tarjeta' },
@@ -545,6 +548,7 @@ export const CARD_COPY: Record<PollarLanguage, CardCopy> = {
       fund: 'Não foi possível recarregar o cartão',
       loadDeposit: 'Não foi possível carregar o endereço de depósito',
       openPage: 'Não foi possível abrir a página. Tente de novo.',
+      copy: 'Não foi possível copiar',
     },
     notSigned: 'O pagamento não foi assinado.',
     title: { addFunds: 'Adicionar fundos', yourCard: 'Seu cartão', getCard: 'Obtenha um cartão' },

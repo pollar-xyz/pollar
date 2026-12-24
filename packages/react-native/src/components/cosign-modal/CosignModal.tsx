@@ -52,13 +52,30 @@ export function CosignModal({ nextStep = null, onClose }: CosignModalProps) {
   const confirmingClose = askedToClose && pending.length > 0;
   const requestClose = () => (pending.length > 0 ? setAskedToClose(true) : onClose());
 
+  // A read that failed says nothing about what waits: the prompt stays up and offers to read again.
   const [loaded, setLoaded] = useState(false);
-  useEffect(() => {
-    void getClient()
+  const [loadFailed, setLoadFailed] = useState(false);
+  const load = useCallback(() => {
+    setLoadFailed(false);
+    return getClient()
       .cosign.pending()
-      .catch(() => undefined)
-      .finally(() => setLoaded(true));
+      .then(
+        () => setLoaded(true),
+        () => setLoadFailed(true),
+      );
   }, [getClient]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // Every request resolved while the prompt is open: a flow's earlier steps stay listed as signed.
+  // One resolved before it opened belongs to another flow and is left out.
+  const [history, setHistory] = useState<CosignRequest[]>([]);
+  const resolvedBeforeOpen = useRef(lastResolved?.id);
+  useEffect(() => {
+    if (!lastResolved || lastResolved.id === resolvedBeforeOpen.current) return;
+    setHistory((list) => [...list.filter((r) => r.id !== lastResolved.id), lastResolved]);
+  }, [lastResolved]);
 
   // The prompt closes by itself, with no countdown, once nothing is left to do: a provider's sign-in signed (its
   // signature is sent nowhere and the ramp that asked for it carries on), a transaction confirmed on-chain, or a
@@ -68,10 +85,12 @@ export function CosignModal({ nextStep = null, onClose }: CosignModalProps) {
   const signIn = !!done && isSignIn(done.operation, done.details ?? {});
   const sent = !!done?.submit?.hash;
   const confirmed = done?.submit?.status === 'SUCCESS';
-  const silent = pending.length === 0 && (lastResolved ? !!done && !done.submit && (!done.signedXdr || signIn) : loaded);
+  const silent = pending.length === 0 && (!lastResolved || (!!done && !done.submit && (!done.signedXdr || signIn)));
   // A flow with another approval coming keeps the prompt up and shows that request when it arrives.
   const awaitingNext = sent && !!nextStep;
-  const closeNow = !awaitingNext && (confirmed || silent);
+  // Nothing closes the prompt before it knows what waits: its first read, or a request resolved in it.
+  const knowsQueue = loaded || (!!lastResolved && lastResolved.id !== resolvedBeforeOpen.current);
+  const closeNow = knowsQueue && !awaitingNext && (confirmed || silent);
   // A transaction sent and not yet confirmed: read the request again until its chain answers, then close on success.
   const confirming = !!done && done.submit?.status === 'PENDING' && !nextStep;
   const doneId = done?.id;
@@ -88,15 +107,6 @@ export function CosignModal({ nextStep = null, onClose }: CosignModalProps) {
   useEffect(() => {
     if (closeNow) onCloseRef.current();
   }, [closeNow, lastResolved?.id]);
-
-  // Every request resolved while the prompt is open: a flow's earlier steps stay listed as signed.
-  // One resolved before it opened belongs to another flow and is left out.
-  const [history, setHistory] = useState<CosignRequest[]>([]);
-  const resolvedBeforeOpen = useRef(lastResolved?.id);
-  useEffect(() => {
-    if (!lastResolved || lastResolved.id === resolvedBeforeOpen.current) return;
-    setHistory((list) => [...list.filter((r) => r.id !== lastResolved.id), lastResolved]);
-  }, [lastResolved]);
 
   // The quorum as this device read it from the signing provider, once per open; a bad
   // reading fails every verification so nothing is approved on it.
@@ -202,6 +212,8 @@ export function CosignModal({ nextStep = null, onClose }: CosignModalProps) {
         verification={current ? (quorumFailure ? { ok: false, reason: quorumFailure } : verification) : null}
         busy={busy}
         error={error}
+        queue={loadFailed ? 'failed' : loaded ? 'read' : 'reading'}
+        onRetryLoad={() => void load()}
         deviceNotLinked={deviceNotLinked}
         onLinkDevice={() => {
           onClose();

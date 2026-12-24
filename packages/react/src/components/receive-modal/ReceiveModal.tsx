@@ -2,6 +2,7 @@
 
 import { hederaEvmAddress, WalletChain } from '@pollar/core';
 import { useEffect, useRef, useState } from 'react';
+import { writeClipboard } from '../../clipboard';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
 import { walletNotReadyReason } from '../../lib/wallet-provisioning';
@@ -56,7 +57,7 @@ export function ReceiveModal({ onClose, initial }: ReceiveModalProps) {
 
   function copyAndTick(text: string, setTick: (value: boolean) => void) {
     // A refused write (no permission, an unfocused document) shows no tick and rejects nothing.
-    navigator.clipboard?.writeText(text).then(
+    writeClipboard(text).then(
       () => {
         setCopied(false);
         setEvmCopied(false);

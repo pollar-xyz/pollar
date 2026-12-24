@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import type { ProviderRegistration } from '@pollar/core';
 import { usePollar } from '../../context';
+import { openHttpsUrl } from '../../open-url';
 import { PollarModalFooter } from '../commons';
 import { useModalLanguage } from '../../language';
 import {
@@ -73,6 +74,11 @@ export function ProviderRegistrationModal({
   }, []);
 
   useEffect(() => {
+    // Without a route or a card provider there is nothing to register with: no request goes out.
+    if (!cardProviderId && !corridorId) {
+      setError(copy.loadError);
+      return;
+    }
     const load = cardProviderId
       ? client.getCardProviderRegistration(cardProviderId).then((loaded) => {
           setTermsUrl(loaded.termsUrl);
@@ -201,7 +207,7 @@ export function ProviderRegistrationModal({
                 </Text>
               ))}
               {termsUrl && (
-                <TouchableOpacity onPress={() => void Linking.openURL(termsUrl)}>
+                <TouchableOpacity onPress={() => void openHttpsUrl(termsUrl).catch(() => undefined)}>
                   <Text style={{ color: accentColor, fontSize: 14, marginTop: 8, textDecorationLine: 'underline' }}>
                     {copy.terms}
                   </Text>

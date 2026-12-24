@@ -16,9 +16,11 @@ export interface UseCosignResult {
   pending: CosignRequest[];
   /** The last request that reached a final state. */
   lastResolved?: CosignRequest;
-  /** Whether the client's co-sign store has been read at least once. */
+  /** Whether the pending requests have been read from the API at least once. A read that failed is not one. */
   loaded: boolean;
-  /** Re-read the pending requests from the API. */
+  /** Whether the last read of the pending requests failed; `refresh` reads again. */
+  loadFailed: boolean;
+  /** Re-read the pending requests from the API. Rejects when the read fails. */
   refresh: () => Promise<void>;
   /** Verify the request against the signing provider and, when it checks out, vote yes. */
   approve: (request: CosignRequest) => Promise<CosignRequest>;
@@ -45,26 +47,31 @@ export function useCosign(): UseCosignResult {
   const { getClient, isAuthenticated } = usePollar();
   const [state, setState] = useState<CosignState>({ pending: [] });
   const [loaded, setLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => getClient().onCosignStateChange(setState), [getClient]);
 
   const refresh = useCallback(async () => {
     if (!isAuthenticated) return;
+    setLoadFailed(false);
     try {
       await getClient().cosign.pending();
-    } finally {
       setLoaded(true);
+    } catch (error) {
+      setLoadFailed(true);
+      throw error;
     }
   }, [getClient, isAuthenticated]);
 
   useEffect(() => {
-    void refresh();
+    void refresh().catch(() => undefined);
   }, [refresh]);
 
   return {
     pending: state.pending,
     ...(state.lastResolved ? { lastResolved: state.lastResolved } : {}),
     loaded,
+    loadFailed,
     refresh,
     approve: useCallback((request: CosignRequest) => getClient().cosign.approve(request), [getClient]),
     reject: useCallback((request: CosignRequest) => getClient().cosign.reject(request), [getClient]),

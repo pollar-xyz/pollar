@@ -191,6 +191,41 @@ async function mount(element) {
     const approveSignIn = [...signIn.container.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Approve');
     check('a checked sign-in can be approved', () => assert.ok(approveSignIn && !approveSignIn.disabled));
     await signIn.unmount();
+
+    // A read of the pending requests that fails is not an empty queue: the prompt says so and stays up.
+    const offline = fakeClient();
+    let failing = true;
+    const read = offline.cosign.pending;
+    offline.cosign.pending = async () => {
+      if (failing) {
+        offline.calls.pending++;
+        throw new Error('offline');
+      }
+      return read();
+    };
+    const offlineContext = { getClient: () => offline, isAuthenticated: true, styles: {} };
+    const loadOffline = loader({
+      '../../context': { usePollar: () => offlineContext },
+      './context': { usePollar: () => offlineContext },
+      '../commons': { CopyButton: () => null, cropAddress: (s) => s, PollarModalFooter: () => null },
+    });
+    const { CosignModal: OfflineCosignModal } = loadOffline('packages/react/src/components/cosign-modal/CosignModal.tsx');
+    let closed = 0;
+    const failedRead = await mount(React.createElement(OfflineCosignModal, { onClose: () => closed++ }));
+    await settle();
+    check('a failed read says it failed', () =>
+      assert.match(failedRead.container.textContent, /We could not check what waits for your approval/),
+    );
+    check('a failed read is not "nothing waits"', () => assert.doesNotMatch(failedRead.container.textContent, /Nothing waits/));
+    check('a failed read does not close the prompt', () => assert.equal(closed, 0));
+    failing = false;
+    const retry = [...failedRead.container.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Retry');
+    check('a failed read offers Retry', () => assert.ok(retry, 'no Retry button'));
+    await React.act(async () => retry?.click());
+    await settle();
+    check('the read that worked closes a prompt with nothing waiting', () => assert.equal(closed, 1));
+    check('Retry read the requests again', () => assert.equal(offline.calls.pending, 2));
+    await failedRead.unmount();
   }
 
   // ── 2. React Native ─────────────────────────────────────────────

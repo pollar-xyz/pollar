@@ -37,8 +37,9 @@ npm i react-native-keychain react-native-get-random-values react-native-polyfill
 ### 1. Polyfills
 
 Every authenticated request carries a DPoP proof, which needs `crypto.getRandomValues`, `TextEncoder` and `URL`.
-Hermes does not ship all of them. Import these at the very top of your entry file, before anything imports
-`@pollar/core`:
+Showing a card's number and recovering a co-signed wallet also need `atob` and `btoa`. Hermes does not ship all of
+them, and the two imports below install the ones it lacks. Import these at the very top of your entry file, before
+anything imports `@pollar/core`:
 
 ```ts
 import 'react-native-get-random-values';
@@ -82,7 +83,28 @@ export default function App() {
 
 `config` is compared key by key on every render. A changed value (another API key, a new storage or adapter object) cancels any login, destroys the client and mounts the children again with a new one; equal inline scalars do not. Keep object values stable (module scope or `useMemo`) so a re-render does not restart the client.
 
-### 3. OAuth (Google, GitHub)
+### 3. Clipboard
+
+The package has no clipboard module of its own. Pass one through `platform`, or every Copy button fails with a
+message: `usePollar().copyText` rejects, and the modals say the copy failed.
+
+```tsx
+import * as Clipboard from 'expo-clipboard';
+// Bare React Native: import Clipboard from '@react-native-clipboard/clipboard' (setString / getString)
+
+const platform = {
+  copyText: (text: string) => Clipboard.setStringAsync(text).then(() => undefined),
+  readText: () => Clipboard.getStringAsync(),
+};
+
+<PollarProvider config={config} platform={platform}>
+```
+
+Keep `platform` stable (module scope or `useMemo`). A card number or CVC copied from `<CardModal>` is taken off the
+clipboard after 60 seconds, best effort: with `readText`, only while the clipboard still holds it; without it, while
+it is the last value the SDK copied.
+
+### 4. OAuth (Google, GitHub)
 
 `window.open` does not exist on React Native, so pass an opener and your app's deep link. The SDK polls the auth
 session until the backend marks it ready, so the opener only has to show the page:
@@ -103,7 +125,7 @@ const config: PollarClientConfig = {
 
 Add the same redirect URI to your application in the Pollar dashboard.
 
-### 4. App state (optional)
+### 5. App state (optional)
 
 To refresh the session as soon as the app returns to the foreground, pass an `AppState`-backed visibility provider:
 
@@ -127,7 +149,7 @@ modals yourself.
 | `appConfig`    | `PollarConfig`           | No       | An application config to use in place of the one read from the dashboard.                                            |
 | `styles`       | `PollarStyles`           | No       | Merged over the styles configured in the dashboard.                                                                  |
 | `adapters`     | `PollarAdapters`         | No       | Custom transaction builders, used with `createPollarAdapterHook(key)`.                                               |
-| `platform`     | `NativePlatformAdapters` | No       | `storage`, `visibilityProvider`, `openAuthUrl` and `copyText` (clipboard) adapters.                                  |
+| `platform`     | `NativePlatformAdapters` | No       | `storage`, `visibilityProvider`, `openAuthUrl`, and the clipboard's `copyText` and `readText`.                       |
 | `privyAdapter` | `InteractiveAuthAdapter` | No       | An interactive login adapter. Mount its native provider above `PollarProvider`.                                      |
 
 ## `usePollar()`
@@ -246,15 +268,15 @@ dropped.
 
 `SendModalOptions`
 
-| Option        | Type                                 | Description                                                                        |
-| ------------- | ------------------------------------ | ---------------------------------------------------------------------------------- |
-| `chain`       | `WalletChain`                        | A chain the user holds a wallet on                                                 |
-| `asset`       | `string`                             | Code of an asset enabled on that chain; the native asset otherwise                 |
-| `destination` | `string`                             | The address to send to                                                             |
-| `amount`      | `string`                             | A plain decimal on Stellar; an integer in base units on Solana, Polygon and Hedera |
-| `memo`        | `string`                             | Stellar only: the memo, validated against its type                                 |
-| `memoType`    | `'text' \| 'id' \| 'hash'`           | The memo's type. Defaults to `'text'`                                              |
-| `onSuccess`   | `(result: { hash: string }) => void` | Called once for each transaction the modal sends that lands                        |
+| Option        | Type                                 | Description                                                        |
+| ------------- | ------------------------------------ | ------------------------------------------------------------------ |
+| `chain`       | `WalletChain`                        | A chain the user holds a wallet on                                 |
+| `asset`       | `string`                             | Code of an asset enabled on that chain; the native asset otherwise |
+| `destination` | `string`                             | The address to send to                                             |
+| `amount`      | `string`                             | A plain decimal, in the token's own units (see below)              |
+| `memo`        | `string`                             | Stellar only: the memo, validated against its type                 |
+| `memoType`    | `'text' \| 'id' \| 'hash'`           | The memo's type. Defaults to `'text'`                              |
+| `onSuccess`   | `(result: { hash: string }) => void` | Called once for each transaction the modal sends that lands        |
 
 `ReceiveModalOptions`
 
@@ -309,7 +331,9 @@ dropped.
 | `onFunded` | `(funding: CardFunding) => void` | Called with each funding the modal creates                                          |
 
 The send modal takes a Stellar memo (text up to 28 bytes, an ID up to 2^64 - 1, or a 32-byte hash as 64 hex
-characters) and hides it on other chains. The swap modal swaps on Solana too (Jupiter and Titan, amounts in the
+characters) and hides it on other chains. Its amount is a decimal on every chain: on Solana, Polygon and Hedera the
+modal converts it to base units with the token's decimals. A token whose decimals the client does not know is the
+one exception: its field is labelled "Amount in base units" and takes an integer. The swap modal swaps on Solana too (Jupiter and Titan, amounts in the
 token's decimals, SOL as wrapped SOL), with a network picker when the app has venues on both chains. It sells what the
 wallet holds, with **Max** filling what the wallet can spend, and on Stellar buys the app's enabled assets, the curated
 catalog and a token the user adds by code and issuer, saying when the swap creates a trustline first. A route picker
@@ -329,9 +353,9 @@ login({ provider: 'email', email: 'user@example.com' });
 login({ provider: WalletType.FREIGHTER }); // import { WalletType } from '@pollar/core'
 ```
 
-The login modal also offers Freighter and Albedo when the application enables them. `@pollar/core` ships those two
-adapters for the web (browser extension and popup), so on a device they only work if you register adapters with
-the same ids through `walletAdapters` in the client config.
+The login modal offers email and the social providers. It does not offer Freighter or Albedo: `@pollar/core` ships
+those two adapters for the web (browser extension and popup). An app that registers adapters with the same ids
+through `walletAdapters` in the client config signs in with them by calling `login({ provider })` itself.
 
 ## Components
 
@@ -358,7 +382,11 @@ the same ids through `walletAdapters` in the client config.
   balance and movements, funding from the wallet on the chains `getCardFundingRoutes()` lists (a network picker when
   there is more than one), and
   the number, decrypted on the device without WebCrypto. The number, the CVC and the expiry date each have a copy
-  button; the number is copied without spaces and the expiry as `MM/YY`.
+  button; the number is copied without spaces and the expiry as `MM/YY`, and the number and the CVC leave the
+  clipboard after 60 seconds (see [Clipboard](#3-clipboard)). Funding from Solana works for a wallet Pollar custodies
+  or co-signs. From an external Solana wallet it needs a wallet adapter that signs Solana transactions
+  (`signSolanaTransaction`), and this package ships none for React Native: register your own in `walletAdapters`, or
+  the funding fails when it asks for the signature.
 - `LoginModalTemplate`, `TransactionModalTemplate`, `KycModalTemplate`, `RampWidgetTemplate`,
   `TxHistoryModalTemplate`, `WalletBalanceModalTemplate`, `WalletButtonTemplate`, `CosignModalTemplate`,
   `RecoveryModalTemplate`, `CustodyMigrationModalTemplate`: the presentational layer of each component, to build your
@@ -410,10 +438,13 @@ import { RegistryCheckModal } from '@pollar/react-native';
 
 ## Reusable native screens and ramp workflows
 
-The package also exports `AppShell`, `FeatureCatalog`, `FeaturePanel`, `FeatureExample`, `AccountOnboarding`,
-and native panels for payments, assets, history, sessions, swaps, earn, distribution and ramps (`SendPanel`,
-`AssetsPanel`, `HistoryPanel`, `SessionsPanel`, `SwapPanel`, `EarnPanel`, `DistributionPanel`, `RampPanel` and the
-rest).
+The package also exports `FeaturePanel` and native panels for payments, assets, history, sessions, swaps, earn,
+distribution and ramps (`SendPanel`, `AssetsPanel`, `HistoryPanel`, `SessionsPanel`, `SwapPanel`, `EarnPanel`,
+`DistributionPanel`, `RampPanel` and the rest).
+
+`AppShell`, `FeatureCatalog`, `FeatureExample` (with `PaymentForm`, `BalanceLookup`, `SignTransactionForm` and
+`PaymentRequestForm`), `AccountOnboarding` and `KycPreview` are demo scaffolding. They are deprecated and leave the
+package in the next minor: an app that uses one copies it into its own code.
 
 `RampWidget` and `RampPanel` run the v3 ramps API: they list the routes (`client.getRampRoutes(direction)`), quote
 them leg by leg, ask for the fields a quote needs, create the order and follow it at the pace the server suggests.

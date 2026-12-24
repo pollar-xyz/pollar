@@ -57,7 +57,7 @@ export function CosignModal(props: CosignModalProps) {
 export function CosignPrompt({ nextStep = null, onClose, inline = false }: CosignModalProps & { inline?: boolean }) {
   const { getClient, styles, network, openRecoveryModal, recovery } = usePollar();
   const { theme, accentColor, styleOverrides } = modalChrome(styles);
-  const { pending, lastResolved, loaded, refresh, approve, reject, verify, inspectQuorum } = useCosign();
+  const { pending, lastResolved, loaded, loadFailed, refresh, approve, reject, verify, inspectQuorum } = useCosign();
   const language = useModalLanguage();
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -172,10 +172,12 @@ export function CosignPrompt({ nextStep = null, onClose, inline = false }: Cosig
   const signIn = !!done && isSignIn(done.operation, done.details ?? {});
   const sent = !!done?.submit?.hash;
   const confirmed = done?.submit?.status === 'SUCCESS';
-  const silent = pending.length === 0 && (lastResolved ? !!done && !done.submit && (!done.signedXdr || signIn) : loaded);
+  const silent = pending.length === 0 && (!lastResolved || (!!done && !done.submit && (!done.signedXdr || signIn)));
   // A flow with another approval coming keeps the prompt up and shows that request when it arrives.
   const awaitingNext = sent && !!nextStep;
-  const closeNow = !awaitingNext && (confirmed || silent);
+  // Nothing closes the prompt before it knows what waits: its first read, or a request resolved in it.
+  const knowsQueue = loaded || (!!lastResolved && lastResolved.id !== resolvedBeforeOpen.current);
+  const closeNow = knowsQueue && !awaitingNext && (confirmed || silent);
   // A transaction sent and not yet confirmed: read the request again until its chain answers, then close on success.
   const confirming = !!done && done.submit?.status === 'PENDING' && !nextStep;
   const doneId = done?.id;
@@ -230,6 +232,8 @@ export function CosignPrompt({ nextStep = null, onClose, inline = false }: Cosig
       verification={current ? (quorumFailure ? { ok: false, reason: quorumFailure } : verification) : null}
       busy={busy}
       error={error}
+      queue={loadFailed ? 'failed' : loaded ? 'read' : 'reading'}
+      onRetryLoad={() => void refresh().catch(() => undefined)}
       approveBlocked={!!current && approveFailedFor === current.id}
       deviceNotLinked={deviceNotLinked}
       onLinkDevice={() => {

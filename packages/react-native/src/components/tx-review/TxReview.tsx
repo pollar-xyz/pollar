@@ -2,6 +2,7 @@ import type { PollarLanguage } from '@pollar/core';
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import { hexWithAlpha } from '../../color';
 import { CHAIN_LOGOS, TOKEN_LOGOS } from '../../constants';
 import { useInheritedLanguage } from '../../language-context';
 import { COMMONS_COPY } from '../commons-copy';
@@ -80,11 +81,14 @@ function CopyButton({
 }
 
 function ChainBadge({ chain, copy, colors }: { chain: TxParty['chain']; copy: TxReviewCopy; colors: Colors }) {
-  if (!chain || !CHAIN_LOGOS[chain]) return null;
+  // A logo that does not load (offline) leaves no empty ring over the avatar.
+  const [failed, setFailed] = useState(false);
+  if (!chain || !CHAIN_LOGOS[chain] || failed) return null;
   return (
     <Image
       source={{ uri: CHAIN_LOGOS[chain] }}
       accessibilityLabel={copy.chains[chain]}
+      onError={() => setFailed(true)}
       style={[styles.chain, { borderColor: colors.inputBg, backgroundColor: colors.bg }]}
     />
   );
@@ -105,7 +109,7 @@ function AssetLogo({ asset, colors, small = false }: { asset: string; colors: Co
     );
   }
   return (
-    <View style={[styles.logo, size, { backgroundColor: `${colors.accent}1F` }]}>
+    <View style={[styles.logo, size, { backgroundColor: hexWithAlpha(colors.accent, '1F') ?? colors.inputBg }]}>
       <Text style={[styles.initial, small && styles.initialSmall, { color: colors.accent }]}>
         {asset.slice(0, 1).toUpperCase()}
       </Text>
@@ -170,7 +174,7 @@ function AccountGlyph({ colors }: { colors: Colors }) {
 function SignIn({ copy, colors }: { copy: TxReviewCopy; colors: Colors }) {
   return (
     <View style={[styles.signIn, { backgroundColor: colors.inputBg }]}>
-      <View style={[styles.logo, { backgroundColor: `${colors.accent}1F` }]}>
+      <View style={[styles.logo, { backgroundColor: hexWithAlpha(colors.accent, '1F') ?? colors.inputBg }]}>
         <Svg width={26} height={26} viewBox="0 0 24 24" fill="none">
           <Path
             d="M12 2.75 4.75 5.5v5.25c0 4.6 3.05 8.55 7.25 10 4.2-1.45 7.25-5.4 7.25-10V5.5L12 2.75Z"

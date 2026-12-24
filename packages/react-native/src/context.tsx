@@ -33,6 +33,7 @@ import { WalletBalanceModal } from './components/wallet-balance-modal/WalletBala
 import { PollarUIProvider } from './components/layout';
 import { ModalLanguageContext, useProviderLanguage } from './language-context';
 import { rememberEarnOpportunities } from './components/tx-review/tx-review-model';
+import { clearCopied } from './clipboard';
 
 function remembered<T extends Parameters<typeof rememberEarnOpportunities>[0]>(list: T): T {
   rememberEarnOpportunities(list);
@@ -41,6 +42,12 @@ function remembered<T extends Parameters<typeof rememberEarnOpportunities>[0]>(l
 
 export interface NativePlatformAdapters {
   copyText?: (text: string) => Promise<void>;
+  /**
+   * Reads the clipboard. With it, a card number or CVC is taken off the
+   * clipboard only while the clipboard still holds it; without it, while it is
+   * the last value the SDK copied.
+   */
+  readText?: () => Promise<string>;
   storage?: PollarClientConfig['storage'];
   visibilityProvider?: PollarClientConfig['visibilityProvider'];
   openAuthUrl?: PollarClientConfig['openAuthUrl'];
@@ -174,7 +181,11 @@ export type PollarContextValue = Methods &
     configStatus: 'loading' | 'ready' | 'error';
     configError: string | null;
     retryConfig: () => void;
-    copyText: (text: string) => Promise<void>;
+    /**
+     * Copies through `platform.copyText`; rejects when the app passed none.
+     * `clearAfterMs` takes the value off the clipboard after that long, best effort.
+     */
+    copyText: (text: string, options?: { clearAfterMs?: number }) => Promise<void>;
     adapters?: PollarAdapters;
     privyAdapter?: InteractiveAuthAdapter;
     ramp: NativeRampState | null;
@@ -482,6 +493,7 @@ function ClientProvider({
   // Stable per client: modals key their effects on it, and a new function each
   // render would re-run their requests on every client event.
   const getClient = useCallback(() => client, [client]);
+  const lastCopied = useRef<string | null>(null);
   const bound = useMemo(() => {
     const methodsOf = Object.fromEntries(boundClientMethods.map((name) => [name, client[name].bind(client)])) as Methods;
     // The approvals name an Earn opportunity from the last list read.
@@ -536,9 +548,19 @@ function ClientProvider({
     configError,
     retryConfig: () => setRetry((n) => n + 1),
     styles: { ...remote.styles, ...overrides, providers: { ...remote.styles?.providers, ...overrides?.providers } },
-    copyText: async (text) => {
-      if (!platform?.copyText) throw new Error('Provide platform.copyText to enable the clipboard.');
-      await platform.copyText(text);
+    copyText: async (text, options) => {
+      const adapter = platform?.copyText;
+      if (!adapter) throw new Error('Provide platform.copyText to enable the clipboard.');
+      const write = async (value: string) => {
+        await adapter(value);
+        lastCopied.current = value;
+      };
+      await write(text);
+      if (options?.clearAfterMs)
+        setTimeout(
+          () => void clearCopied(text, { write, read: platform.readText, lastWritten: () => lastCopied.current }),
+          options.clearAfterMs,
+        );
     },
     ...(adapters ? { adapters } : {}),
     ...(runtime.adapter ? { privyAdapter: runtime.adapter } : {}),

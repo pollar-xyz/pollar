@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { CHAIN_LOGOS } from '../../constants';
 import { PollarModalFooter } from '../commons';
+import { COMMONS_COPY } from '../commons-copy';
 import { InlineAssetLogo, TxReview } from '../tx-review/TxReview';
 import { TX_REVIEW_COPY } from '../tx-review/tx-review-copy';
 import { headlineAsset, isSignIn, reviewFromRequest } from '../tx-review/tx-review-model';
@@ -19,6 +20,12 @@ export interface CosignModalTemplateProps {
   verification: CosignVerification | null;
   busy: 'approving' | 'rejecting' | null;
   error: string | null;
+  /**
+   * Where the read of the pending requests stands. With nothing to show, `'reading'` says so and
+   * `'failed'` says the read failed and offers `onRetryLoad`, instead of an empty queue.
+   */
+  queue?: 'reading' | 'read' | 'failed';
+  onRetryLoad?: () => void;
   /** This device is not one of the wallet's devices: it cannot vote, only reject, until it is added. */
   deviceNotLinked?: boolean;
   /** Opens where this device gets added; the button shows only with it. */
@@ -186,6 +193,8 @@ export function CosignModalTemplate({
   verification,
   busy,
   error,
+  queue = 'read',
+  onRetryLoad,
   deviceNotLinked = false,
   onLinkDevice,
   lastResolved,
@@ -369,7 +378,20 @@ export function CosignModalTemplate({
               </View>
             ) : (
               <View style={styles.empty}>
-                <Text style={{ color: colors.muted }}>{copy.nothingWaiting}</Text>
+                {queue === 'failed' ? (
+                  <>
+                    <Text style={{ color: colors.errorText, textAlign: 'center' }}>{copy.loadFailed}</Text>
+                    {onRetryLoad && (
+                      <TouchableOpacity onPress={onRetryLoad} accessibilityRole="button">
+                        <Text style={{ color: accentColor, fontWeight: '600' }}>{COMMONS_COPY[language].retry}</Text>
+                      </TouchableOpacity>
+                    )}
+                  </>
+                ) : queue === 'reading' ? (
+                  <ActivityIndicator size="small" color={accentColor} accessibilityLabel={copy.checking} />
+                ) : (
+                  <Text style={{ color: colors.muted }}>{copy.nothingWaiting}</Text>
+                )}
                 {closesIn !== null && <Text style={{ color: colors.muted, fontSize: 12 }}>{copy.closingIn(closesIn)}</Text>}
               </View>
             ))}

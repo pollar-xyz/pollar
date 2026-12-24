@@ -21,6 +21,8 @@ export const COSIGN_COPY: Record<
     signed: string;
     nothingSigned: string;
     nothingWaiting: string;
+    /** The pending requests could not be read: nothing is known about what waits. */
+    loadFailed: string;
     next: (step: string) => string;
     closingIn: (seconds: number) => string;
     expired: string;
@@ -60,6 +62,7 @@ export const COSIGN_COPY: Record<
     signed: 'Signed',
     nothingSigned: 'Nothing was signed.',
     nothingWaiting: 'Nothing waits for your approval.',
+    loadFailed: 'We could not check what waits for your approval. Check your connection and try again.',
     next: (step) => `Next: ${step}. It appears here in a few seconds.`,
     closingIn: (seconds) => `Closing in ${seconds}s`,
     expired: 'expired',
@@ -116,6 +119,7 @@ export const COSIGN_COPY: Record<
     signed: 'Firmada',
     nothingSigned: 'No se firmó nada.',
     nothingWaiting: 'No hay nada esperando tu aprobación.',
+    loadFailed: 'No pudimos comprobar qué espera tu aprobación. Revisa tu conexión e intenta de nuevo.',
     next: (step) => `Siguiente: ${step}. Aparecerá aquí en unos segundos.`,
     closingIn: (seconds) => `Se cierra en ${seconds}s`,
     expired: 'vencida',
@@ -172,6 +176,7 @@ export const COSIGN_COPY: Record<
     signed: 'Assinada',
     nothingSigned: 'Nada foi assinado.',
     nothingWaiting: 'Nada aguarda a sua aprovação.',
+    loadFailed: 'Não conseguimos verificar o que aguarda a sua aprovação. Verifique sua conexão e tente novamente.',
     next: (step) => `Próximo: ${step}. Aparece aqui em alguns segundos.`,
     closingIn: (seconds) => `Fechando em ${seconds}s`,
     expired: 'expirada',

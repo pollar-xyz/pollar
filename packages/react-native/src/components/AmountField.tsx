@@ -2,6 +2,7 @@ import { useInheritedLanguage } from '../language-context';
 import type { PollarLanguage } from '@pollar/core';
 import React from 'react';
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { hexWithAlpha } from '../color';
 import { COMMONS_COPY } from './commons-copy';
 
 // --- Shared amount field --------------------------------------------------------
@@ -82,7 +83,10 @@ export function AmountField({
         />
         {showBalance && (
           <TouchableOpacity
-            style={[styles.max, { backgroundColor: `${accentColor}1A`, opacity: canMax ? 1 : 0.45 }]}
+            style={[
+              styles.max,
+              { backgroundColor: hexWithAlpha(accentColor, '1A') ?? 'transparent', opacity: canMax ? 1 : 0.45 },
+            ]}
             disabled={!canMax}
             onPress={() => (onMax ? onMax() : available && onChange(available))}
             accessibilityLabel={copy.max}

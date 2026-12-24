@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, ScrollView, Linking, AppState } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, ScrollView, AppState } from 'react-native';
 import {
   isPollarApiError,
   type KycProvider,
@@ -9,6 +9,7 @@ import {
   type PollarLanguage,
 } from '@pollar/core';
 import { usePollar } from '../../context';
+import { openHttpsUrl } from '../../open-url';
 import { useModalLanguage } from '../../language';
 import { PollarModalFooter, PollarOverlay } from '../commons';
 import { deviceLanguage } from '../commons-copy';
@@ -418,7 +419,6 @@ export function KycModal({
       .finally(() => {
         if (mounted.current) setIsLoading(false);
       });
-    // The client instance is stable; getClient is rebuilt with every context update.
   }, [client, listCountry, corridorId, cardProviderId]);
 
   useEffect(() => {
@@ -478,7 +478,7 @@ export function KycModal({
   async function handleOpenVerification() {
     if (!session?.kycUrl) return;
     try {
-      await Linking.openURL(session.kycUrl);
+      await openHttpsUrl(session.kycUrl);
       openedInBrowser.current = true;
     } catch {
       setError(copy.openPageFailed);
@@ -526,18 +526,6 @@ export function KycModal({
 }
 
 const styles = StyleSheet.create({
-  overlay: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-    zIndex: 50,
-  },
   modalWrapper: {
     width: '100%',
     maxWidth: 400,

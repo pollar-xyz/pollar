@@ -1,11 +1,13 @@
 'use client';
 
+import type { WalletChain } from '@pollar/core';
 import { useState } from 'react';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
 import '../shared.css';
 import './TransactionModal.css';
 import { TransactionModalTemplate } from './TransactionModalTemplate';
+import { chainOfTxHash, explorerTxUrl } from '../commons';
 import { modalChrome } from '../modal-theme';
 import { PollarOverlay } from '../PollarOverlay';
 import { useInlineConfirmation } from '../../useInlineConfirmation';
@@ -35,7 +37,11 @@ export function TransactionModal({ onClose }: TransactionModalProps) {
       : network === 'testnet'
         ? 'testnet'
         : 'public';
-  const explorerUrl = hash ? `https://stellar.expert/explorer/${explorerNetwork}/tx/${hash}` : null;
+  // A transaction that ran without a build (a send on another chain) carries only its hash: the chain is read from it.
+  const builtChain = (buildData as { chain?: WalletChain } | null)?.chain;
+  const explorerUrl = hash
+    ? explorerTxUrl(builtChain ?? chainOfTxHash(hash), hash, explorerNetwork === 'testnet' ? 'testnet' : 'mainnet')
+    : null;
 
   function handleSignAndSend() {
     if (transaction.step === 'built') {
