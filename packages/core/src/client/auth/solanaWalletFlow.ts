@@ -14,7 +14,7 @@ import { logApiError } from './logging';
  * the server verifies the ed25519 signature. Both endpoints
  * (`/auth/wallet/solana/challenge` and `/auth/wallet/solana`) are part of the typed
  * openapi paths, so the shared api client is used directly (it runs the DPoP / auth
- * / retry middleware on both).
+ * middleware on both).
  */
 export async function loginWithSolanaAdapter(adapter: WalletAdapter, deps: FlowDeps): Promise<void> {
   const { api, logger, signal, setAuthState } = deps;

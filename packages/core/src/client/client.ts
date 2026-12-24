@@ -421,10 +421,10 @@ function notifySiblingClients(origin: PollarClient, apiKey: string, log: PollarL
     if (client === origin) continue;
     // Each sibling is isolated. This is a courtesy call made on behalf of OTHER
     // instances, so a failure inside one must not stop the rest from being told
-    // and must never surface as a failure of the teardown that triggered it -
-    // an unguarded throw here left the clearing client stuck reporting
+    // and must never surface as a failure of the teardown that triggered it:
+    // an unguarded throw here leaves the clearing client reporting
     // `authenticated` with its session row already gone, and `logout()` swallows
-    // the error, so nothing pointed at the sibling that caused it.
+    // the error, so nothing points at the sibling that caused it.
     try {
       notify();
     } catch (err) {
@@ -523,8 +523,6 @@ function warnServerSide(method: string): void {
 function toPersistedWallet(w: PollarApplicationConfigContent['wallet']): PollarPersistedWallet {
   return {
     type: w.type,
-    // `provider` (the login method) was added to the wire after the generated
-    // OpenAPI types were last cut, so read it defensively until they're regen'd.
     ...((w as { provider?: string }).provider ? { provider: (w as { provider?: string }).provider as string } : {}),
     address: w.address ?? w.publicKey ?? null,
     ...(w.chain !== undefined ? { chain: w.chain } : {}),
@@ -568,9 +566,8 @@ export class PollarClient {
   /** Resolves once `keyManager.init()` and the initial session restore complete. */
   private readonly _initialized: Promise<void>;
   /**
-   * Per-API-key storage namespace. Computed asynchronously inside
-   * `_initialize()` because SHA-256 lives behind `crypto.subtle.digest`.
-   * Accessing `apiKeyHash` before `await client.ready()` throws.
+   * Per-API-key storage namespace, set inside `_initialize()`. Accessing
+   * `apiKeyHash` before `await client.ready()` throws.
    */
   private _apiKeyHash: string | null = null;
 
@@ -596,8 +593,9 @@ export class PollarClient {
   private _creditsWarned = false;
   /**
    * Clock skew compensation, in seconds (`serverTime - localTime`), learned from
-   * the `Date` header of every server response and added to the DPoP proof
-   * `iat`. Keeps proofs inside the server's acceptance window on devices whose
+   * the `Date` header of the answers no cache can hand back (any method but
+   * GET/HEAD, or a 401) and added to the DPoP proof `iat`. Persisted, so a page
+   * load starts from it. Keeps proofs inside the server's acceptance window on devices whose
    * clock is wrong, and self-heals when the clock changes mid-session - so a
    * skewed clock can't trigger a proof-rejection -> refresh-failure -> logout loop.
    */
@@ -796,8 +794,8 @@ export class PollarClient {
   private readonly _hostedOAuthMissing: string | null;
   /**
    * Registry of the built-in auth providers, keyed by provider id (`google`,
-   * `github`, `email`). Custom integrations now register as
-   * `config.walletAdapters`, not here. `providerAction()` reaches these
+   * `github`, `email`). Custom integrations register as
+   * `config.walletAdapters`. `providerAction()` reaches these
    * providers' actions (e.g. email's resend/verify). See {@link PollarAuthProvider}.
    */
   private readonly _providers = new Map<string, PollarAuthProvider>();
@@ -1008,8 +1006,8 @@ export class PollarClient {
     // Compute the storage namespace first - every subsequent storage op
     // (including the cross-tab listener below and `_restoreSession`) reads it.
     this._apiKeyHash = await hashApiKey(this.apiKey);
-    // An earlier SDK stored approval consents for grouped ramp steps here; every
-    // co-signed transaction now asks for itself, so none may be left behind.
+    // Approval consents for grouped ramp steps stored by an older SDK are
+    // removed: every co-signed transaction asks for itself.
     await this._storage.remove(`pollar:${this._apiKeyHash}:cosign-groups`).catch(() => undefined);
     // `destroy()` can only unhook a listener that is already attached, so a
     // client destroyed during the await above would otherwise leave the handler
@@ -1209,11 +1207,11 @@ export class PollarClient {
         const cacheBodyAllowed = cacheMethod !== 'GET' && cacheMethod !== 'HEAD';
         if (cacheBodyAllowed) {
           try {
-            // TODO(files): this assumes a JSON-string body. If/when an endpoint
-            // sends FormData/Blob (e.g. a KYC file upload), arrayBuffer() on RN's
-            // fetch polyfill is unreliable for those - the DPoP-nonce retry could
-            // replay an empty body (same class as the rc.1 bug). Handle multipart
-            // bodies explicitly before adding any non-JSON upload route.
+            // Limit: the snapshot assumes a JSON-string body, the only kind the
+            // SDK sends. arrayBuffer() on RN's fetch polyfill is unreliable for
+            // FormData/Blob, so the DPoP-nonce retry could replay an empty body:
+            // do not add a non-JSON upload route without handling multipart
+            // bodies here first.
             const snapshot = await request.clone().arrayBuffer();
             if (snapshot.byteLength > 0) self._requestBodyCache.set(request, snapshot);
           } catch (err) {
@@ -1614,7 +1612,7 @@ export class PollarClient {
     });
     // Bound this retry too: it calls `fetch` directly, bypassing the
     // timeout/retry wrapper openapi-fetch is configured with, so without this a
-    // stalled nonce-retry would hang forever just like the original bug. The
+    // stalled nonce-retry would hang forever. The
     // submit-family endpoints get the longer submit budget (the per-request
     // `x-pollar-timeout-ms` header was already stripped upstream, so key off the
     // URL here); otherwise a first-submit-after-login nonce retry would fall
@@ -1811,7 +1809,7 @@ export class PollarClient {
     if (
       typeof newToken.accessToken !== 'string' ||
       typeof newToken.refreshToken !== 'string' ||
-      // `typeof NaN === 'number'`, so the old check let NaN/Infinity through -
+      // `typeof NaN === 'number'`, so a `typeof` check lets NaN/Infinity through:
       // require a finite, positive Unix-seconds value.
       !Number.isFinite(newToken.expiresAt) ||
       newToken.expiresAt <= 0
@@ -2165,8 +2163,8 @@ export class PollarClient {
    * Start polling while the account is being created, if it is.
    *
    * Backs off from 1s to 10s and gives up after {@link PROVISIONING_MAX_ATTEMPTS}
-   * - over a minute, well past the seconds a healthy creation takes and past the
-   * congestion that motivated the async path. Giving up is safe: the next login
+   * - over a minute, well past the seconds a healthy creation takes, congestion
+   * included. Giving up is safe: the next login
    * or session resume re-enqueues a creation that never landed, so the wallet
    * heals on the user's next visit even if this client stopped watching.
    */
@@ -2398,7 +2396,7 @@ export class PollarClient {
       (this._authState.errorCode === AUTH_ERROR_CODES.EMAIL_CODE_INVALID ||
         this._authState.errorCode === AUTH_ERROR_CODES.EMAIL_CODE_EXPIRED ||
         // A generic verify failure (transient 5xx / contract drift) is also
-        // retryable - its error state now carries the clientSessionId/email.
+        // retryable: its error state carries the clientSessionId/email.
         this._authState.errorCode === AUTH_ERROR_CODES.EMAIL_VERIFY_FAILED);
 
     if (this._authState.step !== 'entering_code' && !isRetryableError) {
@@ -2501,10 +2499,10 @@ export class PollarClient {
     this._log.info('[PollarClient] Logout requested', { everywhere: !!options.everywhere });
 
     // Abort any login still in flight FIRST. Without this, a /auth/login
-    // response landing after the logout re-ran `_storeSession` and resurrected
-    // the session - the user pressed logout and ended up logged in. Worse, the
-    // keypair reset below rotated the key between that login's bind and its
-    // store, so the resurrected session was bound to a destroyed key. The
+    // response landing after the logout re-runs `_storeSession` and brings the
+    // session back: the user presses logout and ends up logged in. Worse, the
+    // keypair reset below rotates the key between that login's bind and its
+    // store, so that session is bound to a destroyed key. The
     // flow's other deps (storeSession/clearSession/setAuthState) already no-op
     // on an aborted signal, so aborting here is all it takes.
     this._loginController?.abort();
@@ -2515,9 +2513,9 @@ export class PollarClient {
     // it from the login modal and the wallet button and immediately offers the
     // login UI), so a complete new login can land inside that window - the abort
     // above only cancels a login that was already running. Without the guard the
-    // teardown below ran against whatever state existed when the awaits
-    // resolved: it wiped the new session and rotated away the very key that
-    // session had just been bound to.
+    // teardown below runs against whatever state exists when the awaits
+    // resolve: it wipes the new session and rotates away the very key that
+    // session has just been bound to.
     //
     // A generation that moved is a newer login only when there is one: a session
     // held, or a login in flight. It also moves when this logout's own refresh
@@ -2841,7 +2839,7 @@ export class PollarClient {
       const { data, error } = await this._api.GET('/wallet/balance');
       if (gen !== this._walletBalanceGen) return; // a newer refresh superseded this one
       if (!error && data?.success && data.content) {
-        // v2 returns one entry per chain the app is provisioned on; flatten into a
+        // The API returns one entry per chain the app is provisioned on; flatten into a
         // single asset list tagged with each asset's chain (see _flattenBalances).
         this._setWalletBalanceState({
           step: 'loaded',
@@ -2857,7 +2855,7 @@ export class PollarClient {
   }
 
   /**
-   * Collapses the v2 multichain balance (`{ balances: [{ chain, ... }] }`) into the
+   * Collapses the multichain balance (`{ chains: [{ chain, balances }] }`) into the
    * flat, chain-tagged {@link WalletBalanceContent} the UI consumes.
    *
    * Every chain reports the same `balances` array - its native coin plus each token
@@ -2907,7 +2905,7 @@ export class PollarClient {
   }
 
   /**
-   * The {@link _flattenBalances} twin for `/wallet/assets`: collapses the v2
+   * The {@link _flattenBalances} twin for `/wallet/assets`: collapses the
    * per-chain answer into one chain-tagged catalog. Same envelope (`chains`),
    * same rule: a chain carrying `error` contributes nothing.
    */
@@ -2987,7 +2985,7 @@ export class PollarClient {
       const { data, error } = await this._api.GET('/wallet/assets');
       if (gen !== this._enabledAssetsGen) return; // a newer refresh superseded this one
       if (!error && data?.success && data.content) {
-        // v2 answers per chain; flatten into one chain-tagged list (see
+        // The API answers per chain; flatten into one chain-tagged list (see
         // _flattenAssets), the same way refreshBalance does.
         this._setEnabledAssetsState({
           step: 'loaded',
@@ -3021,7 +3019,8 @@ export class PollarClient {
    *  - **`skipSponsorship`** -> a plain self-pay `change_trust` via {@link runTx},
    *    bypassing the sponsoring endpoints for both wallet types.
    *
-   * Does not refresh on its own - callers should `refreshAssets()` afterwards.
+   * The embedded route loads the asset list the server answers with; on the
+   * other routes callers `refreshAssets()` afterwards.
    */
   async setTrustline(
     asset: { code: string; issuer: string },
@@ -3147,8 +3146,8 @@ export class PollarClient {
    * and fee) and signs only the sponsor. This client adds the new-account
    * signature with the user's own wallet and broadcasts it via the submit path.
    *
-   * Not applicable to embedded (internal) wallets - those are created on the
-   * server at login - nor to smart (C-address) wallets, which don't use classic
+   * Not applicable to embedded (internal) wallets - the server creates their
+   * account - nor to smart (C-address) wallets, which don't use classic
    * accounts. Trustlines are a separate step: see {@link setTrustline}.
    */
   async createAccount(): Promise<SubmitOutcome> {
@@ -3160,7 +3159,7 @@ export class PollarClient {
       return { status: 'error', details: 'Account creation does not apply to smart wallets' };
     }
     if (!this._stellarAdapter() && walletType === 'internal') {
-      return { status: 'error', details: 'Embedded wallets are created on the server at login' };
+      return { status: 'error', details: 'Embedded wallets are created on the server' };
     }
 
     try {
@@ -3502,9 +3501,8 @@ export class PollarClient {
 
   /**
    * `signTx` behind the confirmation step. `confirm` is false when the caller
-   * already asked the user (`signAndSubmitTx`) and for wallet setup (account
-   * creation, trustlines), which a custodial wallet performs without asking
-   * and so is never prompted whatever the custody.
+   * already asked the user (`signAndSubmitTx`, `fundCard`). Wallet setup
+   * (account creation, an external wallet's trustline) asks like any signature.
    */
   private async _signTx(
     unsignedXdr: string,
@@ -3660,7 +3658,7 @@ export class PollarClient {
    *   it recomputes the entry's hash itself before approving, like a
    *   transaction. With `cosignManual` the outcome is `cosign_pending`.
    *
-   * Like every signature, it passes the confirmation policy first. A token
+   * It passes the confirmation policy first. A token
    * `transfer` whose contract is a priced Stellar asset counts its USD value
    * against a window; any other entry has no known value and asks.
    *
@@ -3869,13 +3867,6 @@ export class PollarClient {
   }
 
   /**
-   * Normalize a backend API error into { details, code, message }. `code` is the
-   * precise backend ErrorCode (e.g. `TX_FEE_LIMIT_EXCEEDED`) for programmatic
-   * handling; `message` is a friendly string from the error catalog; `details`
-   * is the raw diagnostic. Lets tx flows surface a typed reason instead of an
-   * opaque details string.
-   */
-  /**
    * The request a signing call answered with instead of a signature: a 2xx
    * whose code is `SDK_COSIGN_PENDING` (openapi-fetch files every 2xx under
    * `data`, so the 202 arrives here, not in `error`).
@@ -3889,7 +3880,7 @@ export class PollarClient {
         ? d.content.pendingSignature.request
         : null;
     if (!request) return null;
-    // Every caller hands the request straight to `_settleCosign`, which votes it
+    // Every caller hands the request straight to a settle step that votes it
     // unless the app votes itself: marked before it reaches the store, so the
     // prompt never opens on a vote this client is about to cast.
     if (!this._cosignManual) this._autoHandling.add(request.id);
@@ -3985,7 +3976,8 @@ export class PollarClient {
    * `PollarClientConfig.confirmation`): `'auto'` answers yes at once, an open
    * window answers yes while the signature fits in it, and otherwise the
    * request goes to the subscribers until one of them settles it. A ramp leg
-   * always asks. Setup signatures never come here.
+   * always asks. A smart (passkey) wallet's send does not come here: the
+   * passkey ceremony asks.
    */
   private async _confirm(input: Omit<ConfirmationRequest, 'id' | 'createdAt'>): Promise<ConfirmationAnswer> {
     const policy: ConfirmationPolicy =
@@ -4438,6 +4430,13 @@ export class PollarClient {
     }
   }
 
+  /**
+   * Normalize a backend API error into { details, code, message }. `code` is the
+   * precise backend ErrorCode (e.g. `TX_FEE_LIMIT_EXCEEDED`) for programmatic
+   * handling; `message` is a friendly string from the error catalog; `details`
+   * is the raw diagnostic. Lets tx flows surface a typed reason instead of an
+   * opaque details string.
+   */
   private _resolveTxApiError(error: unknown, data?: unknown): { details?: string; code?: string; message?: string } {
     // On a non-2xx the failure envelope is in `error`; on a 2xx with
     // `success:false` it rides in `data` - fall back to it so the backend's
@@ -4477,9 +4476,8 @@ export class PollarClient {
   /**
    * A submit endpoint acked the tx (`PENDING`) without waiting for ledger
    * confirmation, because the SDK sends `waitForConfirmation: false`, so the
-   * one HTTP call returns in ~1-3s instead of blocking up to ~30s (which used to
-   * exceed the request timeout, trip a transport retry, and get rejected as a
-   * DPoP `jti-replay`). We finish the job here by polling `GET /tx/status` with
+   * one HTTP call returns in ~1-3s instead of blocking up to ~30s (longer than
+   * the request timeout). We finish the job here by polling `GET /tx/status` with
    * short, DPoP-authed GETs, driving the state machine `submitted` to `success` /
    * `error` and returning the final outcome. If the window elapses still-pending,
    * we leave `submitted` and return `pending` (the tx may yet confirm; the caller
@@ -4952,7 +4950,7 @@ export class PollarClient {
         headers: { 'x-pollar-timeout-ms': String(this._submitTimeoutMs) },
       });
       if (!error && data?.success && data.content && 'hash' in data.content) {
-        // This endpoint is multichain now, so its 200 is a union and only the
+        // This endpoint is multichain, so its 200 is a union and only the
         // Stellar member carries `resultCode`. This call always sends a Stellar
         // body, but the type still has to be narrowed to say so.
         const { hash, status: backendStatus } = data.content;
@@ -5015,8 +5013,8 @@ export class PollarClient {
    *
    * A Solana wallet the user signs with themselves (SIWS login) is the one
    * exception to the single call: the backend builds, the wallet signs here,
-   * the backend submits ({@link _sendSolanaExternal}). Polygon has no wallet the
-   * user brings: its wallets are custodial or co-signed, both sent in one call.
+   * the backend submits ({@link _sendSolanaExternal}). An external Polygon wallet
+   * is refused: Polygon sends are custodial or co-signed, both in one call.
    *
    * `idempotencyKey` names one payment the user means to make: send the same key
    * when retrying it (a response that never arrived) and the backend answers
@@ -5234,7 +5232,6 @@ export class PollarClient {
     }
   }
 
-  /** The Wallet Standard chain id the connected Solana wallet signs for; testnet means devnet here. */
   /**
    * Signs a serialized Solana transaction with the user's own connected wallet
    * and returns it signed, without broadcasting. The wallet shows the
@@ -5260,6 +5257,7 @@ export class PollarClient {
     return encoded.padEnd(Math.ceil(encoded.length / 4) * 4, '=');
   }
 
+  /** The Wallet Standard chain id the connected Solana wallet signs for; testnet means devnet here. */
   private _solanaChainId(): 'solana:mainnet' | 'solana:devnet' {
     return this.getNetwork() === 'mainnet' ? 'solana:mainnet' : 'solana:devnet';
   }
@@ -5839,12 +5837,10 @@ export class PollarClient {
     const wallet = this.getWallet();
     if (!wallet) return { status: 'error', details: 'No wallet connected' };
 
-    // TODO(phase-4 / C-address swaps): smart (passkey C-address) wallets can't
-    // swap yet. The backend smart-account build path (buildSmartAccountTransfer ->
-    // wallet-service prepareTransfer) only supports `payment`, and the AMM router
-    // plus its SAC sub-invocations must be allowlisted in SorobanAuthPolicy.
-    // Fail fast with a clear message until that lands, instead of a confusing
-    // "smart-account build supports only payment" error from runTx.
+    // Limit: smart (passkey C-address) wallets cannot swap. The server's
+    // smart-account build supports only `payment`, so this fails fast with a
+    // clear message instead of the "smart-account build supports only payment"
+    // error `runTx` would answer.
     if (wallet.custody === 'smart') {
       return { status: 'error', details: 'Swaps are not yet supported for smart (passkey) wallets' };
     }
@@ -5864,7 +5860,7 @@ export class PollarClient {
           ? assetsState.data.assets.find((a) => a.code === buy.code && a.issuer === buy.issuer)
           : undefined;
       if (!record?.trustlineEstablished) {
-        // Sponsorship is derived automatically from the app config now - no flag.
+        // The server decides the sponsorship from the app config: no flag.
         const tl = await this.setTrustline({ code: buy.code, issuer: buy.issuer });
         if (tl.status === 'error') {
           return {
@@ -6216,8 +6212,8 @@ export class PollarClient {
    * + submits it, driving the same transaction state machine as {@link runTx}.
    *
    * The `amount` is the underlying asset amount. The deposit asset's trustline
-   * must already exist on classic (G-address) wallets - auto-trustline is a
-   * follow-up (the opportunity does not yet expose the asset's classic issuer).
+   * must already exist on classic (G-address) wallets: the opportunity does
+   * not expose the asset's classic issuer, so the SDK cannot add it.
    */
   async earnDeposit(params: EarnTxParams): Promise<SubmitOutcome> {
     return this._earnBuildAndSubmit('deposit', params);
@@ -6237,8 +6233,7 @@ export class PollarClient {
     if (!wallet) return { status: 'error', details: 'No wallet connected' };
 
     // Both providers return a prebuilt XDR, which smart (passkey C-address)
-    // wallets can't sign - their build path must run server-side and return a
-    // passkey digest. Fail fast until that lands (same limitation as swap).
+    // wallets cannot sign: they sign a passkey digest the server prepares.
     if (wallet.custody === 'smart') {
       return { status: 'error', details: 'Earn is not yet supported for smart (passkey) wallets' };
     }
@@ -6765,11 +6760,10 @@ export class PollarClient {
         // The login is about to bind its tokens to this key (`cnf.jkt`). Verify
         // the key is durably persisted (re-writing it if needed) and warn loudly
         // when it isn't: a non-persisted key means the session cannot survive a
-        // reload - every resume/refresh will 401 with `thumbprint-mismatch`.
-        // Previously this failure was swallowed inside the key manager and only
-        // surfaced as an unexplained logout on the next page load. Best-effort
-        // and optional: custom KeyManager implementations without
-        // `ensurePersisted` behave as before.
+        // reload - every resume/refresh will 401 with `thumbprint-mismatch`,
+        // which reads as an unexplained logout on the next page load.
+        // Best-effort and optional: a custom KeyManager without
+        // `ensurePersisted` is not checked.
         try {
           // `undefined` (method not implemented) intentionally does not warn.
           if ((await this._keyManager.ensurePersisted?.()) === false) {
@@ -6893,12 +6887,12 @@ export class PollarClient {
       // that names the real cause, instead of burning a doomed resume round
       // trip that can only fail with an opaque 401. Sessions persisted by older
       // SDKs have no `dpopJkt` and skip
-      // this - their resume decides, as before. If the thumbprint can't be
+      // this - their resume decides. If the thumbprint can't be
       // computed (key manager init failed), skip too: the key may load on a
       // later try, and the resume decides.
       if (this._session.dpopJkt) {
         // A thumbprint that can't be computed (key manager unavailable) reads
-        // as null and skips the check - the resume path decides, as before.
+        // as null and skips the check - the resume path decides.
         const readJkt = (): Promise<string | null> => this._keyManager.getThumbprint().catch(() => null);
         let currentJkt = await readJkt();
         if (currentJkt !== null && currentJkt !== this._session.dpopJkt && this._keyManager.resync) {
@@ -7446,7 +7440,7 @@ export class PollarClient {
     // signs with, so a subscriber that mutates `state.session.token` would
     // otherwise corrupt it. `getAuthState()` already clones; this makes the
     // push path symmetric. (`@pollar/react` dedupes by value, so a fresh object
-    // per emission is safe - verified no useSyncExternalStore / ref-dedupe.)
+    // per emission is safe.)
     this._emit(this._authStateListeners, 'onAuthStateChange', this._cloneAuthState(next));
     // Nobody is left to answer a prompt once the session is gone; the signing
     // calls waiting on one end as declined instead of hanging.

@@ -76,7 +76,7 @@ export async function loginWithAdapter(adapter: WalletAdapter, deps: FlowDeps): 
     // signed XDR to /auth/wallet.
     currentStep = 'signing_wallet_challenge';
     setAuthState({ step: 'signing_wallet_challenge', walletType: type });
-    // requestWalletChallenge now runs the SEP-10 validation internally (so custom
+    // requestWalletChallenge runs the SEP-10 validation itself (so custom
     // providers get it too) and returns null on a missing OR malformed challenge.
     const challengeXdr = await requestWalletChallenge(clientSessionId, address, deps);
     if (!challengeXdr) {
@@ -117,9 +117,8 @@ export async function loginWithAdapter(adapter: WalletAdapter, deps: FlowDeps): 
     }
 
     // Key control is proven - NOW persist the adapter (and its walletType).
-    // Storing it at connect time left a dangling adapter + walletType row with
-    // NO session whenever any step above failed; doing it here means a failure
-    // never strands one. If the `authenticate()` call below fails, it runs
+    // Do not store it at connect time: a failure in any step above would leave
+    // an adapter + walletType row with NO session. If the `authenticate()` call below fails, it runs
     // `clearSession()` which clears the adapter again.
     await deps.storeWalletAdapter(adapter, type);
   } catch (err) {

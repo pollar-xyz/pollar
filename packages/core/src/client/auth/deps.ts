@@ -57,7 +57,7 @@ export type FlowDeps = {
    */
   passkey?: PasskeyCeremony;
   /**
-   * Returns the public JWK of the SDK's per-session DPoP keypair. Auth
+   * Returns the public JWK of the SDK's DPoP keypair. Auth
    * completion calls (`/auth/login`) pass it as `dpopJwk` so the server
    * can mint DPoP-bound tokens (`cnf.jkt`).
    */

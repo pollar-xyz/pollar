@@ -4,8 +4,8 @@ import type { PublicEcJwk } from '../keys/types';
 /**
  * Byte-level helpers for the API-key credential the device key plays:
  * the public key in SEC1 compressed form and the signature in DER, which is
- * what a signing-provider stamp carries. Kept dependency-free so the SDK ships no
- * package of the signing provider.
+ * what a signing-provider stamp carries. Dependency-free: the device's vote
+ * needs no package of the signing provider (only wallet recovery loads one).
  */
 
 const HEX = '0123456789abcdef';

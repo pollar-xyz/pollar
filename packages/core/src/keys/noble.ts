@@ -21,8 +21,8 @@ import type { KeyManager, KeyManagerOptions, PublicEcJwk } from './types';
  * Threat-model note: unlike `WebCryptoKeyManager`, the private scalar lives
  * as raw bytes inside the storage adapter. A device-level compromise that
  * can read Keychain (jailbreak / root / debug bridge) can exfiltrate the
- * key. For higher assurance, ship a hardware-backed key adapter that holds
- * the key inside Secure Enclave / StrongBox (planned for a future minor).
+ * key. For higher assurance, pass a hardware-backed `KeyManager` that holds
+ * the key inside Secure Enclave / StrongBox.
  */
 
 // Prefix of the storage key; the value stored under it is the base64url-encoded

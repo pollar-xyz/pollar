@@ -16,7 +16,7 @@ import type { KeyManager, KeyManagerOptions, PublicEcJwk } from './types';
  *
  * Residual XSS risk: an in-page script can still call `crypto.subtle.sign()`
  * on the same key handle to mint proofs. Non-extractable storage prevents
- * key exfiltration, not signing-oracle attacks. See SECURITY.md.
+ * key exfiltration, not signing-oracle attacks.
  */
 
 const DB_NAME = 'pollar-keys';
@@ -135,8 +135,8 @@ export class WebCryptoKeyManager implements KeyManager {
     // All three fields, not just the pair: `_doInit` assigns `keyPair` and only
     // THEN awaits the JWK export + thumbprint. A caller landing in that window
     // would early-return on `keyPair` alone and find `publicJwk`/`thumbprint`
-    // still null - `getThumbprint()` then threw "initialization failed" while
-    // init was, in fact, mid-flight. Requiring all three makes such a caller
+    // still null - `getThumbprint()` would throw "initialization failed" while
+    // init is, in fact, mid-flight. Requiring all three makes such a caller
     // fall through and join the in-flight `_initPromise` instead.
     if (this.keyPair && this.publicJwk && this.thumbprint) return;
     if (!this._initPromise) {
@@ -308,7 +308,7 @@ export class WebCryptoKeyManager implements KeyManager {
     if (!this.keyPair) {
       throw new Error('[PollarClient:keys] Keypair initialization failed; sign unavailable');
     }
-    // Cast through BufferSource: TypeScript 5.7's strict typing distinguishes
+    // Cast through BufferSource: TypeScript distinguishes
     // Uint8Array<ArrayBuffer> from Uint8Array<SharedArrayBuffer>, but every
     // payload we pass here is regular-ArrayBuffer-backed.
     const sig = await globalThis.crypto.subtle.sign(

@@ -521,7 +521,7 @@ export class CosignManager {
         'SDK_COSIGN_UPSTREAM_ERROR',
       );
       if (!state.awaitingAccount) break;
-      // Deriving the account is wallet setup: the pending read votes it.
+      // Deriving the account is wallet setup: the pending read hands its request to the store, where the user votes it.
       await this.pending();
       await new Promise((resolve) => setTimeout(resolve, 1500));
     }

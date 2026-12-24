@@ -157,7 +157,7 @@ export async function streamUntilFound(
     // Always wait the computed backoff before reconnecting. A data-bearing
     // close already reset it to the floor (retryDelayMs), so the happy-path
     // reconnect stays snappy; the failure paths - including a mid-stream read
-    // error caught above - now back off instead of spinning in a tight
+    // error caught above - back off instead of spinning in a tight
     // reconnect loop that hammers the server.
     await sleep(backoff);
   }
