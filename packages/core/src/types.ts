@@ -1829,14 +1829,15 @@ export interface CardProviderRegistration {
 export type CardProviderRegistrationSubmitted = Pick<CardProviderRegistration, 'cardProviderId' | 'status'>;
 
 /**
- * Outcome of {@link PollarClient.fundCard}: `cancelled` when the user declined
- * to sign (an external wallet, or a co-signed wallet's request rejected), and
+ * Outcome of {@link PollarClient.fundCard}: `cancelled` when the user declined,
+ * at the confirmation (no funding was created, so there is none to return) or
+ * when signing (an external wallet, or a co-signed wallet's request rejected), and
  * `cosign_pending` when a co-signed wallet's request waits for the app to vote it
  * (`cosignManual: true`); the funding goes on by itself once it is approved.
  */
 export type CardFundingOutcome =
   | { status: 'ok'; funding: CardFunding }
-  | { status: 'cancelled'; funding: CardFunding }
+  | { status: 'cancelled'; funding?: CardFunding }
   | { status: 'cosign_pending'; funding: CardFunding; request: CosignRequest };
 
 // --- Bridge (USDC between the user's own wallets, by CCTP) ---------------------

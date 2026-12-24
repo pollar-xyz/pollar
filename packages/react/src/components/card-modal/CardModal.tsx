@@ -117,6 +117,18 @@ function money(amount: string, currency: string, language: PollarLanguage): stri
   }
 }
 
+/**
+ * A typed amount as a plain decimal: digits and one separator. A comma is the decimal key of a Spanish or Portuguese
+ * keypad, so it is read as the point; dropped, "10,50" would be sent as 1050.
+ */
+function decimalInput(value: string): string {
+  const [whole = '', ...rest] = value
+    .replace(/,/g, '.')
+    .replace(/[^0-9.]/g, '')
+    .split('.');
+  return rest.length ? `${whole}.${rest.join('')}` : whole;
+}
+
 function groupPan(pan: string): string {
   return pan
     .replace(/\s+/g, '')
@@ -933,7 +945,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
               id="pollar-card-fund-amount"
               label={copy.amount}
               value={fundAmount}
-              onChange={(value) => setFundAmount(value.replace(/[^0-9.]/g, ''))}
+              onChange={(value) => setFundAmount(decimalInput(value))}
               unit={fundingAsset}
               available={fundAvailable}
               placeholder="10"

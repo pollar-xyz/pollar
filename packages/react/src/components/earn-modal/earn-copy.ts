@@ -35,6 +35,7 @@ export const EARN_COPY: Record<
     exceedsWallet: string;
     exceedsPosition: string;
     trustlineFailed: (code: string, details: string) => string;
+    approveTrustline: (code: string) => string;
     unknownError: string;
     network: string;
     opportunity: string;
@@ -82,6 +83,7 @@ export const EARN_COPY: Record<
     exceedsWallet: 'Amount exceeds your wallet balance',
     exceedsPosition: 'Amount exceeds your position',
     trustlineFailed: (code, details) => `Trustline for ${code} failed: ${details}`,
+    approveTrustline: (code) => `Approve the ${code} trustline, then deposit.`,
     unknownError: 'unknown error',
     network: 'Network',
     opportunity: 'Opportunity',
@@ -129,6 +131,7 @@ export const EARN_COPY: Record<
     exceedsWallet: 'El monto supera el saldo de tu billetera',
     exceedsPosition: 'El monto supera tu posición',
     trustlineFailed: (code, details) => `No se pudo crear la trustline de ${code}: ${details}`,
+    approveTrustline: (code) => `Aprueba la trustline de ${code} y luego deposita.`,
     unknownError: 'error desconocido',
     network: 'Red',
     opportunity: 'Oportunidad',
@@ -176,6 +179,7 @@ export const EARN_COPY: Record<
     exceedsWallet: 'O valor excede o saldo da sua carteira',
     exceedsPosition: 'O valor excede a sua posição',
     trustlineFailed: (code, details) => `Não foi possível criar a trustline de ${code}: ${details}`,
+    approveTrustline: (code) => `Aprove a trustline de ${code} e depois deposite.`,
     unknownError: 'erro desconhecido',
     network: 'Rede',
     opportunity: 'Oportunidade',

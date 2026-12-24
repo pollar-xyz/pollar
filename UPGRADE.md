@@ -28,6 +28,18 @@ compiling until it handles the new one:
   `status` before `signature` or `signedXdr`.
 - A send memo can be `'hash'` (`SendMemoType` in the Send template).
 
+`fundCard` now passes the signature confirmation, like every other call that
+moves funds: once, before any funding is created. With the provider mounted the
+prompt appears by itself (the card modal shows it in place). A headless client
+under `'prompt'` with nothing subscribed to `client.onConfirmationRequest()`
+gets a thrown `SDK_CONFIRMATION_UNAVAILABLE`; an app that funds cards
+unattended sets `AUTO` in the dashboard, or `WINDOW` with a USD cap. When the
+user says no the outcome is `{ status: 'cancelled' }` without `funding`
+(`CardFundingOutcome`), so read `funding` only after checking it.
+
+`swap()` can answer `cosign_pending` for the trustline it needs first, under
+`cosignManual`: approve that request, then swap again.
+
 The React Native adapters (`@pollar/core/adapters/expo`,
 `adapters/react-native-keychain`, `adapters/react-native-appstate`) import
 their peer statically. The factories are still async, but an app that imports

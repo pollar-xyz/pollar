@@ -19,7 +19,10 @@
 > What an app on 0.12.0 can notice, each with its step in
 > [UPGRADE.md](./UPGRADE.md#0120---0121):
 >
-> - `signAuthEntry` passes the signature confirmation.
+> - `signAuthEntry` passes the signature confirmation, and so does `fundCard`:
+>   a headless app under `'prompt'` with nothing subscribed gets
+>   `SDK_CONFIRMATION_UNAVAILABLE`, and a `cancelled` funding outcome may carry
+>   no `funding`.
 > - Closed unions gain a member, so an exhaustive `switch` or a `Record` over
 >   them needs the new case: `WalletChain`, `RampChain` and `RampAdapterChain`
 >   gain `HEDERA`; `StellarMessageProof`, `Sep10Proof`, `SignAuthEntryOutcome`
@@ -39,6 +42,35 @@
 >   `explorerUrl` (in React Native, in place of `copied` and `onCopyHash`), and
 >   `EnabledAssetsModalTemplate` takes `outcome` in place of `actionError`.
 
+- **`fundCard` asks before it moves anything.** It was the one call that moved
+  funds without the signature confirmation: a custodial wallet paid inside the
+  request and a co-signed wallet's device voted unasked. It now passes the
+  confirmation once, before any funding is created, whoever holds the key
+  (`operation: 'fund_card'`, with the amount; under a `WINDOW` policy it counts
+  as its amount in dollars). A no answers `{ status: 'cancelled' }` with no
+  `funding`, since none exists; with nothing to show the prompt it throws
+  `SDK_CONFIRMATION_UNAVAILABLE`. An external Stellar wallet is asked once, not
+  again when it signs. The card modals show the confirmation in place.
+- **A confirmation shows the transaction it signs.** `signTx` and
+  `signAndSubmitTx` drew the build left on the transaction state, whatever
+  transaction they were handed: after a send reviewed and closed, the next
+  signature (a ramp step, a card funding) could be approved under that send's
+  summary. The build is shown only when it is that transaction's own.
+- **A comma in the card amount is a decimal.** "10,50", as a Spanish or
+  Portuguese keypad types it, was sent as 1050. Web and React Native.
+- **A ramp step's last operation is checked too.** `assertRampStellarSigner`
+  never read the type of the last operation, so an account merge or a new
+  signer in last place, or alone, passed as a ramp step. Only the operations a
+  ramp sends pass, and a contract call only alone in its transaction.
+- **A swap and an Earn deposit wait for their trustline.** With the trustline
+  left for the user to approve (`cosignManual`), `swap()` and the Earn modal
+  went on and sent a transaction that failed on the network. `swap()` answers
+  `cosign_pending` with the trustline's request, and the Earn modal asks to
+  approve it first. A failed trustline keeps its `code`.
+- **A rate limit on a co-signed vote no longer ends the request.** A vote the
+  wallet provider or the API refused with a 429 rejected the request for good:
+  a send, a ramp step or a card funding failed on a limit that clears in
+  seconds. The request stays open and the call answers `cosign_pending`.
 - **`client.stellar.authEntrySigner()` works with a wallet that signs by
   itself.** A browser-extension wallet (or one from the Stellar Wallets Kit) was
   handed the rebuilt entry where SEP-43 gives it the preimage, and the signer

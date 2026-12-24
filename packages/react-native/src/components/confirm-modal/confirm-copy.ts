@@ -31,6 +31,7 @@ export const CONFIRM_COPY: Record<
     transaction: 'Transaction',
     operations: {
       payment: 'Send',
+      fund_card: 'Fund card',
       path_payment_strict_send: 'Swap',
       change_trust: 'Add asset',
       create_account: 'Create account',
@@ -63,6 +64,7 @@ export const CONFIRM_COPY: Record<
     transaction: 'Transacción',
     operations: {
       payment: 'Enviar',
+      fund_card: 'Fondear tarjeta',
       path_payment_strict_send: 'Intercambiar',
       change_trust: 'Agregar activo',
       create_account: 'Crear cuenta',
@@ -95,6 +97,7 @@ export const CONFIRM_COPY: Record<
     transaction: 'Transação',
     operations: {
       payment: 'Enviar',
+      fund_card: 'Carregar cartão',
       path_payment_strict_send: 'Trocar',
       change_trust: 'Adicionar ativo',
       create_account: 'Criar conta',

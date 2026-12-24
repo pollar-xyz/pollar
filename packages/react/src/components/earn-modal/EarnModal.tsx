@@ -455,6 +455,12 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
         setStep('form');
         return;
       }
+      // The trustline waits for the user's vote: the deposit would reach the network before it exists.
+      if (tl.status === 'cosign_pending') {
+        setFormError(copy.approveTrustline(assetCode));
+        setStep('form');
+        return;
+      }
       await refreshAssets();
     }
 

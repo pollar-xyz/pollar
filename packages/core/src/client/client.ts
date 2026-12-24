@@ -3251,7 +3251,7 @@ export class PollarClient {
     // Before the prompt: a user with no wallet is never asked to sign.
     const stellarAdapter = this._stellarAdapter();
     if (!stellarAdapter && !this._stellarWallet()?.address) return this._walletRequired();
-    const buildData = this._currentBuildData();
+    const buildData = this._buildDataOf(unsignedXdr);
     if (confirm) {
       const answer = await this._confirm({ kind: 'sign', network: 'STELLAR', unsignedXdr, ...(buildData && { buildData }) });
       if (!answer.ok) return this._declined('signing', buildData, answer);
@@ -3852,6 +3852,8 @@ export class PollarClient {
           return { status: 'cosign_pending', request, ...(buildData && { buildData }) };
         }
       }
+      // A rate limit refused the vote, not the request: it stays open for the user to approve in a moment.
+      if (isRateLimited(err)) return { status: 'cosign_pending', request, ...(buildData && { buildData }) };
       const code = err instanceof PollarApiError ? err.code : undefined;
       let details = err instanceof Error ? err.message : undefined;
       if (err instanceof PollarApiError && code === 'SDK_COSIGN_VERIFICATION_FAILED') {
@@ -3925,6 +3927,7 @@ export class PollarClient {
           return { status: 'cosign_pending', request };
         }
       }
+      if (isRateLimited(err)) return { status: 'cosign_pending', request };
       const code = err instanceof PollarApiError ? err.code : undefined;
       let details = err instanceof Error ? err.message : undefined;
       if (err instanceof PollarApiError && code === 'SDK_COSIGN_VERIFICATION_FAILED') {
@@ -3972,6 +3975,7 @@ export class PollarClient {
           return { status: 'cosign_pending', request };
         }
       }
+      if (isRateLimited(err)) return { status: 'cosign_pending', request };
       const code = err instanceof PollarApiError ? err.code : undefined;
       let details = err instanceof Error ? err.message : undefined;
       if (err instanceof PollarApiError && code === 'SDK_COSIGN_VERIFICATION_FAILED') {
@@ -4432,7 +4436,7 @@ export class PollarClient {
     }
     if (!this._stellarAdapter() && !this._stellarWallet()?.address) return this._walletRequired();
 
-    const confirmBuild = this._currentBuildData();
+    const confirmBuild = this._buildDataOf(unsignedXdr);
     const answer = await this._confirm({
       kind: 'sign_and_send',
       network: 'STELLAR',
@@ -4446,10 +4450,10 @@ export class PollarClient {
       // state-machine sequence. We just pass outcomes through.
       const signed = await this._signTx(unsignedXdr, undefined, false);
       if (signed.status === 'error') {
-        const buildData = this._currentBuildData();
         return {
           status: 'error',
-          ...(buildData && { buildData }),
+          ...(confirmBuild && { buildData: confirmBuild }),
+          ...(signed.code && { code: signed.code }),
           ...(signed.details && { details: signed.details }),
         };
       }
@@ -4458,7 +4462,7 @@ export class PollarClient {
     }
 
     // Embedded - atomic single backend call. Compound state.
-    const buildData = this._currentBuildData();
+    const buildData = confirmBuild;
     const outcomeExtra: { buildData?: TxBuildContent } = buildData ? { buildData } : {};
 
     this._setTransactionState({ step: 'signing-submitting', ...(buildData && { buildData }) });
@@ -5437,7 +5441,9 @@ export class PollarClient {
    * Execute a swap from a quote returned by {@link getSwapQuote}. When the asset
    * being received is a credit asset on a classic (G-address) wallet, its
    * trustline is established first (unless `opts.autoTrustline` is false); native
-   * XLM and smart (C-address) wallets need none. The quote's `build` payload then
+   * XLM and smart (C-address) wallets need none. A trustline left waiting for the
+   * user's vote (`cosignManual`) ends the call as `cosign_pending` with that
+   * request: swap again once it is approved. The quote's `build` payload then
    * runs through the normal tx pipeline, so it re-simulates server-side and the
    * on-chain `minReceived` enforces slippage. Drives the same transaction state
    * machine as {@link runTx} - subscribe via {@link onTransactionStateChange}.
@@ -5474,8 +5480,14 @@ export class PollarClient {
         // Sponsorship is derived automatically from the app config now - no flag.
         const tl = await this.setTrustline({ code: buy.code, issuer: buy.issuer });
         if (tl.status === 'error') {
-          return { status: 'error', details: `Trustline for ${buy.code} failed: ${tl.details ?? 'unknown error'}` };
+          return {
+            status: 'error',
+            ...(tl.code && { code: tl.code }),
+            details: `Trustline for ${buy.code} failed: ${tl.details ?? 'unknown error'}`,
+          };
         }
+        // The trustline waits for the user's vote: a swap built now would reach the network before it exists.
+        if (tl.status === 'cosign_pending') return tl;
         await this.refreshAssets();
       }
     }
@@ -6057,9 +6069,12 @@ export class PollarClient {
 
   /**
    * Move USDC from the user's wallet on `chain` (Stellar by default) to the
-   * card's collateral. A custodial wallet pays at once; an external wallet,
-   * Stellar or Solana, is asked to sign the payment here; a co-signed wallet
-   * approves the request on this device. `cancelled` means the user declined.
+   * card's collateral. Like every call that moves funds, it passes the
+   * signature confirmation first, whoever holds the key: asked once, before
+   * any funding exists. Then a custodial wallet pays at once; an external
+   * wallet, Stellar or Solana, signs the payment here; a co-signed wallet
+   * approves the request on this device. `cancelled` means the user declined:
+   * at the confirmation, where there is no funding yet, or in the wallet.
    * The returned funding then advances on its own; follow it with
    * {@link getCardFunding}.
    *
@@ -6082,6 +6097,17 @@ export class PollarClient {
     },
   ): Promise<CardFundingOutcome> {
     const { signBridgeStep, ...body } = params;
+    this._beginTx();
+    const answer = await this._confirm({
+      kind: 'build_sign_submit',
+      network: params.chain ?? 'STELLAR',
+      operation: 'fund_card',
+      details: { amount: params.amount, asset: 'USDC' },
+    });
+    if (!answer.ok) {
+      if (answer.code === 'SDK_CONFIRMATION_DECLINED') return { status: 'cancelled' };
+      throw new PollarApiError(answer.code, { details: answer.details });
+    }
     const started = await createCardFunding(this._api, body);
     const pending = started.pendingSignature;
     if (!pending) return { status: 'ok', funding: started.funding };
@@ -6138,7 +6164,8 @@ export class PollarClient {
       return { status: 'ok', funding: (await getCardFunding(this._api, started.funding.id)).funding };
     }
 
-    const signed = await this.signTx(pending.unsignedXdr);
+    // Already confirmed above: the wallet's own prompt is the only one left.
+    const signed = await this._signTx(pending.unsignedXdr, undefined, false);
     if (signed.status !== 'signed') return { status: 'cancelled', funding: started.funding };
     const { funding } = await submitCardFundingSignature(this._api, started.funding.id, { signedXdr: signed.signedXdr });
     return { status: 'ok', funding };
@@ -7077,6 +7104,16 @@ export class PollarClient {
   }
 
   /**
+   * The build on the state machine when it is the build of this very transaction. A build left there by a flow the
+   * user walked away from (a send reviewed and closed) describes another transaction: shown beside this one, the
+   * user would approve one while reading the other.
+   */
+  private _buildDataOf(unsignedXdr: string): TxBuildContent | undefined {
+    const live = this._currentBuildData();
+    return live?.unsignedXdr === unsignedXdr ? live : undefined;
+  }
+
+  /**
    * Threads `buildData` through state transitions. When the user has already
    * called `buildTx`, every subsequent state (signing, signed, submitting,
    * submitted, success, error) should carry the build summary so modal UIs
@@ -7105,6 +7142,11 @@ export class PollarClient {
 function stellarBuildOf(content: TxBuildResponse['content'] | undefined): TxBuildContent | null {
   if (!content || ('chain' in content && content.chain === 'SOLANA')) return null;
   return content as TxBuildContent;
+}
+
+/** A 429, from the API's own limiter or passed on from the wallet provider: the same call can go again shortly. */
+function isRateLimited(err: unknown): boolean {
+  return err instanceof PollarApiError && (err.code === 'RATE_LIMITED' || err.body.httpStatus === 429);
 }
 
 /** What a final (or still pending) co-sign request for an auth entry amounts to. */
