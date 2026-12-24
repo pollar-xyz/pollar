@@ -501,13 +501,14 @@ npm run release:rc -- 0.12.2-rc.1
 ```
 
 Tags the current commit as `v0.12.2-rc.1` and pushes the tag, which runs
-`.github/workflows/release-rc.yml` (build, unit + smoke tests, publish `@pollar/core`, `@pollar/react`,
+`.github/workflows/release-rc.yml` (build, the unit, React Native and smoke tests, the example apps' type check,
+publish `@pollar/core`, `@pollar/react`,
 `@pollar/react-native`, `@pollar/stellar-wallets-kit-adapter`, `@pollar/solana-wallet-standard-adapter` and
 `@pollar/migrate` to npm on the `next` dist-tag) and `.github/workflows/e2e-rc.yml`. Nothing is published from your machine.
 
 The script refuses to tag unless:
 
-- the version is `X.Y.Z-rc.N` and `X.Y.Z` matches `packages/core/package.json` on this commit
+- the version is `X.Y.Z-rc.N`, with no leading zeros, and `X.Y.Z` matches `packages/core/package.json` on this commit
 - the working tree is clean
 - `HEAD` is already on a remote branch (push it first)
 - the tag does not exist locally or on `origin`
@@ -515,7 +516,7 @@ The script refuses to tag unless:
 The workflow can also be started by hand from the Actions tab (`workflow_dispatch` with a
 `version` input).
 
-For a quick candidate, `--fast` publishes without the unit and smoke tests:
+For a quick candidate, `--fast` publishes without the tests:
 
 ```bash
 npm run release:rc -- 0.12.2-rc.2 --fast

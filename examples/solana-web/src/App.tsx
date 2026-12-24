@@ -70,12 +70,21 @@ function Setup() {
   );
 }
 
+const walletTypes = (adapters: { type: string }[]) => adapters.map((adapter) => adapter.type).join();
+
 export function App() {
   // One adapter per Solana wallet in the Wallet Standard registry. An extension can
   // register after this bundle ran, and the client reads `walletAdapters` once, so
   // the provider mounts again (by `key`) with each new list.
   const [solanaAdapters, setSolanaAdapters] = useState(() => solanaWalletStandardAdapters());
-  useEffect(() => onSolanaWalletsChange(setSolanaAdapters), []);
+  useEffect(() => {
+    const stop = onSolanaWalletsChange(setSolanaAdapters);
+    // A wallet that registered between the first render and this subscription is in
+    // neither: the registry is read once more, and the list replaced only if it grew or shrank.
+    const now = solanaWalletStandardAdapters();
+    setSolanaAdapters((listed) => (walletTypes(listed) === walletTypes(now) ? listed : now));
+    return stop;
+  }, []);
 
   if (!POLLAR_API_KEY) {
     return <Setup />;

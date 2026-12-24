@@ -42,7 +42,7 @@ Before submitting a significant Pull Request, we recommend discussing your propo
 Requirements:
 
 - **Node.js** >= 20 (see `engines` in `package.json`)
-- **npm** 10.x (recommended to use the version specified in `packageManager`)
+- **npm** 10.9.4 (the version pinned in `packageManager` of the root `package.json`)
 
 Steps:
 

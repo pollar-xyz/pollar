@@ -132,7 +132,12 @@
   refuses to tag unless each of them is on npm at that version, published from
   the commit being tagged. The third-party review bot workflow is removed.
   `npm run test:smoke` is a runner script (`tests/run-smoke.cjs`), and a change
-  to `tsconfig.base.json` invalidates the build cache. New tests: a request
+  to `tsconfig.base.json` invalidates the build cache. A release candidate
+  also runs the React Native tests and the example apps' type check before it
+  publishes, and its version takes no leading zero (`rc.05` is refused by the
+  script and by the workflow). The Solana example reads the wallet registry
+  once more when it subscribes, so a wallet that registers in between is
+  listed. New tests: a request
   whose DPoP proof is refused (`jti-replay`, `iat-skew`) is sent again with a
   fresh proof and no refresh, and a read refused for its clock learns the
   offset from that 401; a co-signed `signAuthEntry` settles by itself on the
