@@ -707,7 +707,15 @@ export function SwapModalTemplate({
           review={review}
           network={network}
           extraRows={settlementRows}
-          {...(settlement ? { outcomeNote: { text: settlement.text, failed: settlement.kind === 'failed' } } : {})}
+          {...(settlement
+            ? {
+                outcomeNote: {
+                  text: settlement.text,
+                  failed: settlement.kind === 'failed',
+                  busy: settlement.kind === 'pending' || settlement.kind === 'held',
+                },
+              }
+            : {})}
         />
       )}
       <PollarModalFooter />

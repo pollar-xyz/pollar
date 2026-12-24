@@ -11,8 +11,10 @@ options, one transaction review in every approval and status screen, and the
 sign-in and KYC inline in a page (`<LoginFlow>`, `<KycFlow>`). The
 [CHANGELOG](./CHANGELOG.md#0121) lists everything. Upgrade `@pollar/core`, `@pollar/react` and
 `@pollar/react-native` together: `@pollar/react@0.12.1` and
-`@pollar/react-native@0.12.1` require `@pollar/core@^0.12.1`. The adapters stay
-at `0.12.0`.
+`@pollar/react-native@0.12.1` require `@pollar/core@^0.12.1`. The Stellar
+Wallets Kit and Solana Wallet Standard adapters stay at `0.12.0`.
+`@pollar/privy-adapter` has no 0.12 release yet, and `@pollar/accesly-adapter`
+is deprecated and has no 0.12 release.
 
 Closed unions gain a member, and code that covers every case of one stops
 compiling until it handles the new one:
@@ -253,7 +255,7 @@ field; derive a CAIP-2 identifier from the chain and network when needed.
 
 Use `RampChain.SOLANA` or the literal `'SOLANA'`. Adding a new chain requires a
 backend enum migration and an updated SDK contract. Provider, asset and payload
-encoding registration stays extensible within these three chains. Exact amount
+encoding registration stays extensible within the catalog's chains. Exact amount
 strings retain their precision and formatting.
 
 ### Ramp rails

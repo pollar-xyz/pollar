@@ -46,6 +46,7 @@ function FieldInput({
   value,
   language,
   disabled,
+  invalid,
   onChange,
   onBlur,
 }: {
@@ -53,10 +54,13 @@ function FieldInput({
   value: FormValues[string];
   language: FormLanguage;
   disabled: boolean;
+  /** The field shows an error, in the element `${id}-error`. */
+  invalid: boolean;
   onChange: (value: FormValues[string]) => void;
   onBlur: () => void;
 }) {
   const id = `pollar-form-${field.key}`;
+  const described = invalid ? { 'aria-invalid': true, 'aria-describedby': `${id}-error` } : {};
   const text = typeof value === 'string' ? value : '';
   switch (field.type) {
     case 'select':
@@ -102,6 +106,7 @@ function FieldInput({
           maxLength={field.validation?.maxLength}
           onChange={(e) => onChange(e.target.value)}
           onBlur={onBlur}
+          {...described}
         />
       );
     default:
@@ -118,6 +123,7 @@ function FieldInput({
           maxLength={field.validation?.maxLength}
           onChange={(e) => onChange(e.target.value)}
           onBlur={onBlur}
+          {...described}
         />
       );
   }
@@ -169,7 +175,10 @@ export function RequirementFormModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formId]);
 
-  /** Show (or clear) one field's local error; an empty value keeps what the server said. */
+  /**
+   * Show (or clear) one field's local error; an empty value keeps what the server said. Only a change clears an
+   * error: leaving a field the provider sent back, its answer untouched, keeps the correction on it.
+   */
   function recheck(field: RequirementFormField, value: FormValues[string] | undefined, onlyIfShown: boolean) {
     if (typeof value === 'string' && !value.trim()) return;
     setFieldErrors((errors) => {
@@ -177,7 +186,7 @@ export function RequirementFormModal({
       const next = { ...errors };
       const error = localFieldError(field, value);
       if (error) next[field.key] = error;
-      else delete next[field.key];
+      else if (onlyIfShown) delete next[field.key];
       return next;
     });
   }
@@ -197,7 +206,8 @@ export function RequirementFormModal({
     setError(null);
     const shown = visibleFields(form.fields, values);
     const local = localFieldErrors(shown, values);
-    if (Object.keys(local).length) return setFieldErrors(local);
+    // Beside the corrections still standing, not in their place.
+    if (Object.keys(local).length) return setFieldErrors((errors) => ({ ...errors, ...local }));
     setSubmitting(true);
     setFieldErrors({});
     try {
@@ -297,6 +307,7 @@ export function RequirementFormModal({
                         value={values[field.key] ?? ''}
                         language={language}
                         disabled={submitting}
+                        invalid={!!fieldError}
                         onChange={(value) => change(field, value)}
                         onBlur={() => blur(field)}
                       />
@@ -304,7 +315,7 @@ export function RequirementFormModal({
                   )}
                   {help && <span className="pollar-form-help">{help}</span>}
                   {fieldError && (
-                    <span className="pollar-form-field-error" role="alert">
+                    <span id={`pollar-form-${field.key}-error`} className="pollar-form-field-error" role="alert">
                       {fieldErrorMessage(fieldError, language)}
                     </span>
                   )}

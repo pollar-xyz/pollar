@@ -23,7 +23,7 @@ client.sendPayment(params); // one entry point for a payment
 // Stellar payment
 await client.sendPayment({ destination: 'G...', amount: '1.5', asset: { type: 'native' } });
 
-// Solana payment: amount in base units (lamports), embedded only for now
+// Solana payment: amount in base units (lamports)
 await client.sendPayment({ chain: 'SOLANA', destination: '...', amount: '1500000000' });
 ```
 
@@ -116,8 +116,8 @@ run build payload. `swap` establishes any missing trustline on the buy asset unl
 
 ```ts
 const quotes = await client.getSwapQuote({
-  sellAsset: 'XLM',
-  buyAsset: 'USDC:GA5Z...',
+  sellAsset: { type: 'native' },
+  buyAsset: { type: 'credit_alphanum4', code: 'USDC', issuer: 'GA5Z...' },
   amount: '25',
   provider: 'auto',
   slippageBps: 50,
@@ -169,13 +169,15 @@ steps configured in the dashboard: `getAppRequirements()` lists them with the fi
 ## Ownership proofs (SEP-53 and SEP-10)
 
 `client.stellar` namespaces the Stellar-specific proof standards. Each method dispatches by wallet
-type: external wallets sign client-side through their adapter, embedded wallets sign server-side, and
-smart wallets return an error outcome because a C-address has no classic ed25519 key to prove.
+type: external wallets sign client-side through their adapter, embedded wallets sign server-side, a
+co-signed wallet signs the proof on the device (`cosign_pending` under `cosignManual`), and smart
+wallets return an error outcome because a C-address has no classic ed25519 key to prove.
 
 ```ts
 // SEP-53: prove ownership by signing an arbitrary message
 const proof = await client.stellar.sep53.signMessage('verify me');
-// { status: 'signed', signature, signerAddress, scheme: 'sep53' } | { status: 'error', details?, code? }
+// { status: 'signed', signature, signerAddress, scheme: 'sep53' } | { status: 'cosign_pending', request }
+// | { status: 'error', details?, code? }
 
 // SEP-10: sign a verifier-issued web-auth challenge
 const auth = await client.stellar.sep10.sign({
@@ -183,7 +185,8 @@ const auth = await client.stellar.sep10.sign({
   homeDomains: 'verifier.example.com', // optional, enables full SEP-10 validation on the embedded path
   webAuthDomain: 'auth.verifier.example.com',
 });
-// { status: 'signed', signedXdr, signerAddress } | { status: 'error', details?, code? }
+// { status: 'signed', signedXdr, signerAddress } | { status: 'cosign_pending', request }
+// | { status: 'error', details?, code? }
 ```
 
 `signature` is base64 ed25519 over the SEP-53 digest

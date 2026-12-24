@@ -271,3 +271,33 @@ test('a wallet that signs with a key other than its address is refused with a re
     /key other than its address/,
   );
 });
+
+test('a wallet that signs by itself is handed the preimage, and its signature verifies', async () => {
+  const handed: string[] = [];
+  const signer = createAuthEntrySigner({
+    address: () => user.publicKey(),
+    networkPassphrase: () => Networks.PUBLIC,
+    sign: async () => {
+      throw new Error('the entry path is not taken');
+    },
+    // What a SEP-43 wallet does: hash the preimage, sign the hash, answer the signature.
+    signPreimage: async (preimageXdr) => {
+      handed.push(preimageXdr);
+      const signature = user.sign(hash(Buffer.from(preimageXdr, 'base64')));
+      return { status: 'signed', signedAuthEntry: signature.toString('base64') };
+    },
+  });
+  let preimageXdr = '';
+  const signed = await authorizeEntry(
+    simulatedEntry(),
+    async (preimage) => {
+      preimageXdr = preimage.toXDR('base64');
+      const { signedAuthEntry } = await signer.signAuthEntry(preimageXdr, { address: user.publicKey() });
+      return Buffer.from(signedAuthEntry, 'base64');
+    },
+    VALID_UNTIL,
+    Networks.PUBLIC,
+  );
+  assert.deepEqual(handed, [preimageXdr]);
+  assert.equal(signed.credentials().address().signatureExpirationLedger(), VALID_UNTIL);
+});

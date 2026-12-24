@@ -793,6 +793,7 @@ export class PollarClient {
             address: () => this._stellarWallet()?.address ?? undefined,
             networkPassphrase: () => this._networkPassphrase(),
             sign: (entryXdr, signOptions) => this.signAuthEntry(entryXdr, signOptions),
+            signPreimage: (preimageXdr, entryXdr) => this._signAuthPreimage(preimageXdr, entryXdr),
           },
           options,
         ),
@@ -3361,6 +3362,32 @@ export class PollarClient {
    *   (computed from the network's latest ledger). Ignored on the external-wallet
    *   path, where the provider sets its own expiration.
    */
+  /**
+   * The SEP-43 path of an external wallet: it is handed the preimage and answers the signature alone. The
+   * confirmation reads the entry the preimage binds. Null for every other wallet, which signs the entry.
+   */
+  private async _signAuthPreimage(preimageXdr: string, entryXdr: string): Promise<SignAuthEntryOutcome | null> {
+    if (this._stellarWallet()?.type === 'smart') return null;
+    const stellarAdapter = this._stellarAdapter();
+    if (!stellarAdapter) return null;
+    if (!stellarAdapter.signAuthEntry) {
+      throw new Error(`[PollarClient] wallet adapter "${stellarAdapter.type}" cannot sign a Soroban auth entry`);
+    }
+    const answer = await this._confirm(await this._authEntryConfirmation(entryXdr));
+    if (!answer.ok) return { status: 'error', code: answer.code, details: answer.details };
+    const accountToSign = this._stellarWallet()?.address;
+    try {
+      const { signedAuthEntry } = await stellarAdapter.signAuthEntry(preimageXdr, {
+        networkPassphrase: this._networkPassphrase(),
+        ...(accountToSign ? { accountToSign } : {}),
+      });
+      return { status: 'signed', signedAuthEntry };
+    } catch (err) {
+      const details = err instanceof Error ? err.message : undefined;
+      return { status: 'error', ...(details && { details }) };
+    }
+  }
+
   async signAuthEntry(entryXdr: string, options: { validUntilLedger: number }): Promise<SignAuthEntryOutcome> {
     const noSigner = this._externalSignerMissing();
     if (noSigner) return noSigner;

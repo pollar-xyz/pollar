@@ -770,10 +770,17 @@ export function rampResolutionText(
 ): string {
   const trust = trustlineCode(failure.resolutionAction, failure.detail);
   if (trust) return COPY[language].trustAsset(trust);
-  const missingOn = failure.resolutionAction === 'link_wallet' && failure.detail ? CHAIN_NAME[failure.detail] : undefined;
+  const missingOn = failure.resolutionAction === 'link_wallet' && failure.detail ? own(CHAIN_NAME, failure.detail) : undefined;
   if (missingOn) return COPY[language].linkWallet(missingOn);
   const resolution = RESOLUTION[language];
-  return limitText(failure.code, failure.limit, language) ?? resolution[failure.resolutionAction] ?? resolution.contact_pollar!;
+  return (
+    limitText(failure.code, failure.limit, language) ?? own(resolution, failure.resolutionAction) ?? resolution.contact_pollar!
+  );
+}
+
+/** The table's own text for a key the server sent: a key named like an Object member (`constructor`) finds nothing. */
+function own(table: Record<string, string | undefined>, key: string): string | undefined {
+  return Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined;
 }
 
 /** A wallet step a dropped route asks for, and the button that runs it (`PollarClient.runRampWalletStep`). */
@@ -863,7 +870,7 @@ const REASON: Record<PollarLanguage, Partial<Record<string, string>>> = {
 
 /** Why a leg stopped, for the line under it; null for a code with nothing useful to tell the user. */
 export function rampFailureReason(failure: Pick<RampFailure, 'code'>, language: PollarLanguage = 'en'): string | null {
-  return REASON[language][failure.code] ?? null;
+  return own(REASON[language], failure.code) ?? null;
 }
 
 /** The order asks the user to reach support: nothing they can fix, and Pollar or the provider owns it. */
@@ -1008,6 +1015,8 @@ export function rampNoRouteText(
   if (rejected.every((r) => r.failure.resolutionAction === 'automatic_retry')) return copy.noRouteUnavailable;
   const texts = [...new Set(rejected.map((r) => rampRouteRejectionText(r.failure, language)))];
   if (texts.length === 1) return texts[0]!;
+  // Each route misses a trustline, to a different asset: still a trustline to add, not a route to wait for.
+  if (rejected.every((r) => r.failure.resolutionAction === 'add_trustline')) return RESOLUTION[language].add_trustline!;
   return rejected.some((r) => r.failure.resolutionAction === 'change_amount') ? copy.noRouteForAmount : copy.noRouteRightNow;
 }
 

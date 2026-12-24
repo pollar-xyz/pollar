@@ -10,6 +10,7 @@ export const TARGET_EXPORTS: Record<string, readonly string[]> = {
     'AuthEntryAdapterFn',
     'AuthEntryAdapterOutcome',
     'AuthEntryAdapterStep',
+    'AuthEntrySignerDeps',
     'AuthEntrySignerOptions',
     'AuthErrorCode',
     'AuthOpenContext',
@@ -491,6 +492,7 @@ export const TARGET_EXPORTS: Record<string, readonly string[]> = {
     'isRampAdapterError',
   ],
   '@pollar/react': [
+    'AssetOutcome',
     'AuthModalProps',
     'AuthProviderContext',
     'BridgeModal',

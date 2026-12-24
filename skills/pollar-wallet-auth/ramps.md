@@ -35,8 +35,9 @@ The whole integration is one function that reads `order.pendingAction`:
 | `NONE`               | Nothing; keep polling                                                                                     |
 
 `pendingAction` is `null` while Pollar works on its own. `describeRampAction(order)` turns an order
-into what a screen shows: `title`, `canSign`, `canApprove`, `scannable`, `details` and `link` (only
-an `https` link is returned).
+into what a screen shows: `title`, `canSign`, `canApprove`, `scannable`, `codeMissing`, `pasteCode`,
+`details`, `link` (only an `https` link is returned) with its `linkLabel`, `simulated`, `note`,
+`paymentClosed` and `expiresAt`.
 
 ## Routes and quotes
 
@@ -128,9 +129,10 @@ For a failure, `rampResolutionText(order.failure)` gives the sentence to show; a
 
 ```ts
 const action = order.pendingAction; // kind 'FIAT_PAYMENT'
-action.instructions.kind; // 'qr' | 'bank_transfer'
+action.instructions.kind; // 'qr' | 'bank_transfer' | 'hosted'
 // qr:            payload, amount, currency, scannable?
 // bank_transfer: amount, currency, details: [{ label, value }], reference
+// hosted:        url (the provider's payment page), amount, currency
 action.expiresAt; // string | null
 ```
 
@@ -190,7 +192,7 @@ if (action?.kind === 'SIGNATURE') {
 'authentication'`) only when it is the anchor's challenge with its first data entry from `address`.
 - A ramp leg always asks for confirmation, whatever the `confirmation` policy, so a headless app
   must subscribe to `client.onConfirmationRequest()` (the provider's `<ConfirmModal>` does it in React).
-- A Solana leg (`SOLANA` / `solana-v0-json`) is signed with `client.signSolanaTransaction(base64)`
+- A Solana leg (`SOLANA` / `solana-v0-json`) is signed with `client.signSolanaTransaction(transaction)` (hex or base64, answered in the same encoding)
   from the external Solana wallet the payload names in `from`.
 - Polling never signs. A server answer of `SDK_RAMPS_ACTION_STALE` means the action changed between
   read and submit: read the order and ask again.

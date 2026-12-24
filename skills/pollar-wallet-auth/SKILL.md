@@ -7,7 +7,7 @@ argument-hint: '[pollar task]'
 
 # Pollar: embedded Stellar wallets and login
 
-Pollar is wallet-as-a-service for Stellar and Solana. A user signs in with Google, GitHub, email OTP, or a device
+Pollar is wallet-as-a-service for Stellar, Solana, Polygon and Hedera (testnet). A user signs in with Google, GitHub, email OTP, or a device
 passkey and comes out the other side holding a Stellar account, funded and with trustlines already set,
 without ever seeing a secret key. The same client also connects external wallets (Freighter, Albedo,
 xBull) so both kinds of user go through one code path.
@@ -50,7 +50,8 @@ modals). Server-side signing, sponsorship, and key management live behind the Po
 ## Install
 
 ```bash
-npm install @pollar/react @pollar/core   # React and React Native
+npm install @pollar/react @pollar/core          # React (web)
+npm install @pollar/react-native @pollar/core   # React Native
 npm install @pollar/core                 # anything else (Vue, Angular, Svelte, plain TS, Node)
 ```
 
@@ -152,7 +153,7 @@ real and its address is worth showing, but for the first few seconds nothing on-
 `wallet.provisioning` and subscribe once:
 
 ```ts
-// 'READY' | 'CREATING' | 'FAILED'. Absent on a session minted before 0.11.4 -
+// 'READY' | 'CREATING' | 'FAILED' | 'NONE'. Absent on a session minted before 0.11.4 -
 // undefined means "not reported", not "not ready".
 if (client.getWallet()?.provisioning === 'CREATING') showPreparing();
 
@@ -240,7 +241,7 @@ into a single refresh.
 
 ```ts
 const wallet = client.getWallet(); // primary Stellar wallet, or null
-const all = client.getWallets(); // one per chain, [] on pre-multichain sessions
+const all = client.getWallets(); // one per chain, [] with no session
 
 await client.refreshBalance(); // pushes into WalletBalanceState
 const state = client.getWalletBalanceState();
@@ -254,8 +255,8 @@ The wallet exposes `address` only. There is no `publicKey` field, and `address` 
 wallet has no address yet.
 
 `WalletBalanceState` is a union on `step` with no top-level `balance` field: balances exist only in
-`data.balances` once `step === 'loaded'`. Each record is tagged by `chain` and carries `decimals`,
-`limit`, and `sponsored`. A record's `balance` and `available` are `string | null`, and **`null` means
+`data.balances` once `step === 'loaded'`. Each record is tagged by `chain` and may carry `decimals`,
+`limit` and `sponsored`. A record's `balance` and `available` are `string | null`, and **`null` means
 the chain could not be read**. Render it as unavailable, never as `0`, or the UI will tell a user their money is gone during a
 transient RPC outage.
 

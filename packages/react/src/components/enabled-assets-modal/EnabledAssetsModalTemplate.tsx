@@ -80,7 +80,9 @@ function AssetItem({
 
 /** Adding or removing an asset from this modal, and where that trustline change stands. */
 export interface AssetOutcome {
+  /** The asset's code, as the strip names it. */
   code: string;
+  /** The trustline is being removed; false while it is added. */
   removing: boolean;
   state: 'busy' | 'done' | 'failed';
   /** Why it failed, ready to show. */

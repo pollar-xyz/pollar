@@ -360,7 +360,7 @@ export function SendModalTemplate({
                   value={selectedChain}
                   options={chains}
                   {...(onSelectChain ? { onChange: onSelectChain } : {})}
-                  locked={step !== 'form'}
+                  locked={step !== 'form' || !onSelectChain}
                   disabled={isLoadingBalance}
                   language={language}
                 />

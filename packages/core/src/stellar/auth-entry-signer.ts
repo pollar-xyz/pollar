@@ -40,6 +40,12 @@ export interface AuthEntrySignerDeps {
   address: () => string | undefined;
   networkPassphrase: () => string;
   sign: (entryXdr: string, options: { validUntilLedger: number }) => Promise<SignAuthEntryOutcome>;
+  /**
+   * For a wallet that signs by itself (a browser extension): SEP-43 gives such a wallet the preimage, and it answers
+   * the signature alone, in `signedAuthEntry`. `entryXdr` is the entry the preimage binds, for what is shown to the
+   * user. Answers null when the wallet is not one of those, and `sign` takes the entry.
+   */
+  signPreimage?: (preimageXdr: string, entryXdr: string) => Promise<SignAuthEntryOutcome | null>;
 }
 
 const ENVELOPE_TYPE_SOROBAN_AUTHORIZATION = 9;
@@ -208,6 +214,11 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((x, i) => x === b[i]);
 }
 
+/**
+ * The SEP-43 `signAuthEntry` function `client.stellar.authEntrySigner()` returns, built over a wallet of the caller's
+ * own (`deps`): it takes the authorization preimage a contract client hands out, checks it against `options`, and
+ * answers the signature with the signer's address.
+ */
 export function createAuthEntrySigner(deps: AuthEntrySignerDeps, options: AuthEntrySignerOptions = {}): Sep43AuthEntrySigner {
   const address = () => {
     const a = deps.address();
@@ -232,6 +243,11 @@ export function createAuthEntrySigner(deps: AuthEntrySignerDeps, options: AuthEn
         const { entryXdr, networkId, validUntilLedger } = entryFromAuthPreimage(authEntry, account);
         if (!sameBytes(networkId, await networkIdOf(passphrase))) {
           throw new Error("the auth entry is for another network than the client's");
+        }
+        const own = await deps.signPreimage?.(authEntry, entryXdr);
+        if (own) {
+          if (own.status !== 'signed') throw outcomeError(own);
+          return { signedAuthEntry: own.signedAuthEntry, signerAddress: account };
         }
         const outcome = await deps.sign(entryXdr, { validUntilLedger });
         if (outcome.status !== 'signed') throw outcomeError(outcome);

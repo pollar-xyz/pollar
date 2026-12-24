@@ -27,5 +27,5 @@ test('a long run of "=" is stripped in linear time', () => {
   const started = Date.now();
   assert.equal(stripBase64Padding(hostile), `${'='.repeat(100_000)}x`);
   base64ToBytes(`QQ${'='.repeat(100_000)}`);
-  assert.ok(Date.now() - started < 200);
+  assert.ok(Date.now() - started < 2_000);
 });

@@ -63,8 +63,11 @@ export interface TxStatusViewProps {
   network?: StellarNetwork | undefined;
   /** Rows the modal adds to the details (where a cross-chain swap delivers). */
   extraRows?: TxDetailRow[] | undefined;
-  /** A second line for the outcome strip, and whether it reports a failure (a cross-chain leg). */
-  outcomeNote?: { text: string; failed?: boolean } | undefined;
+  /**
+   * A second line for the outcome strip (a cross-chain leg), whether it reports a failure, and whether it is still
+   * under way: `busy` draws the spinner, and left out it is drawn for every note that did not fail.
+   */
+  outcomeNote?: { text: string; failed?: boolean; busy?: boolean } | undefined;
 }
 
 const SPINNER = <span className="pollar-spinner pollar-spinner-sm" aria-hidden />;
@@ -212,7 +215,7 @@ export function TxStatusView({
             {isError && errorDetails && <p className="pollar-outcome-note">{errorDetails}</p>}
             {outcomeNote && (
               <p className="pollar-outcome-note">
-                {!outcomeNote.failed && !isError && SPINNER}
+                {(outcomeNote.busy ?? !outcomeNote.failed) && !isError && SPINNER}
                 {outcomeNote.text}
               </p>
             )}

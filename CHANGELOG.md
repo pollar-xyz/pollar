@@ -13,7 +13,8 @@
 > swaps and ramps inline in a page (`<SwapModal inline>`, `<RampWidget inline>`),
 > Hedera as a wallet chain on testnet, and fixes. The Stellar Wallets Kit and
 > Solana Wallet Standard adapters stay at `0.12.0`; their `^0.12.0` core range
-> accepts 0.12.1.
+> accepts 0.12.1. `@pollar/privy-adapter` has no 0.12 release yet, and
+> `@pollar/accesly-adapter` is deprecated and has no 0.12 release.
 >
 > What an app on 0.12.0 can notice, each with its step in
 > [UPGRADE.md](./UPGRADE.md#0120---0121):
@@ -38,6 +39,32 @@
 >   `explorerUrl` (in React Native, in place of `copied` and `onCopyHash`), and
 >   `EnabledAssetsModalTemplate` takes `outcome` in place of `actionError`.
 
+- **`client.stellar.authEntrySigner()` works with a wallet that signs by
+  itself.** A browser-extension wallet (or one from the Stellar Wallets Kit) was
+  handed the rebuilt entry where SEP-43 gives it the preimage, and the signer
+  threw on its answer. The wallet now gets the preimage and its signature is
+  returned as is; the confirmation still reads the entry the preimage binds.
+  `createAuthEntrySigner` takes it as the optional `signPreimage`, and
+  `AuthEntrySignerDeps` is exported.
+- **A returned KYC form keeps its corrections until the answer changes.**
+  Leaving a field the provider sent back, or a submit stopped by another field,
+  cleared the corrections and the same answers went out again. On the web each
+  error is tied to its input (`aria-invalid`, `aria-describedby`); on React
+  Native the input reads its label and its error.
+- **A swap never shows base units as an amount.** A side whose token has no
+  decimals known to the client (one the user does not hold yet) shows the token
+  without an amount, where it showed a figure off by its decimals.
+- **`RampWidgetTemplate` without `onContinue` can continue.** A template mounted
+  the 0.12.0 way, quoting on Continue, kept the button off for want of a quote.
+- **Smaller fixes.** The card modal clears the last funding's outcome when
+  another starts. A finished cross-chain swap stops its spinner
+  (`outcomeNote.busy` in `TxStatusView`). The network pill of
+  `SendModalTemplate` is fixed without `onSelectChain`. The recovery prompt at
+  sign-in follows the session, so a sign-in from another tab is prompted too,
+  and a passkey the app named shows that name beside its provider.
+  `rampNoRouteText` keeps the trustline guidance when every route misses one,
+  and the ramp texts ignore a code named like an `Object` member.
+  `@pollar/react` exports `AssetOutcome`.
 - **A transaction is only called "not confirmed" by a read that says so.** Past
   its ten minutes, a transaction ended as `TX_NOT_CONFIRMED` ("nothing moved,
   try again") on the clock alone: a device asleep through the window, or reads
@@ -69,6 +96,123 @@
 - **The co-sign prompt keeps following the request it shows.** A late read of
   a request confirmed earlier took the place of the one approved since, and
   the prompt closed on the wrong one.
+- **Hedera as a wallet chain (testnet).** `WalletChain` gains `HEDERA`: a
+  testnet app that turns Hedera on gets the user a Hedera wallet, listed by
+  `getWallets()` like the others. `sendPayment({ chain: 'HEDERA', destination,
+amount, mint? })` sends HBAR, or an HTS token when `mint` is its token id
+  (`0.0.N`), in integer base units (tinybars for HBAR), and passes the
+  signature confirmation like the other chains. `@pollar/core` exports
+  `hederaEvmAddress(accountId)`, the EVM address an EVM wallet pays a Hedera
+  account through; Receive shows it, and transaction links open on HashScan.
+- **HEDERA is a ramp chain.** `RampChain` and the adapter contract's
+  `RampAdapterChain` gain `HEDERA`. An exhaustive `switch` or a `Record` over
+  `WalletChain`, `RampChain` or `RampAdapterChain` needs the new case.
+- **Solana program calls.** `client.solana.callProgram({ instructions },
+{ idempotencyKey? })` calls the programs the app allowed in the dashboard
+  from the user's Solana wallet, with the same call and the same outcome
+  whoever holds its key: Pollar signs and sends it for a custodial wallet, the
+  user approves it on the device for a co-signed or self-custody one, and an
+  external wallet signs it in the connected wallet. It takes the instructions
+  as Anchor builds them or as plain objects, and drives the same transaction
+  state as `sendPayment`. `client.solana.simulateProgramCall(params)` answers
+  what the call would do without signing it: the fee, who pays it, and what
+  the wallet gives and gets per mint. `SOLANA_FEE_PAYER` is the address to
+  name where a program takes the payer of the accounts it opens. Under a
+  confirmation window, a call whose simulation takes nothing from the wallet
+  counts as $0.
+- **A co-signed wallet signs SEP-10 and SEP-53 proofs on the device.**
+  `client.stellar.sep53.signMessage` and `client.stellar.sep10.sign` vote the
+  request on this device and return the signature or the signed challenge.
+  Before voting a SEP-53 request the device recomputes the digest of the
+  message, so the request can never get it to sign a transaction hash.
+  `StellarMessageProof` and `Sep10Proof` gain
+  `{ status: 'cosign_pending', request }` (under `cosignManual`, as for auth
+  entries): code that switches on `status` needs the new case.
+- **Recovery opens itself at sign-in.** A co-signed wallet with no recovery
+  method opens the recovery modal once per session, right after sign-in, in
+  the React and React Native providers, before the wallet is asked to hold
+  funds. The modal names each passkey's provider, marks one that lives on a
+  single device, and when that is the only method says so and recommends
+  adding an email or a passkey that syncs. In English, Spanish and Portuguese.
+- **A rate limit or a lost answer no longer logs the user out.**
+  `/auth/refresh` answering 429, 5xx or nothing keeps the session and tries
+  again after `Retry-After`. `RATE_LIMITED` joins the auth and transaction
+  error catalogs in English, Spanish and Portuguese; a rate-limited email
+  send goes again on the same login, and a failed code verification keeps the
+  code input so the same code goes again. The recovery and custody-migration
+  states keep their last value on a transient error and are read again
+  shortly. `@pollar/core` exports `startBackoffPoll` (a poll that never
+  overlaps, with jitter, backoff on errors and a pause in a hidden tab),
+  `isTransientApiError` and `isTransientFailure`.
+- **The ramp widget checks the payment when the user comes back.** While an
+  order waits for its fiat payment, returning to the page (focus, visibility)
+  or to the app (AppState active) asks the provider once, at most every 10
+  seconds: a user back from the provider's page has most likely paid, and the
+  polling may be asleep for a while yet. Web and React Native.
+- **A route dropped while quoting says it is unavailable.** A quote has no
+  order behind it, so nothing retries; the route list said "Retrying on its
+  own". `rampRouteRejectionText` says the route is not available right now,
+  and `rampNoRouteText` says payments with the method are unavailable when
+  every route is down, blaming the amount only when a refusal is about the
+  amount. Orders keep the retry text.
+- **A verification step says why beside its link.** `describeRampAction`
+  returns the provider's instruction as `note` when the step has a link too,
+  and the widgets show it above the button. A payout account the provider is
+  verifying says so, and an order processing with nothing asked of the user
+  says the transfer is in progress and can take minutes. The error step has
+  one Close, the header's.
+- **The payment deadline counts down to the second.** The fiat payment note
+  showed only the hour of `expiresAt`, so a window of two days read as a
+  deadline already past. It now counts down until the window closes;
+  `rampPaymentTimeLeft` and `rampCountdown` come from `@pollar/core`.
+- **A running ramp order shows one screen per step, and can be cancelled.**
+  Each thing the user does (the payment, each signature) is a screen of its
+  own, a done step shows what it did, and a completed order ends on what
+  arrived. Its co-sign approvals show on the step's screen instead of a modal
+  over it (`registerCosignHost` in the React provider). Closing a running
+  order asks: stay, leave (the order keeps going), start another, or cancel
+  the order while nothing has moved; `client.cancelRampOrder(id)` is that
+  cancel. A payment code has Save QR: the share sheet on a phone, a download
+  on a desktop.
+- **The registry check says why it does not apply.** When the user's verified
+  document is not one the registry checks, the modal names the case and,
+  when the route offers it, a button to verify again with the right document,
+  which opens that verification in the ramp widget or the card modal and
+  comes back to the step.
+- **Recovery email codes are spaced.** A new code to the same address waits 60
+  seconds (`client.cosign.recovery.codeAvailableAt(email)`); the modals count
+  it down and offer "send a new code" at the code step. The cap on codes
+  reads as `SDK_COSIGN_OTP_RATE_LIMITED` and a wrong code as
+  `SDK_COSIGN_OTP_INVALID`, each with its text, instead of the raw refusal.
+- **A failed co-sign submit, sign or build carries the backend code.** The
+  outcome and the transaction state keep the `code` (`TX_FEE_LIMIT_EXCEEDED`,
+  `SDK_CREDITS_INSUFFICIENT`...) instead of only the details, for auth
+  entries, SEP-53, SEP-10, account creation and build too.
+- **`signSolanaTransaction` takes hex or base64 and answers in kind.** Ramp
+  and bridge payloads carry the transaction in hex and it decoded every input
+  as base64, so a leg signed with the user's own Solana wallet never went
+  through.
+- **A login answer with a wallet on an unknown chain no longer fails the
+  login.** A `wallets[]` entry on a chain this build does not model is left
+  out, as the read from storage already did, so the next chain the API adds
+  leaves older builds signed in with the wallets they can use.
+- **A sign-in with the user's own wallet reads the co-sign requests of the
+  wallets Pollar created beside it**, so their approvals show after the login.
+- **The device approves a ramp provider's Solana sale as the provider builds
+  it.** A plain token transfer counts only from the signer's own account for
+  the mint, and a provider's tracking program is allowed only when the
+  platform marks the request as built by the provider.
+- **An approve that never reached Pollar says so and can be approved again.**
+  A request with no answer (offline, a deploy in progress) showed the
+  browser's "Failed to fetch" and, on web, disabled Approve for good. The
+  co-sign prompt also notices this device being linked while it is open.
+- **The ramp goes on into its only route after a trustline or a wallet step**,
+  instead of stopping on a list of one.
+- **The swap modal stays on its chain and pair when the tab comes back.**
+- **A ramp observation can carry what an indicative order settled for.**
+  `RampAdapterObservation.settled` (version 2, optional): the crypto an
+  on-ramp delivered or the fiat an off-ramp paid out, once the provider fixes
+  it.
 
 - **New: `config.fetch`.** The `fetch` every request of the client goes out
   through: the Pollar API, the login status polling and the co-signing
@@ -354,7 +498,7 @@
   external Stellar wallet signs each step through `signBridgeStep(id, actionId)`,
   which uses the ramp signing handlers (`registerRampSigningHandler`); an
   external Solana wallet signs the burn the server built
-  (`SOLANA`/`solana-cctp-json`, base64, as `signSolanaTransaction` takes it),
+  (`SOLANA`/`solana-cctp-json`, base64; `signSolanaTransaction` takes hex or base64),
   and Pollar adds the fee payer's signature. `openBridgeModal()` /
   `<BridgeModal>`, web and React Native, run the whole flow;
   `openBridgeModal({ fromChain, toChain, amount, onSuccess })` opens it on a

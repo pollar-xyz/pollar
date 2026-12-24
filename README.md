@@ -41,6 +41,7 @@ each; balances, sends and ramps name the chain they act on.
 
 - **Hedera wallets** on testnet apps that turn Hedera on.
 - **Send HBAR and HTS tokens** with `sendPayment({ chain: 'HEDERA' })`.
+- **`HEDERA` is a ramp chain** (`RampChain.HEDERA`), for routes that settle on Hedera testnet.
 
 ### Across chains
 
@@ -334,12 +335,12 @@ plus Ledger / Trezor / WalletConnect via opt-in.
 
 **Key features:**
 
-- `stellarWalletsKitAdapters(options?)` - factory that returns a `WalletAdapter[]` you pass to
+- `stellarWalletsKitAdapters({ network })` - factory that returns a `WalletAdapter[]` you pass to
   `PollarClientConfig.walletAdapters` (one adapter per module)
 - `StellarWalletsKitAdapter` - direct `WalletAdapter` implementation for use outside `PollarClient`
 - Defaults to 12 zero-setup modules; pass an explicit `modules` list to add Ledger / Trezor / WalletConnect or to
   trim the bundle
-- SSR-safe: `stellarWalletsKitAdapters()` returns `[]` when there is no `window` (Next.js / Remix) and builds the real
+- SSR-safe: `stellarWalletsKitAdapters({ network })` returns `[]` when there is no `window` (Next.js / Remix) and builds the real
   list when it re-runs on the client
 - Peer deps: `@creit.tech/stellar-wallets-kit@^2.0.0` and `@pollar/core@^0.11.2 || ^0.12.0` (the kit is **not** bundled)
 
@@ -524,7 +525,9 @@ cannot be published again; a broken one is fixed by the next `rc.N`.
 
 ### Tag a stable release
 
-Publish the stable packages first with their `*:publish` scripts, `core` before the packages that depend on it. Then:
+Run `npm run build` on the clean release commit first: the `*:publish` scripts do not build, they publish what is in
+each `dist/`. Then publish the stable packages with their `*:publish` scripts, `core` before the packages that depend on
+it. Then:
 
 ```bash
 npm run release:tag

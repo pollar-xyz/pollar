@@ -449,8 +449,9 @@ each carrying `address` and a `provider`, or `null` when there is no wallet. To 
 platform-managed Stellar wallet also carries `provisioning` - see
 [Wallet provisioning](#wallet-provisioning) before offering any on-chain operation on a fresh session.
 
-A user who signed in with their own wallet on another chain (Solana, through SIWS) has their Stellar wallet created
-beside it, in the app's co-signed custody: `getWallet()` returns that one (`custody: 'internal'`). Each chain signs with
+A user who signed in with their own wallet on another chain (Solana, through SIWS) has a Stellar wallet created beside
+it, in the app's co-signed custody, on an app that creates Stellar wallets at sign-in: `getWallet()` returns that one
+(`custody: 'internal'`), and `null` while the user holds no Stellar wallet. Each chain signs with
 the wallet the user holds there: the connected adapter only on the chain of the wallet they brought, the platform on
 every other one, so a Phantom session signs Stellar through the platform and a Freighter session signs Solana the same
 way.
@@ -706,6 +707,37 @@ const scheme = new ExactStellarScheme(client.stellar.authEntrySigner(), { url })
 [custom adapter](#custom-adapters-adapterfn--pollaradapter) can return an auth-entry step instead of a transaction
 (`isAuthEntryAdapterStep`, `completeAuthEntryStep`).
 
+#### Solana program calls: `client.solana.callProgram(params, opts?)`
+
+Calls the programs the app allowed in the dashboard (Wallets > Solana programs) from the user's Solana wallet. The call
+and its outcome are the same whoever holds the key: Pollar signs and sends it for a custodial wallet, the user approves
+it on the device for a co-signed or self-custody one, and an external wallet signs it in the connected wallet.
+
+```ts
+client.solana.callProgram(
+  params: { instructions: SolanaProgramInstruction[]; lookupTables?: string[]; computeUnits?: number },
+  opts?: { idempotencyKey?: string },
+): Promise<SubmitOutcome>;
+client.solana.simulateProgramCall(params): Promise<SolanaProgramSimulation>;
+```
+
+```ts
+const instruction = await program.methods.joinPact().accounts({...}).instruction(); // an Anchor program
+const outcome = await client.solana.callProgram({ instructions: [instruction] });
+```
+
+- Pass the instructions as Anchor builds them or as plain objects (`programId`, `keys` or `accounts`, `data` as bytes
+  or base64). Pollar compiles the transaction (fee payer, compute budget, blockhash) and refuses a call to a program or
+  instruction the app does not allow, or one whose simulation takes more from the wallet than the policy's limits. When
+  every program called is sponsored, the app pays the fee.
+- It drives the same transaction state as `sendPayment`.
+- `simulateProgramCall` answers what the call would do without signing, recording or counting it: the fee, who pays it,
+  and what the wallet gives (negative) and gets per mint. It throws `PollarApiError` with the refusal the call would
+  get (`SOLANA_PROGRAM_NOT_ALLOWED`, `SOLANA_PROGRAM_SPEND_EXCEEDED`).
+- `SOLANA_FEE_PAYER` (from `@pollar/core`) is the address to name where a program takes the payer of the accounts it
+  opens (`new PublicKey(SOLANA_FEE_PAYER)` in Anchor's `.accounts({...})`): Pollar puts the app's sponsor there when it
+  pays their rent, and the user's wallet otherwise.
+
 ---
 
 ### Balances & assets
@@ -876,6 +908,10 @@ await client.pollRampOrder(order.id, { onUpdate: (o) => render(describeRampActio
 - `getRampOrder(id)` reads one order; `cancelRampOrder(id)` cancels one before anything moved.
 - `setUpRampWallet(chain, custody?)` and `runRampWalletStep(step, custody?)` create the rail wallet a route asks
   for (`rampWalletStep(rejection)` names it from a rejected route).
+- `rampQuoteRate(quote, { direction, assetCode, fiatCurrency })` gives a quote's rate line with the user's fees apart;
+  `rampPaymentTimeLeft(expiresAt)` and `rampCountdown(seconds)` give the time left to pay and its text;
+  `rampOrderRequirement(order)` names the step a failed order waits on; `rampRouteRejectionText(failure)` words a route
+  dropped while quoting.
 - Every ramp text helper takes a trailing optional language (`'en'` by default);
   see [Languages](#languages).
 
@@ -883,7 +919,7 @@ await client.pollRampOrder(order.id, { onUpdate: (o) => render(describeRampActio
 
 To build a provider package for Pollar's backend, use `RampAdapter`, `defineRampAdapter` and `defineRampAdapterRegistration` from `@pollar/core` or `@pollar/core/ramps`. Install its server registration in the backend; its rails then appear in the routes above. Pollar retains credentials, persistence, lifecycle and reconciliation. See the [server registration guide](https://github.com/pollar-xyz/pollar/blob/main/docs/development/custom-ramp-adapters.md), [provider implementation](https://github.com/pollar-xyz/pollar/blob/main/examples/custom-ramp/adapter.ts) and [application example](https://github.com/pollar-xyz/pollar/blob/main/examples/custom-ramp/client.ts).
 
-`RampChain` is a closed enum (`STELLAR`, `POLYGON`, `SOLANA`), independent of
+`RampChain` is a closed enum (`STELLAR`, `POLYGON`, `SOLANA`, `HEDERA`), independent of
 wallet networks. Use `RampChain.POLYGON` or `'POLYGON'` for a quote filter,
 route asset or signer registration. Chain and network are separate fields;
 lowercase names, unknown chains and CAIP-2 identifiers are rejected. Adding
@@ -1011,6 +1047,10 @@ is off - hide any card UI); `cardProviderId` can be left out of every other card
 ```ts
 client.getCardProviders(): Promise<CardProvider[]>;
 client.getCardRequirements(params?): Promise<CardRequirements>;
+client.getCardProviderRegistration(cardProviderId: string): Promise<CardProviderRegistration>;
+client.submitCardProviderRegistration(cardProviderId: string): Promise<CardProviderRegistrationSubmitted>; // waits up to 60s
+client.getCardOccupations(params?): Promise<CardOccupation[]>;
+client.getCardDepositAddresses(params?): Promise<CardDepositAddress[]>;
 client.getCardHolder(params?): Promise<CardHolder | null>;
 client.createCardHolder(params?): Promise<CardHolder>;
 client.submitCardKyc(params: { termsAccepted: boolean; kyc: CardKycInput; cardProviderId? }): Promise<CardHolder>;
@@ -1080,8 +1120,8 @@ client.pollKycStatus(providerId: string, opts?: { intervalMs?: number; timeoutMs
 #### Requirement steps
 
 A ramp corridor, and an app's own KYC, can require ordered steps: every step is required, in order, and each accepts any
-of its equivalent options. A ramp quote reports the first pending step of a locked route in `requirementsRequired`
-(`RampQuoteRequirement`: `type`, `optionId`, `corridorId`, `position`, `completed` of `total`, `status`, `reviewReason`)
+of its equivalent options. A ramp quote reports the first pending step of a held route as `requirement` on its entry in
+`rejected` (`RampQuoteRequirement`: `type`, `optionId`, `corridorId`, `position`, `completed` of `total`, `status`, `reviewReason`)
 instead of quoting it; complete that step, then quote again.
 
 ```ts
@@ -1206,13 +1246,15 @@ backend auth error code.
 
 `client.stellar` namespaces the Stellar-specific proof standards so the multichain client stays clean. Each method
 dispatches by wallet type: external wallets sign client-side through their adapter, embedded wallets sign server-side
-through the API, and smart (passkey) wallets yield an error outcome - a C-address has no classic ed25519 key to prove.
+through the API, a co-signed wallet signs the proof on the device (`cosign_pending` under `cosignManual`), and smart
+(passkey) wallets yield an error outcome - a C-address has no classic ed25519 key to prove.
 `client.stellar.authEntrySigner()` is covered under [Transactions](#x402-and-sep-43-clientstellarauthentrysigneroptions).
 
 ```ts
 // SEP-53: prove ownership by signing an arbitrary message
 const proof = await client.stellar.sep53.signMessage('verify me');
-// { status: 'signed', signature, signerAddress, scheme: 'sep53' } | { status: 'error', details?, code? }
+// { status: 'signed', signature, signerAddress, scheme: 'sep53' } | { status: 'cosign_pending', request }
+// | { status: 'error', details?, code? }
 
 // SEP-10: sign a verifier-issued web-auth challenge transaction
 const auth = await client.stellar.sep10.sign({
@@ -1220,7 +1262,7 @@ const auth = await client.stellar.sep10.sign({
   homeDomains: 'verifier.example.com', // optional; enables full SEP-10 validation on the embedded path
   webAuthDomain: 'auth.verifier.example.com', // optional
 });
-// { status: 'signed', signedXdr, signerAddress } | { status: 'error', details?, code? }
+// { status: 'signed', signedXdr, signerAddress } | { status: 'cosign_pending', request } | { status: 'error', details?, code? }
 ```
 
 `signature` is base64 ed25519 over the SEP-53 digest (`SHA-256("Stellar Signed Message:\n" + message)`), produced

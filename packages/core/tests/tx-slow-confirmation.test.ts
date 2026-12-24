@@ -134,3 +134,26 @@ test('a sponsored transaction stays sponsored while it is slow and once it lands
     mock.timers.reset();
   }
 });
+
+test('reading stops at destroy and when the session changes', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    const gone = client([]);
+    gone._setTransactionState({ step: 'submitted', hash: 'H' });
+    gone._watchSlowTx('H', 'submitting', undefined, gone._sessionGeneration);
+    gone.destroy();
+    await advance(60_000);
+    assert.equal(gone.reads, 0, 'a destroyed client reads nothing');
+
+    const moved = client([{ status: 'SUCCESS' }]);
+    moved._setTransactionState({ step: 'submitted', hash: 'H' });
+    moved._watchSlowTx('H', 'submitting', undefined, moved._sessionGeneration);
+    moved._sessionGeneration++;
+    await advance(60_000);
+    assert.equal(moved.reads, 0, 'another session reads nothing of the last one');
+    assert.equal(moved.getTransactionState()?.step, 'submitted');
+    moved.destroy();
+  } finally {
+    mock.timers.reset();
+  }
+});

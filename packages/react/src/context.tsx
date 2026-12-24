@@ -853,17 +853,19 @@ export function PollarProvider({
   // A wallet without a way back in is opened its recovery methods once per
   // session, at sign-in, before it is asked to hold funds: the user adds one
   // in the same step instead of finding out when a send is refused.
-  const recoveryPrompted = useRef(false);
+  // Kept by session: a sign-in from another tab replaces the session with no sign-out in between.
+  const recoveryPrompted = useRef<string | null>(null);
+  const promptSession = sessionState?.clientSessionId ?? null;
   useEffect(() => {
-    if (!hasSession) {
-      recoveryPrompted.current = false;
+    if (!promptSession) {
+      recoveryPrompted.current = null;
       return;
     }
-    if (recoveryLocked && !recoveryPrompted.current) {
-      recoveryPrompted.current = true;
+    if (recoveryLocked && recoveryPrompted.current !== promptSession) {
+      recoveryPrompted.current = promptSession;
       setRecoveryModalOpen(true);
     }
-  }, [hasSession, recoveryLocked]);
+  }, [promptSession, recoveryLocked]);
 
   const [custodyMigration, setCustodyMigration] = useState<CustodyMigrationState | null>(null);
   const [custodyMigrationTick, setCustodyMigrationTick] = useState(0);

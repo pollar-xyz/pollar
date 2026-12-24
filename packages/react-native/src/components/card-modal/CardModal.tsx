@@ -458,6 +458,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
     run(
       'fund-send',
       async () => {
+        setSentFundingId(null);
         fundKey.current ??= newFundingKey();
         let outcome;
         try {

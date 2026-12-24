@@ -63,6 +63,12 @@ function CloseIcon() {
 }
 
 const shortKey = (key: string) => `${key.slice(0, 6)}...${key.slice(-4)}`;
+/**
+ * A passkey by where it lives (its provider), with the name the app gave it when it gave one: two passkeys of one
+ * provider are then told apart. 'Passkey' is the name core gives when the app names none.
+ */
+const passkeyLabel = (pk: { name?: string | null; provider?: string | null }) =>
+  !pk.provider ? (pk.name ?? '') : !pk.name || pk.name === 'Passkey' ? pk.provider : `${pk.name} - ${pk.provider}`;
 
 function Button(props: {
   copy: Copy;
@@ -308,7 +314,7 @@ export function RecoveryModalTemplate(p: RecoveryModalTemplateProps) {
           {state.passkeys.map((pk) => (
             <div key={pk.authenticatorId} className="pollar-recovery-item">
               <span>
-                {pk.provider ?? pk.name}
+                {passkeyLabel(pk)}
                 {pk.synced === false && <span className="pollar-recovery-muted"> ({copy.deviceBound})</span>}
               </span>
               <Button

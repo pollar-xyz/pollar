@@ -988,7 +988,13 @@ export function RampWidgetTemplate({
             <button
               type="button"
               className="pollar-btn-primary"
-              disabled={quoting || isLoading || routesLoading || (!chosenQuote && !chosenHeld && rejected.length === 0)}
+              // A caller that quotes on Continue (no `onContinue`) has no quote yet: the amount is enough.
+              disabled={
+                quoting ||
+                isLoading ||
+                routesLoading ||
+                (onContinue ? !chosenQuote && !chosenHeld && rejected.length === 0 : !amount || !fiat || !asset)
+              }
               onClick={onContinue ?? onFindRoute}
             >
               {isLoading ? (

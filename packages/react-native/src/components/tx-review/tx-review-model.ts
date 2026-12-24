@@ -375,12 +375,13 @@ export function reviewFromRequest(parts: SigningRequestParts, copy: TxReviewCopy
       const side = (mint: string, prefix: 'input' | 'output', units: string | undefined) => {
         const symbol = asString(details[`${prefix}Symbol`]);
         const decimals = details[`${prefix}Decimals`];
-        let amount = units;
+        // Base units are not an amount to read: with no decimals for the token the side shows it without one.
+        let amount: string | undefined;
         if (units && typeof decimals === 'number') {
           try {
             amount = fromBaseUnits(units, decimals);
           } catch {
-            amount = units;
+            amount = undefined;
           }
         }
         return { asset: symbol ?? shortAddress(mint), ...(amount ? { amount } : {}) };

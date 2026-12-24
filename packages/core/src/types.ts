@@ -6,7 +6,7 @@ import type { OnStorageDegrade, Storage } from './storage/types';
 import type { VisibilityProvider } from './visibility/types';
 import { WalletAdapter, WalletId } from './wallets';
 import { stringField } from './api/error-fields';
-import type { AuthEntrySignerOptions, Sep43AuthEntrySigner } from './stellar/auth-entry-signer';
+import type { AuthEntrySignerDeps, AuthEntrySignerOptions, Sep43AuthEntrySigner } from './stellar/auth-entry-signer';
 
 export type PollarApplicationConfigResponse =
   pollarPaths['/auth/login']['post']['responses'][200]['content']['application/json'];
@@ -877,7 +877,7 @@ export interface StellarSepApi {
   authEntrySigner(options?: AuthEntrySignerOptions): Sep43AuthEntrySigner;
 }
 
-export type { AuthEntrySignerOptions, Sep43AuthEntrySigner };
+export type { AuthEntrySignerDeps, AuthEntrySignerOptions, Sep43AuthEntrySigner };
 
 /** Solana-only calls (`client.solana`). */
 export interface SolanaApi {

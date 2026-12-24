@@ -118,3 +118,15 @@ test('a registration gets its own time budget, past the client default, and the 
     api.GET('/requirements/card-registration/{cardProviderId}', { params: { path: { cardProviderId: 'prov' } } }),
   );
 });
+
+test('a registration asks for a 60-second budget', async () => {
+  const budgets: Array<string | undefined> = [];
+  const api = {
+    POST: async (_path: string, init: { headers?: Record<string, string> }) => {
+      budgets.push(init.headers?.['x-pollar-timeout-ms']);
+      return { data: { content: { cardProviderId: 'prov', status: 'registered' } } };
+    },
+  } as never;
+  await submitCardProviderRegistration(api, 'prov');
+  assert.deepEqual(budgets, ['60000']);
+});

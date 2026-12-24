@@ -815,7 +815,11 @@ export function RampWidgetTemplate({
             {primary(
               isLoading ? copy.starting : copy.continue,
               onContinue ?? onFindRoute,
-              quoting || isLoading || routesLoading || (!chosenQuote && !chosenHeld && rejected.length === 0),
+              // A caller that quotes on Continue (no `onContinue`) has no quote yet: the amount is enough.
+              quoting ||
+                isLoading ||
+                routesLoading ||
+                (onContinue ? !chosenQuote && !chosenHeld && rejected.length === 0 : !amount || !fiat || !asset),
             )}
           </>
         )}

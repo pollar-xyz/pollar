@@ -83,6 +83,7 @@ export { WalletBalanceModalTemplate } from './components/wallet-balance-modal/Wa
 export type { WalletBalanceModalTemplateProps } from './components/wallet-balance-modal/WalletBalanceModalTemplate';
 export { EnabledAssetsModalTemplate } from './components/enabled-assets-modal/EnabledAssetsModalTemplate';
 export type {
+  AssetOutcome,
   EnabledAssetsModalTemplateProps,
   CustomTrustlineModalTemplateProps,
 } from './components/enabled-assets-modal/EnabledAssetsModalTemplate';

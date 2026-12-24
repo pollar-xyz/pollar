@@ -32,10 +32,14 @@ native module means an Expo dev build rather than Expo Go.
 Auth does not need a fetch-streaming polyfill: on React Native the SDK polls the non-streaming session
 status endpoint instead.
 
+On Expo, pass `fetch` in the client config. Expo replaces the global `fetch` with `expo/fetch`, whose
+responses are not the global `Response` the SDK's HTTP layer checks: pass one whose responses are, such
+as React Native's own `whatwg-fetch` implementation.
+
 ## 2. Storage adapter
 
-Web autodetects `localStorage`. React Native must inject one, and both adapters are async because the
-underlying module is loaded through a dynamic import.
+Web autodetects `localStorage`. React Native must inject one. Both factories are async, and each adapter
+imports its peer statically, so install the peer of the adapter you import.
 
 **Expo (works in Expo Go):**
 
@@ -108,7 +112,7 @@ Email OTP needs none of this, which makes it the simplest first flow to get work
 ## 5. React binding
 
 Identical to web: `useSyncExternalStore` over `onAuthStateChange` plus `getAuthState`, or `usePollar()`
-from `@pollar/react`. See [react.md](react.md). Keep the client a singleton, and note that the storage
+from `@pollar/react-native`. See [react.md](react.md). Keep the client a singleton, and note that the storage
 adapter is created with `await`, so build the client in an async bootstrap and render a splash until
 `client.ready()` resolves.
 

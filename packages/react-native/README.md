@@ -51,8 +51,10 @@ If one is missing, no authenticated request works. See the
 ### 2. Storage
 
 React Native has no `localStorage`. Without a storage adapter the session and the DPoP key live in memory, and the
-user is logged out every time the app restarts (the SDK warns about it in the console). The adapters load their
-native module lazily, so they are async: create the storage before you render the provider.
+user is logged out every time the app restarts (the SDK warns about it in the console). The adapter factories
+are async: create the storage before you render the provider. Each adapter imports its native module
+(`expo-secure-store`, `react-native-keychain`) statically, so that module must be installed in the app that imports
+the adapter's sub-path.
 
 ```tsx
 import { PollarClientConfig } from '@pollar/core';
@@ -343,8 +345,9 @@ the same ids through `walletAdapters` in the client config.
 - `<BridgeModal>`: USDC between the user's own wallets on Stellar, Solana and Polygon by Circle CCTP (mainnet), signed
   the way the source wallet signs (an external Solana wallet signs the burn in the connected wallet), followed until the
   USDC arrives.
-- The provider opens `<RecoveryModal>` by itself when a co-signed signature fails with `SDK_WALLET_RECOVERY_REQUIRED` or
-  `SDK_COSIGN_DEVICE_NOT_ENROLLED`; `<CosignModal>` on a device that is not enrolled disables Approve and offers Link
+- The provider opens `<RecoveryModal>` by itself once per session, right after sign-in, while the co-signed wallet has
+  no recovery method (`recoveryLocked`; there is no option to turn this off), and when a co-signed signature fails with
+  `SDK_WALLET_RECOVERY_REQUIRED` or `SDK_COSIGN_DEVICE_NOT_ENROLLED`; `<CosignModal>` on a device that is not enrolled disables Approve and offers Link
   this device.
 - `<CosignModal>`, the confirmation prompt and the transaction status views share one review: the asset and chain
   logos with the sender and recipient, a fee badge when who pays is known, and "Show details" with the addresses,
