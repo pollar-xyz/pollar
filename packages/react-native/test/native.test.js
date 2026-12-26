@@ -1285,3 +1285,35 @@ test("registering with a route's provider states the fields the user was shown, 
   expect(onRegistered).toHaveBeenCalledTimes(1);
   await view.unmountAsync();
 });
+test('a wallet that waits for its app to fund it says so, and a Stellar payment is not offered', async () => {
+  const client = fakeClient();
+  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
+  const stellar = { chain: 'STELLAR', address: 'GUNFUNDED', custody: 'internal', provider: 'email', provisioning: 'FAILED' };
+  const solana = { chain: 'SOLANA', address: 'So1anaFixture', custody: 'internal', provider: 'email' };
+  client.getWallets = () => [{ ...stellar, unfunded: true }, solana];
+  client.getWallet = () => client.getWallets()[0];
+  client.refreshWalletState = jest.fn(async () => 'FAILED');
+  const view = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <SendPanel />
+    </PollarProvider>,
+  );
+  expect(view.getByText('Your wallet is waiting for the app to activate it on the network.')).toBeTruthy();
+  expect(client.refreshWalletState).toHaveBeenCalledTimes(1);
+  fireEvent.changeText(view.getByLabelText('Destination address'), 'GDEST');
+  fireEvent.changeText(view.getByLabelText(/^Amount/), '1');
+  await act(async () => fireEvent.press(view.getByText('Review payment')));
+  expect(view.queryByText('Confirm payment')).toBeNull();
+  expect(client.sendPayment).not.toHaveBeenCalled();
+  await view.unmountAsync();
+
+  // A wallet that failed for another reason, or one that is ready, shows no such notice.
+  client.getWallets = () => [stellar, solana];
+  const plain = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <SendPanel />
+    </PollarProvider>,
+  );
+  expect(plain.queryByText(/waiting for the app/)).toBeNull();
+  await plain.unmountAsync();
+});

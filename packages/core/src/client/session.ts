@@ -264,6 +264,10 @@ function isValidWallet(value: unknown, label: string, logger: PollarLogger): boo
     logger.debug(`[PollarClient:session] Invalid session — ${label}.existsOnStellar must be boolean if present`);
     return false;
   }
+  if (w['unfunded'] !== undefined && typeof w['unfunded'] !== 'boolean') {
+    logger.debug(`[PollarClient:session] Invalid session — ${label}.unfunded must be boolean if present`);
+    return false;
+  }
   if (w['provisioning'] !== undefined && !isWalletProvisioning(w['provisioning'])) {
     logger.debug(
       `[PollarClient:session] Invalid session — ${label}.provisioning must be READY|CREATING|FAILED|NONE if present`,

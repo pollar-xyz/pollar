@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
+import { walletUnfundedReason } from '../../wallet-unfunded';
 import { WalletButtonTemplate } from './WalletButtonUI';
 import { WALLET_BUTTON_COPY } from './wallet-button-copy';
 
@@ -21,6 +22,7 @@ export function WalletButton() {
     isAuthenticated,
     appConfig,
     createWallet,
+    wallets,
   } = usePollar();
   const language = useModalLanguage();
   const copy = WALLET_BUTTON_COPY[language];
@@ -117,6 +119,7 @@ export function WalletButton() {
       onTxHistory={handleTxHistory}
       {...(recovery?.required ? { onRecovery: handleRecovery } : {})}
       recoveryLocked={recoveryLocked}
+      notReadyReason={walletUnfundedReason(wallets, wallets[0]?.chain ?? 'STELLAR', language)}
       onLogout={handleLogout}
       onLogin={openLoginModal}
       signedIn={isAuthenticated}

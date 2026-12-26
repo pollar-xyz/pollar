@@ -233,7 +233,9 @@ import {
   WalletBalanceState,
   WalletChain,
   PollarApiError,
+  WALLET_NOT_READY_CODE,
   WALLET_REQUIRED_CODE,
+  WALLET_UNFUNDED_REASON,
   WalletInfo,
   WalletProvisioning,
 } from '../types';
@@ -529,6 +531,7 @@ function toPersistedWallet(w: PollarApplicationConfigContent['wallet']): PollarP
     ...(w.chain !== undefined ? { chain: w.chain } : {}),
     ...(w.existsOnStellar !== undefined ? { existsOnStellar: w.existsOnStellar } : {}),
     ...(w.provisioning !== undefined ? { provisioning: w.provisioning } : {}),
+    ...(w.provisioning === 'FAILED' && w.unfunded ? { unfunded: true } : {}),
     ...(w.fundingMode !== undefined ? { fundingMode: w.fundingMode } : {}),
     ...(w.createdAt !== undefined ? { createdAt: w.createdAt } : {}),
     ...(w.linkedAt !== undefined ? { linkedAt: w.linkedAt } : {}),
@@ -1978,7 +1981,9 @@ export class PollarClient {
    * is never left waiting for a transition that already happened.
    *
    * Emits only on CHANGE. A wallet that was already READY at login emits READY
-   * once, on subscribe, and never again. A subscriber that comes before the
+   * once, on subscribe, and never again. A wallet its app has not funded reports
+   * FAILED with `getWallet().unfunded` set, and that flag appearing or going is a
+   * change too. A subscriber that comes before the
    * session exists (a mount-time effect on a cold start) hears its first value
    * when the restore lands.
    */
@@ -2003,7 +2008,12 @@ export class PollarClient {
   private _emitWalletStateIfChanged(prev: PollarPersistedSession | null, next: PollarPersistedSession | null): void {
     const value = next?.wallet?.provisioning;
     if (!value) return;
-    if (value === prev?.wallet?.provisioning && next?.wallet?.address === prev?.wallet?.address) return;
+    if (
+      value === prev?.wallet?.provisioning &&
+      !!next?.wallet?.unfunded === !!prev?.wallet?.unfunded &&
+      next?.wallet?.address === prev?.wallet?.address
+    )
+      return;
     this._dispatchWalletState(value);
   }
 
@@ -2069,7 +2079,7 @@ export class PollarClient {
         }
         return null;
       }
-      await this._applyWalletProvisioning(gen, seq, provisioning);
+      await this._applyWalletProvisioning(gen, seq, provisioning, data?.content?.unfunded === true);
       if (this._destroyed || this._sessionGeneration !== gen) return null;
       // Answer with what the wallet reports NOW, not with a response that lost
       // the race: the watch stops on READY/FAILED, and telling it CREATING after
@@ -2118,8 +2128,16 @@ export class PollarClient {
    * Both the back-compat `wallet` and the matching `wallets[]` entry are updated
    * so the two can never disagree - a caller reading `getWallets()` would
    * otherwise still see CREATING after `getWallet()` went READY.
+   *
+   * `unfunded` rides with FAILED only: it says why the account is off the
+   * ledger, and any other value drops it.
    */
-  private async _applyWalletProvisioning(gen: number, seq: number, provisioning: WalletProvisioning): Promise<void> {
+  private async _applyWalletProvisioning(
+    gen: number,
+    seq: number,
+    provisioning: WalletProvisioning,
+    unfunded = false,
+  ): Promise<void> {
     if (this._destroyed || this._sessionGeneration !== gen || !this._session) return;
     // Two checks can be in flight at once - the watch runs on its own schedule
     // while `refreshWalletState()` is public - and they can resolve out of
@@ -2129,19 +2147,20 @@ export class PollarClient {
     // -> READY recovery is legitimate within one generation.
     if (seq < this._provisioningAppliedSeq) return;
     this._provisioningAppliedSeq = seq;
-    if (this._session.wallet.provisioning === provisioning) return;
+    const waitsForFunding = provisioning === 'FAILED' && unfunded;
+    if (this._session.wallet.provisioning === provisioning && !!this._session.wallet.unfunded === waitsForFunding) return;
 
     const address = this._session.wallet.address;
+    const stamped = (w: PollarPersistedWallet): PollarPersistedWallet => {
+      const next: PollarPersistedWallet = { ...w, provisioning, existsOnStellar: provisioning === 'READY' };
+      if (waitsForFunding) next.unfunded = true;
+      else delete next.unfunded;
+      return next;
+    };
     this._session = {
       ...this._session,
-      wallet: { ...this._session.wallet, provisioning, existsOnStellar: provisioning === 'READY' },
-      ...(this._session.wallets
-        ? {
-            wallets: this._session.wallets.map((w) =>
-              w.address === address ? { ...w, provisioning, existsOnStellar: provisioning === 'READY' } : w,
-            ),
-          }
-        : {}),
+      wallet: stamped(this._session.wallet),
+      ...(this._session.wallets ? { wallets: this._session.wallets.map((w) => (w.address === address ? stamped(w) : w)) } : {}),
     };
 
     try {
@@ -3426,6 +3445,7 @@ export class PollarClient {
       ...(opts.includeChain && w.chain !== undefined ? { chain: w.chain } : {}),
       ...(w.existsOnStellar !== undefined ? { existsOnStellar: w.existsOnStellar } : {}),
       ...(w.provisioning !== undefined ? { provisioning: w.provisioning } : {}),
+      ...(w.unfunded ? { unfunded: true } : {}),
       ...(w.fundingMode !== undefined ? { fundingMode: w.fundingMode } : {}),
       ...(w.rail ? { rail: true } : {}),
     };
@@ -4451,6 +4471,12 @@ export class PollarClient {
     const code = e.code;
     if (!code) return details ? { details } : {};
     const { message } = resolveAuthError(code, details ?? code);
+    // A wallet its app has not funded answers the code of one still being created. `details` carries the
+    // reason, so the text and a headless caller tell the two apart, and the session learns it from the server.
+    if (code === WALLET_NOT_READY_CODE && stringField(error ?? data, 'reason') === WALLET_UNFUNDED_REASON) {
+      void this.refreshWalletState();
+      return { code, message, details: WALLET_UNFUNDED_REASON };
+    }
     return { code, message, ...(details && { details }) };
   }
 

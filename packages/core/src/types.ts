@@ -52,10 +52,16 @@ export interface PollarPersistedWallet {
   // Present only on that wallet.
   //   READY    -> on the ledger; operations are accepted
   //   CREATING -> queued or in flight; operations are refused for now
-  //   FAILED   -> retried to exhaustion; the next login or resume tries again
+  //   FAILED   -> retried to exhaustion; the next login or resume tries again.
+  //               With `unfunded`, nothing failed: see below
   //   NONE     -> no wallet yet (`address` is null): the app creates wallets on
   //               demand, see PollarClient.createWallet()
   provisioning?: WalletProvisioning;
+  // True, next to `provisioning: 'FAILED'`, on a wallet whose account is off the
+  // ledger because the app funds its wallets itself and has not funded this one.
+  // Signing in again changes nothing; the app's server funds it. Absent otherwise,
+  // and on a session stored by an SDK or answered by a server that does not send it.
+  unfunded?: boolean;
   // The app's funding policy: IMMEDIATE = Pollar funds/creates the account at
   // onboarding; DEFERRED = left to the app. Lets the UI decide whether to offer
   // on-chain account creation. Optional: older sessions omit it.
@@ -158,6 +164,8 @@ export type WalletInfo =
       chain?: WalletChain;
       existsOnStellar?: boolean;
       provisioning?: WalletProvisioning;
+      /** With `provisioning: 'FAILED'`: the account waits for the app to fund it, and nothing failed. */
+      unfunded?: boolean;
       fundingMode?: 'IMMEDIATE' | 'DEFERRED';
       rail?: boolean;
     }
@@ -168,6 +176,8 @@ export type WalletInfo =
       chain?: WalletChain;
       existsOnStellar?: boolean;
       provisioning?: WalletProvisioning;
+      /** With `provisioning: 'FAILED'`: the account waits for the app to fund it, and nothing failed. */
+      unfunded?: boolean;
       fundingMode?: 'IMMEDIATE' | 'DEFERRED';
       rail?: boolean;
     }
@@ -178,6 +188,8 @@ export type WalletInfo =
       chain?: WalletChain;
       existsOnStellar?: boolean;
       provisioning?: WalletProvisioning;
+      /** With `provisioning: 'FAILED'`: the account waits for the app to fund it, and nothing failed. */
+      unfunded?: boolean;
       fundingMode?: 'IMMEDIATE' | 'DEFERRED';
       rail?: boolean;
     };
@@ -1177,13 +1189,18 @@ export function isTransientFailure(err: unknown): boolean {
  */
 export const WALLET_NOT_READY_CODE = 'SDK_WALLET_NOT_READY';
 
+/** The `reason` of that refusal for a wallet whose app funds its wallets itself and has not funded this one. */
+export const WALLET_UNFUNDED_REASON = 'unfunded';
+
 /**
  * True when a failure is "the wallet is still being prepared".
  *
  * Accepts either a thrown {@link PollarApiError} or a returned transaction
  * outcome, since the tx methods report failures as a value rather than throwing.
  * The right response is to wait - {@link PollarClient.onWalletStateChange} fires
- * when the account lands - not to retry immediately.
+ * when the account lands - not to retry immediately. A transaction outcome whose
+ * `details` is `'unfunded'` is the other case: the app funds its wallets itself and
+ * has not funded this one, so waiting on the client changes nothing.
  */
 export function isWalletNotReady(errorOrOutcome: unknown): boolean {
   return stringField(errorOrOutcome, 'code') === WALLET_NOT_READY_CODE;

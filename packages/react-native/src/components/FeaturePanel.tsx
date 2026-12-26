@@ -34,6 +34,7 @@ import {
 } from '@pollar/core';
 import { usePollar } from '../context';
 import { useModalLanguage } from '../language';
+import { walletUnfundedReason } from '../wallet-unfunded';
 import { FEATURE_COPY } from './feature-copy';
 import { ActionButton, ActionState, Card, Choice, Field, Label, ResultView, useAction, useNativeColors } from './native-ui';
 import { CHAIN_LOGOS } from '../constants';
@@ -447,10 +448,12 @@ function firstChain(wallets: ReadonlyArray<{ chain?: WalletChain | undefined }>)
 }
 export function ReceivePanel({ initial }: { initial?: ReceiveModalOptions | undefined }) {
   const p = usePollar();
-  const copy = FEATURE_COPY[useModalLanguage()];
+  const language = useModalLanguage();
+  const copy = FEATURE_COPY[language];
   const action = useAction();
   const seededChain = p.wallets.some((w) => (w.chain ?? 'STELLAR') === initial?.chain) ? initial?.chain : undefined;
   const [chain, setChain] = useState<WalletChain>(seededChain ?? firstChain(p.wallets));
+  const unfunded = walletUnfundedReason(p.wallets, chain, language);
   const walletChains = useWalletChains();
   const address = p.wallets.find((w) => (w.chain ?? 'STELLAR') === chain)?.address;
   const evmAddress = chain === 'HEDERA' && address ? hederaEvmAddress(address) : null;
@@ -466,6 +469,7 @@ export function ReceivePanel({ initial }: { initial?: ReceiveModalOptions | unde
         </>
       ) : address ? (
         <>
+          {unfunded && <Label>{unfunded}</Label>}
           <View style={{ padding: 16, backgroundColor: '#fff', alignSelf: 'center', borderRadius: 16 }}>
             <QRCode value={address} size={200} />
           </View>
@@ -516,11 +520,14 @@ export function ReceivePanel({ initial }: { initial?: ReceiveModalOptions | unde
 }
 export function SendPanel({ initial }: { initial?: SendModalOptions | undefined }) {
   const p = usePollar();
-  const copy = FEATURE_COPY[useModalLanguage()];
+  const language = useModalLanguage();
+  const copy = FEATURE_COPY[language];
   const action = useAction();
   const track = useTrackOwnCall();
   const seededChain = p.wallets.some((w) => (w.chain ?? 'STELLAR') === initial?.chain) ? initial?.chain : undefined;
   const [chain, setChain] = useState<WalletChain>(seededChain ?? firstChain(p.wallets));
+  // A payment from an account that is not on the ledger fails on chain: it is not offered.
+  const unfunded = walletUnfundedReason(p.wallets, chain, language);
   const walletChains = useWalletChains();
   const [destination, setDestination] = useState(initial?.destination?.trim() ?? '');
   const [amount, setAmount] = useState(seededAmount(initial?.amount));
@@ -538,6 +545,10 @@ export function SendPanel({ initial }: { initial?: SendModalOptions | undefined 
   useEffect(() => {
     if (p.verified) void action.run(p.refreshAssets);
   }, [p.verified]);
+  // The app funds the wallet from its own server and nothing tells this client when: opening the form asks again.
+  useEffect(() => {
+    if (unfunded) void p.getClient().refreshWalletState();
+  }, []);
   useEffect(() => {
     if (assetSeed.current === undefined || p.enabledAssets.step !== 'loaded') return;
     const match = assets.find((a) => a.issuer && a.issuer !== '0' && sameCode(a.code, assetSeed.current));
@@ -648,9 +659,10 @@ export function SendPanel({ initial }: { initial?: SendModalOptions | undefined 
         </>
       )}
       {review && <Label>{copy.send.review(p.network, amount, asset?.code ?? copy.send.nativeAsset, destination)}</Label>}
+      {unfunded && <Label>{unfunded}</Label>}
       <ActionButton
         title={review ? copy.confirmPayment : copy.reviewPayment}
-        disabled={action.busy || !p.verified}
+        disabled={action.busy || !p.verified || !!unfunded}
         onPress={() =>
           review
             ? void action.run(async () => {

@@ -279,7 +279,7 @@ wallets? PollarPersistedWallet[]        // every wallet the user holds, one per 
 where `PollarPersistedWallet` is:
 
 ```
-{ type, provider?, address, chain?, existsOnStellar?, provisioning?, fundingMode?,
+{ type, provider?, address, chain?, existsOnStellar?, provisioning?, unfunded?, fundingMode?,
   createdAt?, linkedAt?, network?, deployTxHash?, rail? }
 ```
 
@@ -533,6 +533,14 @@ On `getWallet()`, `getWallets()` and the persisted session. `'NONE'` is a sessio
 [`createWallet()`](#clienthaswallet-boolean--clientcreatewalletoptions-promisewalletinfo)). **Absent** on a session
 minted before 0.11.4 - read `undefined` as "not reported", not as a problem.
 
+#### `wallet.unfunded?: boolean`
+
+`true`, next to `provisioning: 'FAILED'`, on a wallet whose app funds its wallets itself (funding mode `DEFERRED`)
+and has not funded this one. Nothing failed, signing in again changes nothing, and the client does not poll for it:
+the app's server funds the account, and `refreshWalletState()` (or the next session resume) reads it `READY` and
+drops the flag. Show "waiting for the app to activate it", not a failure. Absent on any other wallet, on API v2 and
+on a server that does not send it.
+
 #### `client.onWalletStateChange(cb): () => void`
 
 Fires when the platform-managed Stellar wallet's account changes state. Replays the current
@@ -546,9 +554,11 @@ login emits `READY` once, on subscribe, and never again.
 const off = client.onWalletStateChange((provisioning) => {
   if (provisioning === 'CREATING') showPreparing();
   if (provisioning === 'READY') enableSending();
-  if (provisioning === 'FAILED') showSupportPath();
+  if (provisioning === 'FAILED') client.getWallet()?.unfunded ? showWaitingForFunding() : showSupportPath();
 });
 ```
+
+`unfunded` appearing on a `FAILED` wallet, or going, is a change and emits too.
 
 While a wallet is `CREATING` the client polls `GET /v3/wallet/state` - 1s, 2s, 3s ... to a 10s
 ceiling, at most 12 checks - and stops on `READY` or `FAILED`, on `logout()` and on `destroy()`.
@@ -566,7 +576,9 @@ While the account is off the ledger the server refuses on-chain operations with
 `SDK_WALLET_NOT_READY` (409) rather than letting each one fail as `op_no_source_account`. The
 helper accepts either a thrown `PollarApiError` or a returned transaction outcome, since the tx
 methods report failures as a value. The right response is to wait for `onWalletStateChange` -
-not to retry.
+not to retry. An outcome whose `details` is `'unfunded'` (`WALLET_UNFUNDED_REASON`) is the wallet its app has not funded: the
+server answers the same code with `reason: 'unfunded'`, the client reads the wallet state again, and
+`transactionErrorMessage(code, details, language)` says the wallet waits for the app to activate it.
 
 ```ts
 import { isWalletNotReady } from '@pollar/core';

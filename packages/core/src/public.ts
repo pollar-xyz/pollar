@@ -72,7 +72,13 @@ export {
 } from './types';
 export { RampChain } from './types';
 export { startBackoffPoll } from './lib/backoff-poll';
-export { WALLET_NOT_READY_CODE, isWalletNotReady, WALLET_REQUIRED_CODE, isWalletRequired } from './types';
+export {
+  WALLET_NOT_READY_CODE,
+  WALLET_UNFUNDED_REASON,
+  isWalletNotReady,
+  WALLET_REQUIRED_CODE,
+  isWalletRequired,
+} from './types';
 export { PollarApiClient } from './api/client';
 export type { paths as pollarPaths } from './api/schema';
 export { isValidSession } from './client/session';

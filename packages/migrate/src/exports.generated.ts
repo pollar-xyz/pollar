@@ -302,6 +302,7 @@ export const TARGET_EXPORTS: Record<string, readonly string[]> = {
     'TxSubmitSignedBody',
     'WALLET_NOT_READY_CODE',
     'WALLET_REQUIRED_CODE',
+    'WALLET_UNFUNDED_REASON',
     'WalletAdapter',
     'WalletAdapterMeta',
     'WalletAssetsAnswer',

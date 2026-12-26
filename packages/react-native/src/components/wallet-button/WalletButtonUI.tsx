@@ -21,6 +21,8 @@ export interface WalletButtonTemplateProps {
   /** Present when the wallet has recovery methods to manage. */
   onRecovery?: () => void;
   recoveryLocked?: boolean;
+  /** Why the wallet cannot act on chain yet (it waits for the app to fund it), shown in the menu. */
+  notReadyReason?: string | null;
   onLogout: () => void;
   onLogin: () => void;
   /** Signed in without a wallet: an app that creates wallets on demand or leaves the custody to the user. */
@@ -53,6 +55,7 @@ export function WalletButtonTemplate({
   onTxHistory,
   onRecovery,
   recoveryLocked,
+  notReadyReason,
   onLogout,
   onLogin,
   signedIn,
@@ -207,6 +210,11 @@ export function WalletButtonTemplate({
 
                 <View style={styles.dropdownBody}>
                   {recoveryLocked && <Text style={styles.lockNotice}>{copy.lockedNoticeShort}</Text>}
+                  {!!notReadyReason && (
+                    <Text style={[styles.notReadyNotice, { color: itemColor }]} accessibilityRole="text">
+                      {notReadyReason}
+                    </Text>
+                  )}
                   {onRecovery && (
                     <TouchableOpacity
                       accessibilityRole="button"
@@ -261,6 +269,7 @@ const styles = StyleSheet.create({
   check: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
   box: { width: 18, height: 18, borderRadius: 4, borderWidth: 1.5 },
   lockNotice: { color: '#b45309', fontSize: 12, paddingHorizontal: 12, paddingVertical: 8 },
+  notReadyNotice: { fontSize: 12, paddingHorizontal: 12, paddingVertical: 8 },
   container: {
     position: 'relative',
     alignItems: 'center',

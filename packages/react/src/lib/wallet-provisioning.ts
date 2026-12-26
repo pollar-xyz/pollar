@@ -1,4 +1,4 @@
-import type { PollarLanguage, WalletChain, WalletInfo } from '@pollar/core';
+import { transactionErrorMessage, type PollarLanguage, type WalletChain, type WalletInfo } from '@pollar/core';
 
 const NOT_READY: Record<PollarLanguage, Record<'creating' | 'failed', string>> = {
   en: {
@@ -29,6 +29,10 @@ const NOT_READY: Record<PollarLanguage, Record<'creating' | 'failed', string>> =
  * to block. Guessing STELLAR there would tell a Solana-first user their wallet
  * is being prepared, next to a Solana address that sends and receives fine.
  *
+ * A wallet marked `unfunded` did not fail: its app funds its wallets itself and
+ * has not funded this one. It reads as the sentence a transaction refused for
+ * that reason gets, and signing in again is not offered.
+ *
  * Returns null when the wallet is usable, so a caller reads it as "no reason to
  * block".
  */
@@ -42,7 +46,7 @@ export function walletNotReadyReason(
     return NOT_READY[language].creating;
   }
   if (wallet?.provisioning === 'FAILED') {
-    return NOT_READY[language].failed;
+    return wallet.unfunded ? transactionErrorMessage('SDK_WALLET_NOT_READY', 'unfunded', language) : NOT_READY[language].failed;
   }
   return null;
 }

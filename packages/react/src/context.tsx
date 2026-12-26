@@ -86,7 +86,9 @@ const DEFAULT_APP_CONFIG: PollarConfig = {
 
 /** The session's wallets as one comparable string: a wallet derived after the login changes nothing else. */
 function walletsSignature(session: PollarPersistedSession | null): string {
-  return (session?.wallets ?? []).map((w) => `${w.chain ?? ''}:${w.address ?? ''}:${w.type}:${w.provisioning ?? ''}`).join('|');
+  return (session?.wallets ?? [])
+    .map((w) => `${w.chain ?? ''}:${w.address ?? ''}:${w.type}:${w.provisioning ?? ''}:${w.unfunded ? 'unfunded' : ''}`)
+    .join('|');
 }
 
 /**
@@ -112,6 +114,7 @@ function sessionsEqual(a: PollarPersistedSession | null, b: PollarPersistedSessi
     // the whole provisioning UI dead: the short-circuit below would swallow the
     // one emission that says the wait is over.
     a.wallet?.provisioning === b.wallet?.provisioning &&
+    !!a.wallet?.unfunded === !!b.wallet?.unfunded &&
     walletsSignature(a) === walletsSignature(b)
   );
 }
@@ -821,7 +824,7 @@ export function PollarProvider({
   // `pollarClient.getWallet()`, so it only recomputes when something in its
   // dependency list moves. Without this, a wallet going from CREATING to READY
   // updates the session and re-renders nothing.
-  const walletProvisioning = sessionState?.wallet?.provisioning;
+  const walletProvisioning = `${sessionState?.wallet?.provisioning ?? ''}:${sessionState?.wallet?.unfunded ? 'unfunded' : ''}`;
   const walletsKey = walletsSignature(sessionState);
   // Signed in is having a session: a user of an app that creates wallets on
   // demand is authenticated before they have an address.

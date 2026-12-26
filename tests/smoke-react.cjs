@@ -375,6 +375,20 @@ async function unmount(handle) {
     // Guessing STELLAR there is the same wrong answer, just earlier.
     check('unit: an unknown chain has none', walletNotReadyReason(creating, null) === null);
     check('unit: a READY wallet has none', walletNotReadyReason({ ...creating, provisioning: 'READY' }, 'STELLAR') === null);
+    // A wallet its app has not funded did not fail: signing in again is not what it waits for.
+    const failed = { ...creating, provisioning: 'FAILED' };
+    check('unit: a FAILED wallet offers to sign in again', /Sign in again/.test(walletNotReadyReason(failed, 'STELLAR')));
+    const unfundedReason = walletNotReadyReason({ ...failed, unfunded: true }, 'STELLAR');
+    check('unit: an unfunded wallet waits for the app', /waiting for the app to activate it/.test(unfundedReason));
+    check('unit: and does not offer to sign in again', !/Sign in again/.test(unfundedReason));
+    check(
+      'unit: in the language asked',
+      /esperando a que la app/.test(walletNotReadyReason({ ...failed, unfunded: true }, 'STELLAR', 'es')),
+    );
+    check(
+      'unit: an unfunded wallet blocks nothing off Stellar',
+      walletNotReadyReason({ ...failed, unfunded: true }, 'SOLANA') === null,
+    );
 
     const STELLAR_ADDR = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
     const SOLANA_ADDR = '11111111111111111111111111111111';

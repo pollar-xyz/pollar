@@ -526,7 +526,8 @@ once the platform reports who paid, and "Show details".
 > `onWalletConnect` is **optional** on `<LoginModalTemplate>` (defaults to a no-op).
 
 > `notReadyReason` is **optional** on `<SendModalTemplate>`, `<ReceiveModalTemplate>` and
-> `<WalletButtonTemplate>`. Render it when it is present: it is the sentence for a Stellar account the platform is still creating, and
+> `<WalletButtonTemplate>`. Render it when it is present: it is the sentence for a Stellar account the platform is still creating, or
+> that waits for the app to fund it (`wallet.unfunded`), and
 > without it a custom Send lets the user build a payment the server will refuse
 > (`SDK_WALLET_NOT_READY`). To phrase it yourself, call the exported
 > `walletNotReadyReason(wallet, chain)`. It gates on `STELLAR` and on the ACCOUNT only, so a

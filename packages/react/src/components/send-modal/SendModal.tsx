@@ -136,6 +136,12 @@ export function SendModal({ onClose, initial }: SendModalProps) {
   // with SDK_WALLET_NOT_READY anyway - saying so here turns that into something
   // the user can act on (wait) instead of a failed transaction.
   const notReadyReason = walletNotReadyReason(wallet, selectedChain, language);
+  // The app funds the wallet from its own server and nothing tells this client when: opening the modal asks again.
+  useEffect(() => {
+    if (wallet?.unfunded) void getClient().refreshWalletState();
+    // Once per open: the answer updates the session, and with it `wallet`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Solana, Polygon and Hedera amounts are integer base units (lamports / wei /
   // tinybars / token units), not decimals.
   const isBaseUnitChain = selectedChain === 'SOLANA' || selectedChain === 'POLYGON' || selectedChain === 'HEDERA';

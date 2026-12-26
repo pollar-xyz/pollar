@@ -163,7 +163,9 @@ if (client.getWallet()?.provisioning === 'CREATING') showPreparing();
 
 const off = client.onWalletStateChange((provisioning) => {
   if (provisioning === 'READY') enableSending();
-  if (provisioning === 'FAILED') showSupportPath(); // a new login re-enqueues it
+  // FAILED with `unfunded`: the app funds its wallets itself (DEFERRED) and has not funded this one.
+  if (provisioning === 'FAILED' && client.getWallet()?.unfunded) showWaitingForFunding();
+  else if (provisioning === 'FAILED') showSupportPath(); // a new login re-enqueues it
 });
 ```
 

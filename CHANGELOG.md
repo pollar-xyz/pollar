@@ -60,6 +60,9 @@
 >   unused auth types are removed.
 > - A card number or a CVC copied from the card modal leaves the clipboard
 >   after 60 seconds.
+> - A wallet that waits for its app to fund it carries `unfunded: true` and
+>   reads "waiting for the app to activate it" where it read "could not be
+>   created".
 > - `<KycModal>` without `country` lists every option the app offers, where it
 >   listed the ones for `MX`, and asks the user for their country when an
 >   option needs one; `KycStep` gains `country`.
@@ -565,6 +568,23 @@
   countries these routes serve write amounts. `rampNextApproval` counts an
   off-ramp's payment to the provider, which the user signs, as the approval
   still to come.
+- **A wallet that waits for its app to fund it says so, instead of "could not be
+  created".** In an app that funds its wallets itself, API v3 marks a Stellar
+  wallet whose account is not on the ledger with `unfunded: true` next to
+  `provisioning: 'FAILED'`. `WalletInfo` and the persisted wallet carry
+  `unfunded` from the login, `createWallet()` and `refreshWalletState()`;
+  the flag goes when the wallet reads `READY`, and `onWalletStateChange` emits
+  when it appears or goes. Nothing polls for such a wallet. The web wallet
+  button, receive modal and send modal (`walletNotReadyReason`) say "Your
+  wallet is waiting for the app to activate it on the network." (en, es, pt)
+  where they said to sign in again, and Send stays disabled; the React Native
+  wallet button, receive and send panels show the same sentence and do not
+  offer a Stellar payment. Opening Send reads the wallet state again. A
+  Stellar transaction refused with `409 SDK_WALLET_NOT_READY` and the reason
+  `unfunded` ends with `details: 'unfunded'` (`WALLET_UNFUNDED_REASON`), which
+  `transactionErrorMessage` reads as that sentence, and the client reads the
+  wallet state again. A stored session without the flag, and a server that
+  never sends it, behave as before.
 - **The device holds a Solana CCTP burn to the relayer and the fee ceiling its
   request states.** A co-signed burn's `details` carry `destinationCaller`
   (who may relay the mint, 32 bytes as 0x hex, all zeros for anyone) and

@@ -161,6 +161,15 @@ it was when the last one closes). An app with its own Escape handler on
 `document` that should not run for a key a Pollar modal used can read
 `event.defaultPrevented`.
 
+An app that funds its wallets itself (funding mode `DEFERRED`) and draws its
+own wallet UI reads `wallet.unfunded`: `provisioning` is `'FAILED'` on a wallet
+that only waits for the app's server to fund it, and `unfunded: true` tells it
+from a creation that failed. Show that it waits, do not offer to sign in
+again, and call `client.refreshWalletState()` once the server funded it (the
+next session resume does too). A transaction outcome with code
+`SDK_WALLET_NOT_READY` and `details: 'unfunded'` is the same case. The React
+Native `WalletButtonTemplate` takes an optional `notReadyReason`.
+
 An app with its own consent screen for a route's provider registration passes
 the fields it showed: `client.submitProviderRegistration(corridorId,
 registration.fields)`. The argument is optional; with it a registration that

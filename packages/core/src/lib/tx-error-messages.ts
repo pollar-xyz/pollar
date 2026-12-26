@@ -61,6 +61,7 @@ const MESSAGES: Record<PollarLanguage, Record<string, string>> = {
     INSUFFICIENT_FUNDS_FOR_TRUSTLINE: 'This wallet needs a little more XLM to add this asset.',
     TRUSTLINE_HAS_BALANCE: 'You still hold this asset. Send or swap all of it before removing it.',
     SDK_WALLET_NOT_READY: 'Your wallet is still being set up. Try again in a moment.',
+    'SDK_WALLET_NOT_READY:unfunded': 'Your wallet is waiting for the app to activate it on the network.',
     SDK_WALLET_REQUIRED: "You don't have a wallet yet. Create one to continue.",
     SDK_CONFIRMATION_DECLINED: 'You canceled this, so nothing was signed.',
     SDK_CONFIRMATION_UNAVAILABLE:
@@ -116,6 +117,7 @@ const MESSAGES: Record<PollarLanguage, Record<string, string>> = {
     INSUFFICIENT_FUNDS_FOR_TRUSTLINE: 'Esta billetera necesita un poco más de XLM para agregar este activo.',
     TRUSTLINE_HAS_BALANCE: 'Todavía tienes saldo de este activo. Envíalo o intercámbialo todo antes de quitarlo.',
     SDK_WALLET_NOT_READY: 'Tu billetera todavía se está configurando. Intenta de nuevo en un momento.',
+    'SDK_WALLET_NOT_READY:unfunded': 'Tu billetera está esperando a que la app la active en la red.',
     SDK_WALLET_REQUIRED: 'Todavía no tienes una billetera. Crea una para continuar.',
     SDK_CONFIRMATION_DECLINED: 'Cancelaste esto, así que no se firmó nada.',
     SDK_CONFIRMATION_UNAVAILABLE:
@@ -171,6 +173,7 @@ const MESSAGES: Record<PollarLanguage, Record<string, string>> = {
     INSUFFICIENT_FUNDS_FOR_TRUSTLINE: 'Esta carteira precisa de um pouco mais de XLM para adicionar este ativo.',
     TRUSTLINE_HAS_BALANCE: 'Você ainda tem saldo deste ativo. Envie ou troque tudo antes de removê-lo.',
     SDK_WALLET_NOT_READY: 'Sua carteira ainda está sendo configurada. Tente novamente em instantes.',
+    'SDK_WALLET_NOT_READY:unfunded': 'Sua carteira está aguardando o app ativá-la na rede.',
     SDK_WALLET_REQUIRED: 'Você ainda não tem uma carteira. Crie uma para continuar.',
     SDK_CONFIRMATION_DECLINED: 'Você cancelou isto, então nada foi assinado.',
     SDK_CONFIRMATION_UNAVAILABLE:
@@ -247,7 +250,8 @@ const CODE_LIKE = /^[A-Za-z0-9_,]+$/;
 /**
  * The sentence for a failed transaction, in `language`. `details` that reads
  * as a sentence comes from the backend in English and is shown as it came,
- * whatever the language.
+ * whatever the language. A code whose meaning turns on its reason has a text
+ * under `code:details` (`SDK_WALLET_NOT_READY` with `unfunded`).
  */
 export function transactionErrorMessage(
   code?: string | null,
@@ -255,6 +259,8 @@ export function transactionErrorMessage(
   language: PollarLanguage = 'en',
 ): string {
   const messages = MESSAGES[language];
+  const byReason = code && details ? messages[`${code}:${details}`] : undefined;
+  if (byReason) return byReason;
   if (code && messages[code]) return messages[code];
   if (details && messages[details]) return messages[details];
   const onChain = onChainErrorCode(code, details);
