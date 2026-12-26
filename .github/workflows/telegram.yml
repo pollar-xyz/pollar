@@ -1,0 +1,43 @@
+name: Telegram
+
+# Posts every branch push and every PR opened, updated, merged or closed to the
+# team's Telegram group. TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are
+# organization secrets of pollar-xyz. Titles and commit messages reach the
+# message through jq's @html, never through ${{ }} inside `run`, so a PR title
+# can neither run a command nor break the HTML.
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, closed]
+
+permissions: {}
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    if: github.event_name != 'push' || !github.event.deleted
+    steps:
+      - name: Post to Telegram
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          jq -n --slurpfile e "$GITHUB_EVENT_PATH" --arg ev "$GITHUB_EVENT_NAME" --arg chat "$CHAT" '
+            $e[0] as $e
+            | (if $ev == "push" then
+                "<b>\($e.repository.name)</b>: push to <code>\($e.ref | sub("refs/heads/"; "") | @html)</code> by \($e.pusher.name | @html)"
+                + (if $e.forced then " <b>(force)</b>" else "" end) + "\n"
+                + ($e.commits[:10] | map("• <a href=\"\(.url)\">\(.id[:7])</a> \(.message | split("\n")[0] | @html)") | join("\n"))
+                + (if ($e.commits | length) > 10 then "\n… and \(($e.commits | length) - 10) more" else "" end)
+              else
+                $e.pull_request as $pr
+                | (if $e.action == "closed" then (if $pr.merged then "merged" else "closed" end)
+                   elif $e.action == "synchronize" then "updated" else $e.action end) as $a
+                | "<b>\($e.repository.name)</b>: PR #\($pr.number) \($a) by \($e.sender.login | @html)\n"
+                  + "<a href=\"\($pr.html_url)\">\($pr.title | @html)</a>\n"
+                  + "<code>\($pr.head.ref | @html)</code> → <code>\($pr.base.ref | @html)</code>"
+              end) as $text
+            | {chat_id: $chat, text: $text, parse_mode: "HTML", disable_web_page_preview: true}
+          ' | curl -sSf -H 'content-type: application/json' -d @- "https://api.telegram.org/bot$TOKEN/sendMessage" > /dev/null
