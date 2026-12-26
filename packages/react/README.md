@@ -82,7 +82,6 @@ Context provider that initialises the Pollar client and makes it available to ch
   client={{
     apiKey: 'your-api-key',
     baseUrl: 'https://sdk.api.pollar.xyz', // optional, origin only - the SDK appends /v3
-    stellarNetwork: 'testnet', // optional, default: 'testnet'
     locale: 'pt-BR', // optional, BCP 47 tag for the modals' language (see Language below)
     storage, // optional, RN apps inject this
     keyManager, // optional, autodetects on web

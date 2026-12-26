@@ -155,12 +155,12 @@ export function polygonChainIdFor(networkPassphrase: string): bigint {
 }
 
 /**
- * The most a request may burn in fees, `gas * maxFeePerGas`: 2 POL. Custody refuses to build above its own cap
- * (POLYGON_MAX_TX_FEE_WEI, 0.5 POL); the device's ceiling sits above it, so a change of that setting does not stop
- * an honest request, and still bounds a gas limit or a price set by whoever built the transaction, which would
- * pass every other check while the wallet pays for it.
+ * The most a request may burn in fees, `gas * maxFeePerGas`: 0.5 POL, the cap custody builds under
+ * (POLYGON_MAX_TX_FEE_WEI, the same value on both networks). An honest request never passes it, and it bounds a gas
+ * limit or a price set by whoever built the transaction, which would pass every other check while the wallet pays
+ * for it. Raise the two together: a custody cap above this one makes the device refuse what custody builds.
  */
-export const EVM_MAX_FEE_WEI = 2_000_000_000_000_000_000n;
+export const EVM_MAX_FEE_WEI = 500_000_000_000_000_000n;
 
 export type EvmRequestCheck =
   | { ok: true; kind: EvmCallKind | 'execute_batch'; tx: UnsignedEip1559 }

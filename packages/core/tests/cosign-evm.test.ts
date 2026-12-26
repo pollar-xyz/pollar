@@ -102,7 +102,9 @@ test('a fee above the device ceiling is refused, whatever the request says', () 
   assert.equal(checkEvmRequest(nativeTransfer(gas, EVM_MAX_FEE_WEI / gas), details, 137n).ok, true);
   const above = checkEvmRequest(nativeTransfer(gas, EVM_MAX_FEE_WEI / gas + 1n), details, 137n);
   assert.equal(above.ok, false);
-  assert.match((above as { reason: string }).reason, /above the 2000000000000000000 cap/);
+  // Custody's own cap (POLYGON_MAX_TX_FEE_WEI): 0.5 POL.
+  assert.equal(EVM_MAX_FEE_WEI, 500_000_000_000_000_000n);
+  assert.match((above as { reason: string }).reason, /above the 500000000000000000 cap/);
   // A gas limit that would burn the whole balance at an ordinary price.
   assert.equal(checkEvmRequest(nativeTransfer(900_000_000n, 60_000_000_000n), details, 137n).ok, false);
 });

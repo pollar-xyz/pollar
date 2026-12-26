@@ -95,7 +95,6 @@ export function App() {
         client={{
           apiKey: POLLAR_API_KEY,
           walletAdapters: [privy],
-          stellarNetwork: STELLAR_NETWORK,
           ...(POLLAR_BASE_URL ? { baseUrl: POLLAR_BASE_URL } : {}),
         }}
         appConfig={appConfig}

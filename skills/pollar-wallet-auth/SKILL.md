@@ -99,8 +99,8 @@ Sign in at [dashboard.pollar.xyz](https://dashboard.pollar.xyz), create an appli
 | `pub_testnet_` / `pub_mainnet_` | Frontend. Safe to ship in the bundle |
 | `sec_testnet_` / `sec_mainnet_` | Backend only. Never in client code   |
 
-The key decides the network: a `pub_testnet_` key can only talk to testnet. Keep `stellarNetwork` in
-the client config in sync with the key prefix rather than treating it as an independent switch.
+The key decides the network: a `pub_testnet_` key can only talk to testnet, and the client reads its network
+from the key's prefix. There is no network to configure: `stellarNetwork` in the client config is deprecated.
 
 ```bash
 # .env.local (Next.js)
@@ -127,7 +127,6 @@ import { PollarClient } from '@pollar/core';
 // Module scope, a DI container, or React context. Never inside a render function.
 export const client = new PollarClient({
   apiKey: process.env.NEXT_PUBLIC_POLLAR_PUBLISHABLE_KEY!,
-  stellarNetwork: 'testnet', // default: 'testnet'
   logLevel: 'warn', // 'silent' | 'error' | 'warn' | 'info' | 'debug'
 });
 
@@ -296,7 +295,8 @@ These are the failures that look like SDK bugs and are not:
 9. **Expecting smart wallets to do everything.** Passkey C-address sessions have no classic trustlines,
    do not use `signTx` (they go through `signAndSubmitTx`), and are not supported yet by swaps, earn, or
    SEP-53 / SEP-10 proofs, which need a classic ed25519 key.
-10. **Mixing a mainnet key with `stellarNetwork: 'testnet'`.** The key wins. Keep them in sync.
+10. **Passing `stellarNetwork`.** It is deprecated: the client takes the network from the key's prefix. A value
+    that disagrees with the key makes the client sign and link for a network the server is not on.
 
 ## Version note
 

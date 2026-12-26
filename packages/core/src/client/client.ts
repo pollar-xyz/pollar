@@ -108,6 +108,7 @@ import { defaultKeyManager } from '../keys/factory';
 import type { KeyManager } from '../keys/types';
 import { timeoutController } from '../lib/abort';
 import { hashApiKey } from '../lib/api-key-hash';
+import { networkOfApiKey } from '../lib/api-key-network';
 import { createLogger, type PollarLogger } from '../lib/logger';
 import { redactBody, redactDeep } from '../lib/logging';
 import { randomUUID } from '../lib/random-uuid';
@@ -719,6 +720,11 @@ export class PollarClient {
   private _networkState: NetworkState = { step: 'idle' };
   private _networkStateListeners = new Set<(state: NetworkState) => void>();
   /**
+   * True while the network is the one the API key (or the default) gave, so the application config corrects it.
+   * A network the app chose, with `stellarNetwork` or `setNetwork()`, stays.
+   */
+  private _networkFollowsApp = true;
+  /**
    * Latched once the storage adapter degrades. We dedupe (the adapter only
    * fires once anyway) and use it to replay state to late-subscribers - same
    * pattern as `onAuthStateChange` replaying `_authState` on subscribe.
@@ -867,9 +873,11 @@ export class PollarClient {
     for (const provider of [oauthProvider('google'), oauthProvider('github'), emailProvider()]) {
       this._providers.set(provider.id, provider);
     }
+    // The server decides the network from the API key, and the key names it in its prefix.
+    const startNetwork = config.stellarNetwork ?? networkOfApiKey(config.apiKey) ?? 'testnet';
+    this._networkFollowsApp = config.stellarNetwork === undefined;
     // Seed built-in wallet adapters, then register config ones (override by type).
-    // Read the network from config (not getNetwork(), `_networkState` isn't set yet).
-    const albedoNet = (config.stellarNetwork ?? 'testnet') === 'mainnet' ? 'public' : 'testnet';
+    const albedoNet = startNetwork === 'mainnet' ? 'public' : 'testnet';
     for (const adapter of [new FreighterAdapter(), new AlbedoAdapter(albedoNet)] as WalletAdapter[]) {
       this._walletAdapters.set(adapter.type, adapter);
     }
@@ -939,7 +947,7 @@ export class PollarClient {
       simulateProgramCall: (params) => this._simulateSolanaProgramCall(params),
     };
 
-    this._networkState = { step: 'connected', network: config.stellarNetwork ?? 'testnet' };
+    this._networkState = { step: 'connected', network: startNetwork };
 
     if (!isClientRuntime) {
       warnServerSide('constructor');
@@ -2742,6 +2750,7 @@ export class PollarClient {
   }
 
   setNetwork(network: StellarNetwork): void {
+    this._networkFollowsApp = false;
     this._setNetworkState({ step: 'connected', network });
   }
 
@@ -5449,6 +5458,7 @@ export class PollarClient {
     try {
       const { data, error } = await this._api.GET('/applications/config');
       if (!data || error) return null;
+      this._followAppNetwork(data.content);
       return data.content;
     } catch (err) {
       // `_logHttp` only sees requests that got a response; a blocked or failed one lands here.
@@ -7423,6 +7433,15 @@ export class PollarClient {
     return this.getNetwork() === 'mainnet'
       ? 'Public Global Stellar Network ; September 2015'
       : 'Test SDF Network ; September 2015';
+  }
+
+  /** The application's own network replaces the one read from the key when the two differ. */
+  private _followAppNetwork(config: unknown): void {
+    if (!this._networkFollowsApp) return;
+    const network = (config as { application?: { network?: unknown } } | null)?.application?.network;
+    if ((network === 'mainnet' || network === 'testnet') && network !== this.getNetwork()) {
+      this._setNetworkState({ step: 'connected', network });
+    }
   }
 
   private _setNetworkState(next: NetworkState): void {

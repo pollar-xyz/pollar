@@ -204,6 +204,10 @@ export interface PollarSupportContact {
 }
 
 export interface PollarClientConfig {
+  /**
+   * @deprecated Not needed: the network is the API key's (`pub_mainnet_...` or `pub_testnet_...`), confirmed by the
+   * application config when it loads. A value passed here still wins over both.
+   */
   stellarNetwork?: StellarNetwork;
   baseUrl?: string;
   apiKey: string;

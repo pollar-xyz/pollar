@@ -60,11 +60,27 @@
 >   unused auth types are removed.
 > - A card number or a CVC copied from the card modal leaves the clipboard
 >   after 60 seconds.
+> - The client's network is the API key's: an app with a `pub_mainnet_` key
+>   and no `stellarNetwork` reads `mainnet` from `getNetwork()` and
+>   `usePollar().network`, where it read `testnet`. `stellarNetwork` is
+>   deprecated.
 > - `useCosign().loaded` stays false after a failed read (`loadFailed` says
 >   so), and the co-sign prompt stays open on one.
 > - The wallet adapters at `0.12.1` require `@pollar/core@^0.12.1`, and the kit
 >   adapter `@creit.tech/stellar-wallets-kit@^2.2.0`.
 
+- **The network comes from the API key; `stellarNetwork` is deprecated.** The
+  client starts on the network its key names (`pub_mainnet_...` is mainnet,
+  `pub_testnet_...` is testnet), which is the one the server uses for that key,
+  and follows `application.network` when the application config loads and
+  says otherwise. An app with a mainnet key that did not pass
+  `stellarNetwork` was on `testnet` on the client: `usePollar().network`, the
+  explorer links, the passphrase handed to an external wallet and the Solana
+  chain handed to a wallet adapter were testnet's while the server worked on
+  mainnet. `stellarNetwork` stays in `PollarClientConfig` as an optional
+  deprecated field, and a value passed there, or a `setNetwork()` call, still
+  wins over the key and the config. A key without one of the two prefixes
+  starts on `testnet`, as before.
 - **Texts: a fee the network refuses says so, and the history names its
   operations in English.** `TX_INSUFFICIENT_FEE` reads "The network fee was
   too low for the network right now. Please try again." in the three
@@ -221,7 +237,8 @@
   call now refuses a request whose label is not its own (`sendPayment` wants
   `transfer`, `swapSolana` `swap`, `solana.callProgram` `program_call`, Earn
   its deposit or withdrawal), with `SDK_COSIGN_VERIFICATION_FAILED`. A Polygon
-  request whose `gas * maxFeePerGas` passes 2 POL is refused: the device read
+  request whose `gas * maxFeePerGas` passes 0.5 POL, the cap custody builds
+  under, is refused: the device read
   both numbers and bounded neither, so a request could burn the wallet's POL
   in fees while its call matched. In a Solana transfer the rent of the
   recipient's token account must come from the fee payer or the sender. A hex

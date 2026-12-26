@@ -91,7 +91,7 @@ calls `client.cosign.verify()` itself can read the new `partial` on a passing
 result: the payload matches its hash, but its summary may not be all it does.
 A request is also held to the kind of call that opened it (a transfer cannot
 be answered with a request labelled as a swap or a program call), a Polygon
-request to a fee of at most 2 POL, and `recognizedSetupRequest()` answers
+request to a fee of at most 0.5 POL, and `recognizedSetupRequest()` answers
 `ok: false` for a `change_trust` that removes a trustline. An app that votes
 requests itself under `cosignManual` sees those as a failed `verify()`.
 
@@ -139,6 +139,16 @@ app that mounts one in a screen of its own. The types `AuthProviderProps`,
 component of the package took, are removed too: an app that used one declares
 it. `npx @pollar/migrate` lists every such import
 (`react-native-demo-removed`).
+
+The client takes its network from the API key: `pub_mainnet_...` starts on
+mainnet, `pub_testnet_...` on testnet, and the application config confirms it
+when it loads. Remove `stellarNetwork` from the client config: it is
+deprecated and no longer needed. A value left there still wins, so an app that
+passes the network of its key sees no change. An app with a mainnet key that
+never passed it read `'testnet'` from `getNetwork()` and `usePollar().network`
+and now reads `'mainnet'`: explorer links and the network handed to an
+external wallet follow. Code that compared `network` with `'testnet'` to tell
+that case apart can go.
 
 `useCosign().loaded` (web) is true only after a read of the pending requests
 that succeeded; a failed read sets the new `loadFailed` and leaves `loaded`
