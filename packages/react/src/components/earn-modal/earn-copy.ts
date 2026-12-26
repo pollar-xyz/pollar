@@ -33,6 +33,7 @@ export const EARN_COPY: Record<
     selectOpportunity: string;
     invalidAmount: string;
     exceedsWallet: string;
+    balanceUnavailable: string;
     exceedsPosition: string;
     trustlineFailed: (code: string, details: string) => string;
     approveTrustline: (code: string) => string;
@@ -82,6 +83,7 @@ export const EARN_COPY: Record<
     selectOpportunity: 'Select a vault or pool',
     invalidAmount: 'Enter a valid amount',
     exceedsWallet: 'Amount exceeds your wallet balance',
+    balanceUnavailable: 'Balance unavailable',
     exceedsPosition: 'Amount exceeds your position',
     trustlineFailed: (code, details) => `Trustline for ${code} failed: ${details}`,
     approveTrustline: (code) => `Approve the ${code} trustline, then deposit.`,
@@ -131,6 +133,7 @@ export const EARN_COPY: Record<
     selectOpportunity: 'Selecciona una bóveda o un pool',
     invalidAmount: 'Ingresa un monto válido',
     exceedsWallet: 'El monto supera el saldo de tu billetera',
+    balanceUnavailable: 'Saldo no disponible',
     exceedsPosition: 'El monto supera tu posición',
     trustlineFailed: (code, details) => `No se pudo crear la trustline de ${code}: ${details}`,
     approveTrustline: (code) => `Aprueba la trustline de ${code} y luego deposita.`,
@@ -180,6 +183,7 @@ export const EARN_COPY: Record<
     selectOpportunity: 'Selecione um cofre ou pool',
     invalidAmount: 'Digite um valor válido',
     exceedsWallet: 'O valor excede o saldo da sua carteira',
+    balanceUnavailable: 'Saldo indisponível',
     exceedsPosition: 'O valor excede a sua posição',
     trustlineFailed: (code, details) => `Não foi possível criar a trustline de ${code}: ${details}`,
     approveTrustline: (code) => `Aprove a trustline de ${code} e depois deposite.`,

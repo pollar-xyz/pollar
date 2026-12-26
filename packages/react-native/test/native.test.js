@@ -176,6 +176,35 @@ test('native cards opener renders the cards modal and clears it when the session
   expect(view.queryByText('Cards are not available for this app.')).toBeNull();
 });
 
+test('a failed read of the card steps is a load error with a retry, and a server without the route has no steps', async () => {
+  const failure = (body) => Object.assign(new Error('failed'), { name: 'PollarApiError', code: body.code ?? 'failed', body });
+  const client = fakeClient();
+  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 'cards' } };
+  client.getCardProviders = jest.fn(async () => [
+    { id: 'issuer', name: 'Card', available: true, fundingAssets: ['USDC'], supports: {} },
+  ]);
+  client.getCardHolder = jest.fn(async () => null);
+  client.getCardRequirements = jest
+    .fn()
+    .mockRejectedValueOnce(failure({ code: 'INTERNAL_SERVER_ERROR', httpStatus: 500 }))
+    .mockRejectedValueOnce(failure({ httpStatus: 404 }));
+  function CardsProbe() {
+    const p = usePollar();
+    return <ActionButton title="Open cards" onPress={p.openCardModal} />;
+  }
+  const view = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <CardsProbe />
+    </PollarProvider>,
+  );
+  await act(async () => fireEvent.press(view.getByText('Open cards')));
+  await waitFor(() => expect(view.getByText('Try again')).toBeTruthy());
+  expect(view.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(0);
+  await act(async () => fireEvent.press(view.getByText('Try again')));
+  await waitFor(() => expect(client.getCardRequirements).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(view.queryByText('Try again')).toBeNull());
+  expect(view.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(0);
+});
 test('earn provider changes clear old opportunities and block choices during loading', async () => {
   const client = fakeClient();
   client.getEarnProviders.mockResolvedValue(['blend', 'defindex']);

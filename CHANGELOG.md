@@ -69,6 +69,21 @@
 > - The wallet adapters at `0.12.1` require `@pollar/core@^0.12.1`, and the kit
 >   adapter `@creit.tech/stellar-wallets-kit@^2.2.0`.
 
+- **A retried request keeps its budget, the card modal tells "no steps" from
+  "could not read", and Earn does not deposit against a balance it could not
+  read.** The request the client sends again by itself after a DPoP nonce
+  challenge or a refused proof waits as long as the first attempt was allowed
+  to: a login, a ramp quote or order, a registry check, a registration or a
+  co-sign vote fell back to the 10s default there, and only a submit, a KYC
+  start and a ramp signature kept theirs. Starting a card funding has 30s, as
+  the server reads the wallet, builds and sends before it answers. In the
+  card modal, web and React Native, a failed read of the provider's steps is
+  a load error with "Try again", where any failure read as "no steps" and the
+  sign-up went on without them; only a server without the steps route (a 404
+  that names no code) means none, and the error
+  `client.getCardRequirements()` throws carries `body.httpStatus`.
+  `<EarnModal>` blocks a deposit while the asset's balance could not be read
+  and says "Balance unavailable"; a balance not read yet still blocks nothing.
 - **The network comes from the API key; `stellarNetwork` is deprecated.** The
   client starts on the network its key names (`pub_mainnet_...` is mainnet,
   `pub_testnet_...` is testnet), which is the one the server uses for that key,
@@ -1582,6 +1597,10 @@ SDK_WALLET_RECOVERY_REQUIRED` when a co-signed wallet without a recovery
   `AccountOnboarding`, `KycPreview` or one of the four removed auth types from
   `@pollar/react-native` is the finding `react-native-demo-removed`, to do by
   hand.
+- **An app between 0.7.2 and 0.11.4 is told about `awaiting_cosign`.** The
+  step is a finding of its own, `transaction-state-awaiting-cosign` (since
+  0.11.5), for a `switch` over `tx.step` with no `default` and no such case.
+  `transaction-state-steps` names the 0.7.2 steps only.
 - The export list imports are checked against is the 0.12.1 one, and the JSON
   result says `"to": "0.12.1"`.
 - The `pollar-upgrade` skill runs its verification pass with `--from`: once the

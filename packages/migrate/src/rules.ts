@@ -40,6 +40,7 @@ export const RULES = {
   kitNetwork: rule('stellar-wallets-kit-network', '0.8.0', 'error', 'external-wallets'),
   customAdapter: rule('custom-wallet-adapter', '0.10.0', 'warning', 'external-wallets'),
   txSteps: rule('transaction-state-steps', '0.7.2', 'warning', 'transactions'),
+  txStepCosign: rule('transaction-state-awaiting-cosign', '0.11.5', 'warning', 'transactions'),
   balanceNullable: rule('balance-nullable', '0.11.1', 'warning', 'balances'),
   trustlineSponsored: rule('trustline-sponsored-flag', '0.11.1', 'error', 'trustlines'),
   kycPolling: rule('kyc-poll-status', '0.11.4', 'info', 'kyc'),
@@ -409,8 +410,15 @@ export function scanSource(file: string, text: string): FileScan {
           add(
             RULES.txSteps,
             node,
-            '`TransactionState` has more steps since 0.7.2 (`signed`, `submitting`, `submitted`, `signing-submitting`, `building-signing-submitting`) and `awaiting_cosign` since 0.11.5. Add the cases or a `default` branch.',
+            '`TransactionState` has more steps since 0.7.2 (`signed`, `submitting`, `submitted`, `signing-submitting`, `building-signing-submitting`). Add the cases or a `default` branch.',
           );
+          if (!cases.includes('awaiting_cosign')) {
+            add(
+              RULES.txStepCosign,
+              node,
+              '`TransactionState` has the step `awaiting_cosign` since 0.11.5: a co-signed wallet waits there for the approval on the device. Add the case or a `default` branch.',
+            );
+          }
         }
       }
     }

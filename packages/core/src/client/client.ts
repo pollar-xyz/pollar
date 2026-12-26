@@ -608,6 +608,8 @@ export class PollarClient {
    * / 401 refresh) must rebuild the request from scratch instead of cloning.
    */
   private _requestBodyCache = new WeakMap<Request, ArrayBuffer>();
+  /** The budget a request asked for in `x-pollar-timeout-ms`, kept for the retry `_retryRequest` sends by itself. */
+  private _requestBudgetMs = new WeakMap<Request, number>();
   /** Singleton in-flight refresh - concurrent 401s coalesce into one /auth/refresh call. */
   private _refreshPromise: Promise<void> | null = null;
   /**
@@ -1190,6 +1192,8 @@ export class PollarClient {
     const self = this;
     this._api.use({
       onRequest: async ({ request }: { request: Request }) => {
+        const budgetMs = Number(request.headers.get('x-pollar-timeout-ms'));
+        if (Number.isFinite(budgetMs) && budgetMs > 0) self._requestBudgetMs.set(request, budgetMs);
         request.headers.set('x-pollar-api-key', self.apiKey);
         request.headers.set('x-pollar-sdk', SDK_CLIENT_HEADER);
         // The refresh is not activity: counting it would keep an idle client
@@ -1618,20 +1622,12 @@ export class PollarClient {
       // retried fetch would ignore aborts and could write state after teardown.
       signal: originalRequest.signal,
     });
-    // Bound this retry too: it calls `fetch` directly, bypassing the
-    // timeout/retry wrapper openapi-fetch is configured with, so without this a
-    // stalled nonce-retry would hang forever. The
-    // submit-family endpoints get the longer submit budget (the per-request
-    // `x-pollar-timeout-ms` header was already stripped upstream, so key off the
-    // URL here); otherwise a first-submit-after-login nonce retry would fall
-    // back to the 10s default and could cut a submit that is actually working.
-    // KYC session creation waits on the vendor, and a ramp leg's signature on the leg the server
-    // runs before it answers: both get the same budget.
-    const isSubmit =
-      /\/(tx\/(submit|sign-and-send|build-sign-submit)|kyc\/start|ramps\/orders\/[^/]+\/legs\/\d+\/signature)(\?|$)/.test(
-        originalRequest.url,
-      );
-    return fetchWithTimeout(retried, isSubmit ? this._submitTimeoutMs : this._requestTimeoutMs, this._fetch);
+    // Bound this retry too: it calls `fetch` directly, bypassing the timeout/retry wrapper openapi-fetch is
+    // configured with. It waits as long as the first attempt was allowed to: a call that asked for a longer budget
+    // (a submit, a login, a provider or chain call the server makes before it answers) keeps it here, where the
+    // transport has already stripped the header that carried it.
+    const budgetMs = this._requestBudgetMs.get(originalRequest) ?? this._requestTimeoutMs;
+    return fetchWithTimeout(retried, budgetMs, this._fetch);
   }
 
   // --- Refresh (race-safe singleton) ---------------------------------------

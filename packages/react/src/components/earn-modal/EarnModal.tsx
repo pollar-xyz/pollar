@@ -371,8 +371,9 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
         : copy.confirm;
 
   // Over-spend guard: deposit can't exceed the wallet's available balance;
-  // withdraw can't exceed the position. Skipped when the figure is not known:
-  // not read yet (`undefined`) or unreadable (`null`), so neither blocks an amount.
+  // withdraw can't exceed the position. A balance not read yet (`undefined`) blocks nothing. One that could not
+  // be read (`null`) blocks the deposit: an amount nobody could check does not go through.
+  const balanceUnreadable = tab === 'deposit' && walletAvailable === null;
   const parsedAmount = parseFloat(amount);
   const exceedsAvailable =
     tab === 'deposit'
@@ -387,6 +388,7 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
     !!amount &&
     parsedAmount > 0 &&
     !exceedsAvailable &&
+    !balanceUnreadable &&
     !providersLoading &&
     !loadingOpps;
 
@@ -410,6 +412,10 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
     const parsed = parseFloat(amount);
     if (!amount || isNaN(parsed) || parsed <= 0) {
       setFormError(copy.invalidAmount);
+      return;
+    }
+    if (balanceUnreadable) {
+      setFormError(copy.balanceUnavailable);
       return;
     }
     if (tab === 'deposit' && walletAvailable != null && parsed > parseFloat(walletAvailable)) {
@@ -757,6 +763,7 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
             />
 
             {formError && <div className="pollar-modal-error">{formError}</div>}
+            {balanceUnreadable && !formError && <div className="pollar-modal-error">{copy.balanceUnavailable}</div>}
 
             {depositNeedsTrustline && selectedOpportunity && (
               <div className="pollar-swap-trustline-notice">{copy.trustlineNotice(assetCode)}</div>

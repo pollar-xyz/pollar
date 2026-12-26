@@ -36,7 +36,14 @@ import { RequirementFormModal } from '../requirement-form-modal/RequirementFormM
 import { BRIDGE_COPY } from '../bridge-modal/bridge-copy';
 import { signStepWithWallet } from '../bridge-modal/BridgeModal';
 import { CARD_COPY, CREDIT_DELAYED, fundingProblemText, type CardCopy } from './card-copy';
-import { blockedStepMessage, cardStage, pendingFromRequirement, requiredCardStep, type PendingCardStep } from './card-kyc';
+import {
+  blockedStepMessage,
+  cardStage,
+  noCardStepsRoute,
+  pendingFromRequirement,
+  requiredCardStep,
+  type PendingCardStep,
+} from './card-kyc';
 import { useInlineConfirmation } from '../../useInlineConfirmation';
 import { InlineConfirm } from '../confirm-modal/InlineConfirm';
 
@@ -218,7 +225,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
 
   const [providers, setProviders] = useState<CardProvider[] | null>(null);
   const [holder, setHolder] = useState<CardHolder | null | undefined>(undefined);
-  // undefined while loading; null when the read failed, whatever the cause: the flow then shows no platform steps.
+  // undefined while loading and after a read that failed; null when the server has no steps route.
   const [requirements, setRequirements] = useState<CardRequirements | null | undefined>(undefined);
   const [pendingStep, setPendingStep] = useState<PendingCardStep | null>(null);
   const stepAttempt = useRef<PendingCardStep | null>(null);
@@ -286,13 +293,15 @@ export function CardModal({ onClose, initial }: CardModalProps) {
     return h;
   }, [getClient]);
 
+  // Null only when the server has no steps route; any other failed read throws.
   const loadRequirements = useCallback(
     async (cardProviderId: string) => {
       try {
         const r = await getClient().getCardRequirements({ cardProviderId });
         if (mounted.current) setRequirements(r);
         return r;
-      } catch {
+      } catch (e) {
+        if (!noCardStepsRoute(e)) throw e;
         if (mounted.current) setRequirements(null);
         return null;
       }
@@ -400,7 +409,10 @@ export function CardModal({ onClose, initial }: CardModalProps) {
 
   async function afterStep() {
     if (!provider) return;
-    const [h, r] = await Promise.all([loadHolder(), loadRequirements(provider.id)]);
+    const [h, r] = await Promise.all([loadHolder(), loadRequirements(provider.id)]).catch((e) => {
+      if (mounted.current) setLoadFailed(true);
+      throw e;
+    });
     if (h?.kycStatus === 'APPROVED') await loadCardData();
     if (r?.next && !blockedStepMessage(r.next, copy.blocked)) openStep(pendingFromRequirement(provider.id, r.next));
   }
@@ -720,7 +732,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
           </View>
 
           <ScrollView style={{ maxHeight: 520 }} keyboardShouldPersistTaps="handled">
-            {loading && (
+            {loading && !loadFailed && (
               <View style={styles.loadingBox}>
                 <ActivityIndicator size="large" color={accentColor} />
               </View>

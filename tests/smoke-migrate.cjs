@@ -217,6 +217,51 @@ assert.ok(
   'an app already on 0.12.1 has made the change',
 );
 
+// `awaiting_cosign` came in 0.11.5: an app between 0.7.2 and 0.11.4 already handles the 0.7.2 steps and is
+// told about that one alone; a switch that has the case, or a default, is left alone.
+const TX_SWITCH_APP = `import { usePollar } from '@pollar/react';
+export function label(tx: ReturnType<typeof usePollar>['tx']) {
+  switch (tx.step) {
+    case 'building':
+      return 'Building';
+    case 'signing':
+      return 'Signing';
+  }
+  switch (tx.step) {
+    case 'building':
+      return 'Building';
+    case 'awaiting_cosign':
+      return 'Approve on your device';
+  }
+  switch (tx.step) {
+    case 'signing':
+      return 'Signing';
+    default:
+      return '';
+  }
+}
+`;
+const txSwitch = project({
+  'package.json': '{ "dependencies": { "@pollar/core": "^0.11.4", "@pollar/react": "^0.11.4" } }',
+  'src/label.ts': TX_SWITCH_APP,
+});
+const stepFindings = (from) =>
+  migrate({ root: txSwitch, ...(from ? { from } : {}) })
+    .findings.filter((f) => f.rule.startsWith('transaction-state'))
+    .map((f) => [f.rule, f.line]);
+assert.deepEqual(stepFindings(), [['transaction-state-awaiting-cosign', 3]], 'an app on 0.11.4 hears about awaiting_cosign');
+assert.deepEqual(stepFindings('0.8.0'), [['transaction-state-awaiting-cosign', 3]]);
+assert.deepEqual(stepFindings('0.11.5'), [], 'an app on 0.11.5 has the step');
+assert.deepEqual(
+  stepFindings('0.7.0'),
+  [
+    ['transaction-state-steps', 3],
+    ['transaction-state-awaiting-cosign', 3],
+    ['transaction-state-steps', 9],
+  ],
+  'an app before 0.7.2 hears about both, each once',
+);
+
 // A headless app (no provider to render the prompt) is told to answer confirmations.
 const headless = project({
   'package.json': '{ "dependencies": { "@pollar/core": "^0.11.5" } }',
