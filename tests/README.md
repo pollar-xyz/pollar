@@ -407,8 +407,10 @@ the user saw; an action that changed is refused before anything is signed; and
 
 The options `openBridgeModal` takes in `@pollar/react`: the modal opens on the
 direction and amount given, a direction the user cannot bridge in falls back to
-the first one offered, opening on none after some leaves nothing behind, and
-`onSuccess` hears the USDC arrive once.
+the first one offered, opening on none after some leaves nothing behind,
+`onSuccess` hears the USDC arrive once, the card has a width of its own in the
+bundled stylesheet, and the balance is read when the modal opens and is the
+bridged USDC's, by issuer.
 
 #### `smoke-rn-bridge-modal.cjs`
 
@@ -522,16 +524,18 @@ and core does not.
 
 The React RampWidget: route, quote, the fields a quote asks for, the order with
 its QR, an explicit Authorize, resuming a pending order, an app out of credits,
-the options `openRampModal` takes, country names in the modal's language, and a
-language that changes at runtime.
+the options `openRampModal` takes, country names in the modal's language, a
+list that closes when a country is picked, a cancelled order titled as
+cancelled, and a language that changes at runtime.
 
 #### `smoke-modal-options.cjs`
 
 The options the React `open*Modal` actions take, through the real provider: the
 send, swap, earn, receive, history and card modals open on them, an option the
 app or wallet cannot use falls back to the default, opening on none after some
-leaves nothing behind, a swap token that loads late is still picked, and
-`onSuccess` / `onFunded` hear the outcome once.
+leaves nothing behind, a swap token that loads late is still picked, a Stellar
+swap draws what is sold and the least that arrives in its confirmation and its
+outcome, and `onSuccess` / `onFunded` hear the outcome once.
 
 #### `smoke-host-modal-portal.cjs`
 

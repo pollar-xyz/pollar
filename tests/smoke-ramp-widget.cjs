@@ -1007,6 +1007,43 @@ async function findRoutes(ui, calls) {
     client.destroy();
   }
 
+  // --- A cancelled order is titled as cancelled, not by the step it never reached ---
+  {
+    const failure = {
+      code: 'ORDER_CANCELLED',
+      legIndex: 0,
+      retryable: false,
+      resolutionOwner: 'END_USER',
+      resolutionAction: 'start_again',
+      detail: 'cancelled by the actor',
+    };
+    const cancelled = order(null, {
+      state: 'failed',
+      failure,
+      nextPollAfter: null,
+      legs: [{ ...order(null).legs[0], status: 'FAILED', failure }],
+    });
+    // The step it stopped on is the payment, which the user never made.
+    let current = order(qrAction);
+    const { client } = fixtureClient({
+      listRampOrders: async () => ({ orders: [current], nextCursor: null }),
+      getRampOrder: async () => current,
+      cancelRampOrder: async () => (current = cancelled),
+    });
+    const ui = await mount(client);
+    await ui.click(ui.button('Resume purchase'));
+    const title = () => ui.container.querySelector('.pollar-ramp-screen-title');
+    assert.match(title().textContent, /^Pay /, 'a running order is titled by its step');
+    await ui.click(ui.container.querySelector('button[aria-label="Close"]'));
+    await ui.click(ui.button('Cancel the order'));
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    assert.equal(title().textContent, 'The order was cancelled.');
+    assert.equal(title().getAttribute('data-status'), 'failed');
+    assert.equal(ui.container.querySelectorAll('.pollar-ramp-field-error').length, 0, 'said once');
+    await ui.unmount();
+    client.destroy();
+  }
+
   // --- An order that failed on a changed price is quoted again from the order itself; a held one never is ---
   {
     const failure = {
@@ -1641,6 +1678,27 @@ async function findRoutes(ui, calls) {
       'the default country stays the first route',
     );
     assert.equal(label(), 'Country');
+
+    // The picker sits in a <label>, and a browser passes a click on an option on to the label's field as a click
+    // of its own, unless the click is cancelled. React has closed the list by then, so that second click would
+    // open it again. jsdom does not pass it on (the list has a tabindex), so the cancelling is what is checked.
+    const country = () => document.body.querySelector('#pollar-ramp-country');
+    const option = (name) =>
+      [...document.body.querySelectorAll('[role="option"] .pollar-select-option-label')].find((o) => o.textContent === name);
+    for (const [name, code] of [
+      ['Argentina', 'AR'],
+      ['Bolivia', 'BO'],
+    ]) {
+      await act(async () => country().click());
+      assert.ok(option(name).closest('label'), 'the list is inside the label');
+      const click = new window.MouseEvent('click', { bubbles: true, cancelable: true });
+      await act(async () => option(name).dispatchEvent(click));
+      assert.equal(click.defaultPrevented, true, 'the pick is not passed on to the field');
+      assert.equal(country().dataset.value, code, 'the country picked');
+      assert.equal(country().getAttribute('aria-expanded'), 'false', 'the list closes on the pick');
+      assert.equal(document.body.querySelector('[role="listbox"]'), null);
+    }
+
     await render('es-BO');
     assert.deepEqual(await options(), ['Argentina', 'Bolivia']);
     assert.equal(label(), 'País', 'the open widget follows the new language prop');
@@ -1666,7 +1724,7 @@ async function findRoutes(ui, calls) {
   }
 
   console.log(
-    'Ramp widget v3: route, quote, details, order, QR, Stellar and Solana wallet signing, verification step, a held route picked on the amount screen, trustline, wallet creation, no chains, resume, open orders, QR window, receive amount, approvals, retry, a new quote from a failed order, a failed load of the routes, account approval resume, lapsed quotes, missing payment code, JPEG QR, provider KYC note, closed QR, hosted payment, 402, openRampModal seeds, country names and a runtime language passed.',
+    'Ramp widget v3: route, quote, details, order, QR, Stellar and Solana wallet signing, verification step, a held route picked on the amount screen, trustline, wallet creation, no chains, resume, open orders, QR window, receive amount, approvals, retry, a new quote from a failed order, a failed load of the routes, account approval resume, lapsed quotes, missing payment code, JPEG QR, provider KYC note, closed QR, hosted payment, 402, openRampModal seeds, country names, a list that closes on the pick and a runtime language passed.',
   );
 })().catch((error) => {
   console.error(error);

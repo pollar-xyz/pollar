@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
 import { oneOf, seededAmount } from '../../modal-options';
+import { knownTokenCode } from '../../constants';
 import { modalChrome } from '../modal-theme';
 import '../shared.css';
 import './BridgeModal.css';
@@ -172,9 +173,16 @@ export function BridgeModal({ onClose, initial }: BridgeModalProps) {
 
   const balance = useMemo(() => {
     if (walletBalance.step !== 'loaded' || !fromChain) return null;
-    const usdc = walletBalance.data.balances.find((b) => (b.chain ?? 'STELLAR') === fromChain && b.code === 'USDC');
+    const rows = walletBalance.data.balances.filter((b) => (b.chain ?? 'STELLAR') === fromChain && b.code === 'USDC');
+    // Anyone can issue a "USDC": the one the bridge moves is told by its issuer, mint or contract.
+    const usdc = rows.find((b) => knownTokenCode(fromChain, b.issuer) === 'USDC') ?? rows[0];
     return usdc ? (usdc.available ?? usdc.balance) : '0';
   }, [walletBalance, fromChain]);
+
+  // Nothing reads the balance before a modal asks for it.
+  useEffect(() => {
+    void refreshWalletBalance();
+  }, [refreshWalletBalance]);
 
   const amountValid = AMOUNT.test(amount) && Number(amount) > 0;
   const overBalance = amountValid && balance !== null && Number(amount) > Number(balance);

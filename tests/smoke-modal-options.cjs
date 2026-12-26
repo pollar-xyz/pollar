@@ -246,6 +246,81 @@ const assetShown = () => document.querySelector('.pollar-send-asset-selector')?.
     client.destroy();
   }
 
+  // --- A Stellar swap: the confirmation and the outcome draw what is sold and the least that arrives ---
+  {
+    const usdc = { type: 'credit_alphanum4', code: 'USDC', issuer: USDC_ISSUER };
+    // A contract call: its own details name a contract and a method, and neither side of the swap.
+    const quote = {
+      provider: 'aquarius',
+      sellAsset: { type: 'native' },
+      buyAsset: usdc,
+      amountIn: '1',
+      amountOut: '0.1',
+      minReceived: '0.0995',
+      priceImpactPct: '0.00',
+      route: { hops: ['XLM', 'USDC'] },
+      build: { operation: 'invoke_contract', params: { contractId: 'CROUTER', method: 'swap', args: [] } },
+    };
+    let pushConfirmations = () => {};
+    let pushTx = () => {};
+    const ask = (request) =>
+      new Promise((resolve) => {
+        const confirm = () => {
+          pushConfirmations([]);
+          resolve();
+        };
+        pushConfirmations([{ id: request.operation, kind: 'build_sign_submit', network: 'STELLAR', ...request, confirm }]);
+      });
+    const { client } = fixture({
+      getSwapConfig: async () => ['aquarius'],
+      getSolanaSwapOptions: async () => ({ venues: [], destinationChains: [] }),
+      getSwapTokens: async () => [],
+      getSwapQuote: async () => [quote],
+      // What core's swap does for a custodial wallet: the trustline asks first, then the build.
+      swap: async (accepted) => {
+        await ask({ operation: 'change_trust', details: { asset: usdc } });
+        await ask({ operation: accepted.build.operation, details: accepted.build.params });
+        pushTx({ step: 'success', hash: 'hash-swap' });
+        return { status: 'success', hash: 'hash-swap' };
+      },
+    });
+    client.onConfirmationRequest = (cb) => {
+      pushConfirmations = cb;
+      cb([]);
+      return () => {};
+    };
+    const subscribeTx = client.onTransactionStateChange;
+    client.onTransactionStateChange = (cb) => {
+      pushTx = cb;
+      return subscribeTx(cb);
+    };
+    client.onEnabledAssetsStateChange = (cb) => {
+      cb({ step: 'loaded', data: { assets: balances.filter((b) => b.chain === 'STELLAR') } });
+      return () => {};
+    };
+    const ui = await mount(client);
+    await ui.open('openSwapModal', { sell: 'XLM', buy: 'USDC', amount: '1' });
+    await act(async () => new Promise((r) => setTimeout(r, 500)));
+    await ui.click(document.querySelector('.pollar-modal-actions .pollar-btn-primary'));
+    const review = () => document.querySelector('.pollar-tx-review')?.textContent ?? '';
+    const title = () => document.querySelector('.pollar-swap-modal .pollar-modal-title')?.textContent ?? '';
+    assert.match(title(), /USDC/, 'the trustline asks first, as itself');
+    assert.doesNotMatch(review(), /0\.0995/, 'and is not drawn as the swap');
+    await ui.click(ui.button('Confirm'));
+    assert.equal(title(), 'Swap XLM for USDC', 'the confirmation names both assets');
+    assert.match(review(), /1\s*XLM/, 'what is sold');
+    assert.match(review(), /at least\s*0\.0995\s*USDC/, 'the least that arrives');
+    await ui.click(ui.button('Confirm'));
+    assert.equal(title(), 'Swap XLM for USDC', 'the outcome keeps the title');
+    assert.match(review(), /1\s*XLM/);
+    assert.match(review(), /0\.0995\s*USDC/, 'and both sides');
+    await ui.click(ui.button('Show details'));
+    assert.match(review(), /Aquarius/, 'the venue in the details');
+    assert.match(review(), /hash-swap/, 'with the hash');
+    await ui.unmount();
+    client.destroy();
+  }
+
   // --- Earn on Solana: the network option, APY after fees, an action the opportunity does not take ---
   {
     const withdrawals = [];
@@ -589,7 +664,7 @@ const assetShown = () => document.querySelector('.pollar-send-asset-selector')?.
   }
 
   console.log(
-    'Modal options: send (prefill, fallback, reset, onSuccess once), earn (provider, opportunity, tab, amount, fallback), receive and history (chain, fallback), swap (assets, late catalog, amount), Solana earn (network, APY after fees, actions), swap toward Polygon (destination, fees, delivery), card (fund panel, onFunded, an approval that ends on the card, terms without a placeholder link, a failed read of the steps), earn against an unreadable balance passed.',
+    'Modal options: send (prefill, fallback, reset, onSuccess once), earn (provider, opportunity, tab, amount, fallback), receive and history (chain, fallback), swap (assets, late catalog, amount), a Stellar swap (both sides in the confirmation and the outcome), Solana earn (network, APY after fees, actions), swap toward Polygon (destination, fees, delivery), card (fund panel, onFunded, an approval that ends on the card, terms without a placeholder link, a failed read of the steps), earn against an unreadable balance passed.',
   );
 })().catch((error) => {
   console.error(error);

@@ -233,7 +233,17 @@ async function unmount() {
       getSwapConfig: async () => ['soroswap', 'aquarius'],
       getSwapQuote: async (params) => {
         stellarQuotes.push(params);
-        return [{ provider: 'aquarius', amountOut: '1' }];
+        return [
+          {
+            provider: 'aquarius',
+            sellAsset: params.sellAsset,
+            buyAsset: params.buyAsset,
+            amountIn: params.amount,
+            amountOut: '1',
+            minReceived: '0.995',
+            build: { operation: 'invoke_contract', params: { contractId: 'CROUTER', method: 'swap', args: [] } },
+          },
+        ];
       },
       swap: async () => {
         ctx.tx = { step: 'success', hash: 's1' };
@@ -261,6 +271,10 @@ async function unmount() {
     await press('Confirm swap via aquarius');
     await show(SwapPanel, { initial });
     assert.deepEqual(hashes, ['s1']);
+    // The venue's build is a contract call: the outcome is drawn from the quote, both sides of it.
+    assert.match(texts(), /Swap XLM for USDC/);
+    assert.match(texts(), /98\.5\s*XLM/, 'what was sold');
+    assert.match(texts(), /at least\s*0\.995\s*USDC/, 'the least that arrives');
     await unmount();
 
     ctx = context(stellar);

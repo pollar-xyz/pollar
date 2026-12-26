@@ -75,6 +75,32 @@
 > - The wallet adapters at `0.12.1` require `@pollar/core@^0.12.1`, and the kit
 >   adapter `@creit.tech/stellar-wallets-kit@^2.2.0`.
 
+- **A Stellar swap shows what is sold and the least that arrives, before the
+  confirmation and after it.** The swap modal of `@pollar/react` and the swap
+  panel of `@pollar/react-native` draw the review from the quote the user
+  accepted, whichever venue priced it: the asset and amount sold, the asset and
+  minimum received, the venue and each issuer in the details. A venue answers a
+  path payment, a contract call or a transaction of its own, and the
+  confirmation was drawn from that alone, with no assets and no amounts, and the
+  outcome was titled "Transaction" with only the hash. A trustline the swap adds
+  first still asks as itself. A `path_payment_strict_send` or
+  `path_payment_strict_receive` confirmed anywhere else (the provider's prompt,
+  a headless `onConfirmationRequest`) is reviewed as a swap too, with decimal
+  amounts.
+- **The web pickers close on a pick, the bridge modal has a width, and assets
+  with one code are told apart when sending.** In `@pollar/react`: a
+  `PollarSelect` inside a `<label>` (the ramp's country, fiat, asset and route,
+  the swap's assets, network and route, the bridge's chains) stayed open after a
+  mouse click on an option, because the browser passes that click on to the
+  label's field, which opened the list again; the list cancels it. The bridge
+  modal is 420px wide like its siblings, where it took the whole window; it
+  reads the balance when it opens, where "Balance" stayed a dash until another
+  modal had read it, and shows the USDC of the known issuer when the wallet
+  holds several assets with that code (React Native too); a click on its
+  "Amount" label focuses the amount, where it pressed Max. The Send modal's
+  asset list and field show a cropped issuer (`USDC · GA5Z...KZVN`) for assets
+  that share a code, as the swap does. A cancelled ramp order is titled "The
+  order was cancelled." in place of the step it never reached.
 - **A retried request keeps its budget, the card modal tells "no steps" from
   "could not read", and Earn does not deposit against a balance it could not
   read.** The request the client sends again by itself after a DPoP nonce

@@ -1,10 +1,13 @@
 // @pollar smoke test - openBridgeModal's options in @pollar/react: the modal
 // opens on the direction and amount given, a direction the user cannot bridge
 // in falls back to the first one offered, opening on none after some leaves
-// nothing behind, and onSuccess hears the USDC arrive once.
+// nothing behind, onSuccess hears the USDC arrive once, the card has a width
+// of its own and the balance of the bridged USDC is read and drawn.
 //
 // Run with `node tests/smoke-bridge-modal.cjs` after `npm run build`.
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { JSDOM } = require('jsdom');
 const dom = new JSDOM('<html><body></body></html>', { url: 'https://demo.test/' });
 for (const key of [
@@ -32,6 +35,8 @@ const h = React.createElement;
 const STELLAR = 'GBQ4ZKD7HMTNQOSWJRB7VP5PAKAQFGFUIGTDN2S4OOFE36QPLXZ2SRAN';
 const SOLANA = '9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin';
 const POLYGON = '0x1111111111111111111111111111111111111111';
+const CIRCLE_USDC = 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN';
+const OTHER_USDC = 'GDUKMGUGDZQK6YHYA5Z6AY2G4XDSZPSZ3SW5UN3ARVMO6QSRDWP5YLEX';
 
 const transfer = (overrides = {}) => ({
   id: 'bt-1',
@@ -70,17 +75,26 @@ function fixture() {
   client.getWallet = () => wallets[0];
   client.getWallets = () => wallets;
   client.cosign.recovery.status = async () => ({ required: false, configured: false });
+  // Nothing has read the balance when the modal opens: it shows once the modal asks for it.
+  let pushBalance = () => {};
   client.onWalletBalanceStateChange = (cb) => {
-    cb({
+    pushBalance = cb;
+    cb({ step: 'idle' });
+    return () => {};
+  };
+  client.refreshBalance = async () => {
+    calls.push(['refreshBalance']);
+    pushBalance({
       step: 'loaded',
       data: {
         balances: [
-          { chain: 'STELLAR', type: 'credit_alphanum4', code: 'USDC', balance: '50', available: '50' },
+          // A look-alike listed first: the bridge moves the USDC of the known issuer.
+          { chain: 'STELLAR', type: 'credit_alphanum4', code: 'USDC', issuer: OTHER_USDC, balance: '7', available: '7' },
+          { chain: 'STELLAR', type: 'credit_alphanum4', code: 'USDC', issuer: CIRCLE_USDC, balance: '50', available: '50' },
           { chain: 'POLYGON', type: 'token', code: 'USDC', balance: '9', available: '9', decimals: 6 },
         ],
       },
     });
-    return () => {};
   };
   Object.assign(client, {
     refreshWalletBalance: async () => {},
@@ -179,7 +193,23 @@ const button = (text) => [...document.querySelectorAll('button')].find((b) => b.
     'the seeded form is quoted',
   );
 
+  const balanceShown = () => document.querySelector('.pollar-bridge-balance')?.textContent ?? '';
+  assert.ok(
+    calls.some((c) => c[0] === 'refreshBalance'),
+    'the modal reads the balance when it opens',
+  );
+  assert.match(balanceShown(), /Balance 9/, 'the balance on the source chain');
+  assert.match(
+    fs.readFileSync(path.join(__dirname, '../packages/react/dist/index.css'), 'utf8'),
+    /\.pollar-bridge-modal\s*\{[^}]*max-width:\s*420px/,
+    'the card has a width of its own in the bundled stylesheet',
+  );
+  // The amount's label names the input: a click on it must not land on Max.
+  const amountLabel = document.querySelector('.pollar-bridge-modal label[for]');
+  assert.equal(document.getElementById(amountLabel.htmlFor), document.querySelector('.pollar-bridge-modal input'));
+
   await ui.open({ fromChain: 'SOLANA', toChain: 'STELLAR', amount: 'ten' });
+  assert.match(balanceShown(), /Balance 50/, 'the USDC of the known issuer, not the first row with that code');
   assert.deepEqual(selects(), ['STELLAR', 'SOLANA'], 'a source the user cannot bridge from falls back to the first');
   assert.equal(amount(), '', 'an amount that is not a decimal is left out');
 
@@ -199,7 +229,7 @@ const button = (text) => [...document.querySelectorAll('button')].find((b) => b.
 
   await ui.unmount();
   client.destroy();
-  console.log('Bridge modal options: direction, amount, fallbacks, reset and onSuccess once passed.');
+  console.log('Bridge modal: direction, amount, fallbacks, reset, onSuccess once, its width and the balance passed.');
 })().catch((error) => {
   console.error(error);
   process.exit(1);

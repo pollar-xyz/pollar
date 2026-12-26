@@ -97,6 +97,50 @@ function stellarAssetOf(value: unknown): { code: string; assetId: string } | nul
     : null;
 }
 
+/**
+ * A Stellar path payment as its build names it: the asset sold and the asset that arrives. Strict send fixes what
+ * is sold and floors what arrives; strict receive fixes what arrives and caps what is sold. Its amounts are decimal.
+ */
+function stellarPathPayment(
+  operation: string | undefined,
+  details: Record<string, unknown>,
+): { from: TxParty; to: TxParty; destination?: string; assetRows: TxDetailRow[] } | null {
+  const strictSend = operation === 'path_payment_strict_send';
+  if (!strictSend && operation !== 'path_payment_strict_receive') return null;
+  const sold = stellarAssetOf(details.sendAsset);
+  const bought = stellarAssetOf(details.destAsset);
+  if (!sold || !bought) return null;
+  const soldAmount = asString(strictSend ? details.sendAmount : details.sendMax);
+  const boughtAmount = asString(strictSend ? details.destMin : details.destAmount);
+  const destination = asString(details.destination);
+  // The issuer is what tells an asset from another one with its code.
+  const assetRows = [sold, bought]
+    .filter((asset) => asset.assetId !== 'native')
+    .map((asset): TxDetailRow => {
+      const full = `${asset.code}:${asset.assetId}`;
+      return { label: asset.code, value: full, copyValue: full, mono: true };
+    });
+  return {
+    from: {
+      chain: 'STELLAR',
+      self: true,
+      asset: sold.code,
+      assetId: sold.assetId,
+      ...(soldAmount ? { amount: soldAmount } : {}),
+      ...(strictSend ? {} : { maximum: true }),
+    },
+    to: {
+      chain: 'STELLAR',
+      asset: bought.code,
+      assetId: bought.assetId,
+      ...(boughtAmount ? { amount: boughtAmount } : {}),
+      ...(strictSend ? { minimum: true } : {}),
+    },
+    ...(destination ? { destination } : {}),
+    assetRows,
+  };
+}
+
 /** The identity of the token a request moves on its own chain: the issuer, mint or contract its details name. */
 function assetIdOf(chain: WalletChain, details: Record<string, unknown>): string | undefined {
   if (chain === 'STELLAR') return (stellarAssetOf(details.asset) ?? stellarAssetOf(details.assetKey))?.assetId;
@@ -431,7 +475,18 @@ export function reviewFromRequest(parts: SigningRequestParts, copy: TxReviewCopy
     const code = asString(details.code) ?? asset?.split(':')[0];
     const inputMint = asString(details.inputMint);
     const outputMint = asString(details.outputMint);
-    if (parts.operation === 'swap' && inputMint && outputMint) {
+    const pathPayment = parts.chain === 'STELLAR' ? stellarPathPayment(parts.operation, details) : null;
+    if (pathPayment) {
+      // A path payment to the wallet itself is a swap; to another account it delivers the bought asset there.
+      const toSelf = !pathPayment.destination || pathPayment.destination === parts.signWith;
+      data = {
+        kind: 'swap',
+        from: { ...pathPayment.from, ...(parts.signWith ? { address: parts.signWith } : {}) },
+        to: toSelf ? { ...pathPayment.to, self: true } : { ...pathPayment.to, address: pathPayment.destination! },
+      };
+      via = asString(details.provider);
+      mintRows = pathPayment.assetRows;
+    } else if (parts.operation === 'swap' && inputMint && outputMint) {
       // A swap by mint: core adds each side's symbol and decimals when it knows the token.
       const side = (mint: string, prefix: 'input' | 'output', units: string | undefined) => {
         const symbol = asString(details[`${prefix}Symbol`]);
@@ -512,7 +567,11 @@ export function reviewFromRequest(parts: SigningRequestParts, copy: TxReviewCopy
   // What an approval names is the contract the permission goes to, not someone who receives.
   const toRow = partyRow(data.kind === 'approve' ? copy.rows.contract : copy.rows.to, data.to, copy);
   if (toRow) rows.push(toRow);
-  if (data.kind !== 'other' && data.from?.amount) rows.push({ label: copy.rows.amount, value: withAsset(data.from) });
+  if (data.kind !== 'other' && data.from?.amount)
+    rows.push({
+      label: data.kind === 'swap' && data.from.maximum ? copy.rows.sendMax : copy.rows.amount,
+      value: withAsset(data.from),
+    });
   if (data.kind === 'swap' && data.to?.amount)
     rows.push({ label: data.to.minimum ? copy.rows.receiveMin : copy.rows.amount, value: withAsset(data.to) });
   const baseUnits = asString(details.amountBaseUnits);

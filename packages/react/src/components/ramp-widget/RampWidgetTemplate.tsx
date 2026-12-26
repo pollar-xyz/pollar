@@ -517,6 +517,8 @@ export function RampWidgetTemplate({
     (!!shown?.key.endsWith(':pay') &&
       order?.pendingAction?.legIndex === shown.leg.index &&
       !['FIAT_PAYMENT', 'NONE'].includes(order.pendingAction.kind));
+  // A cancelled order stops on a step that never started: its title says the order was cancelled, not that step.
+  const cancelledText = shown?.leg.failure?.code === 'ORDER_CANCELLED' ? rampFailureReason(shown.leg.failure, language) : null;
   const firstLeg = order?.legs[0];
   const payment = order?.pendingAction?.kind === 'FIAT_PAYMENT' ? order.pendingAction.instructions : null;
   // A failed order that waits on a step of the user's opens it: never only "start another operation".
@@ -1246,10 +1248,10 @@ export function RampWidgetTemplate({
             <>
               {shown && (
                 <h3 className="pollar-ramp-screen-title" data-status={shown.status}>
-                  {askedInstead ? view.title : shown.title}
+                  {cancelledText ?? (askedInstead ? view.title : shown.title)}
                 </h3>
               )}
-              {shown?.status === 'failed' && shown.leg.failure && (
+              {shown?.status === 'failed' && shown.leg.failure && !cancelledText && (
                 <p className="pollar-ramp-field-error">{rampFailureReason(shown.leg.failure, language)}</p>
               )}
 

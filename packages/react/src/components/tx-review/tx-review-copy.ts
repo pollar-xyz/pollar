@@ -56,6 +56,7 @@ export const TX_REVIEW_COPY: Record<
       to: string;
       amount: string;
       receiveMin: string;
+      sendMax: string;
       via: string;
       fee: string;
       feeCovered: string;
@@ -132,6 +133,7 @@ export const TX_REVIEW_COPY: Record<
       to: 'To',
       amount: 'Amount',
       receiveMin: 'Receive at least',
+      sendMax: 'Send at most',
       via: 'Via',
       fee: 'Network fee',
       feeCovered: 'Covered by the app',
@@ -206,6 +208,7 @@ export const TX_REVIEW_COPY: Record<
       to: 'Hacia',
       amount: 'Monto',
       receiveMin: 'Recibes al menos',
+      sendMax: 'Envías como máximo',
       via: 'Vía',
       fee: 'Comisión de red',
       feeCovered: 'La cubre la app',
@@ -280,6 +283,7 @@ export const TX_REVIEW_COPY: Record<
       to: 'Para',
       amount: 'Valor',
       receiveMin: 'Recebe pelo menos',
+      sendMax: 'Envia no máximo',
       via: 'Via',
       fee: 'Taxa de rede',
       feeCovered: 'Coberta pelo app',

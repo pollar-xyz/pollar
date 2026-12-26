@@ -24,7 +24,14 @@ import { txHoldsModal, txInProgress } from '../transaction-modal/TxStatusView';
 import '../send-modal/SendModal.css';
 import './SwapModal.css';
 import { SWAP_COPY } from './swap-copy';
-import { SwapAssetOption, SwapChain, SwapModalTemplate, SwapQuoteView, SwapSettlementView } from './SwapModalTemplate';
+import {
+  SwapAssetOption,
+  SwapChain,
+  SwapModalTemplate,
+  SwapQuoteView,
+  SwapSettlementView,
+  swapVenueName,
+} from './SwapModalTemplate';
 import { modalChrome } from '../modal-theme';
 import { byCode, oneOf, seededAmount, useSuccessReport } from '../../modal-options';
 import { ModalFrame } from '../ModalFrame';
@@ -182,6 +189,8 @@ export function SwapModal({ onClose, initial, inline = false }: SwapModalProps) 
     sell: SwapAssetOption;
     buy: SwapAssetOption;
   } | null>(null);
+  // The Stellar quote in the transaction step: what the user accepted, whichever venue priced it.
+  const [sentStellar, setSentStellar] = useState<SwapQuote | null>(null);
 
   // 0.5%.
   const slippageBps = 50;
@@ -653,7 +662,45 @@ export function SwapModal({ onClose, initial, inline = false }: SwapModalProps) 
       TX_REVIEW_COPY[language],
     );
   }, [sentSolana, network, language, copy.title]);
-  const stepReview = solanaReview && !buildData && !confirmation ? solanaReview : null;
+  // A Stellar venue answers a path payment, a contract call or a transaction of its own, and only the first says
+  // what is swapped: the review is read from the accepted quote, before the confirmation and after the outcome.
+  const stellarReview = useMemo(() => {
+    if (!sentStellar) return null;
+    const build = sentStellar.build;
+    const contract = 'operation' in build && build.operation === 'invoke_contract' ? build.params : null;
+    return reviewFromRequest(
+      {
+        chain: 'STELLAR',
+        network,
+        operation: 'path_payment_strict_send',
+        details: {
+          sendAsset: sentStellar.sellAsset,
+          sendAmount: sentStellar.amountIn,
+          destAsset: sentStellar.buyAsset,
+          destMin: sentStellar.minReceived,
+          provider: swapVenueName(sentStellar.provider),
+          ...(contract && { contractId: contract.contractId, method: contract.method }),
+        },
+        signWith: wallet?.address,
+        raw: 'unsignedXdr' in build ? build.unsignedXdr : undefined,
+        fallbackTitle: CONFIRM_COPY[language].operations.swap ?? copy.title,
+      },
+      TX_REVIEW_COPY[language],
+    );
+  }, [sentStellar, network, language, copy.title, wallet?.address]);
+  // The trustline a swap adds first asks on its own (`change_trust`, or a bare signature from a connected wallet):
+  // that confirmation reviews itself.
+  const asksForSwap =
+    !confirmation ||
+    confirmation.kind === 'sign_and_send' ||
+    (confirmation.kind === 'build_sign_submit' && confirmation.operation !== 'change_trust');
+  const stepReview = stellarReview
+    ? asksForSwap
+      ? stellarReview
+      : null
+    : solanaReview && !buildData && !confirmation
+      ? solanaReview
+      : null;
 
   const settlementView: SwapSettlementView | null = (() => {
     if (!settlement || transaction.step !== 'success') return null;
@@ -717,6 +764,7 @@ export function SwapModal({ onClose, initial, inline = false }: SwapModalProps) 
       const key = newSwapKey();
       const toward = solanaQuote.destinationChain;
       setSettlement(toward && toward !== 'SOLANA' ? { key, chain: toward, value: null } : null);
+      setSentStellar(null);
       setSentSolana({ quote: solanaQuote, sell: selectedSell, buy: selectedBuy });
       setStep('tx');
       await track(swapSolana(solanaQuote, { slippageBps, idempotencyKey: key }));
@@ -727,6 +775,7 @@ export function SwapModal({ onClose, initial, inline = false }: SwapModalProps) 
       return;
     }
     setSentSolana(null);
+    setSentStellar(quote);
     setStep('tx');
     await track(swap(quote));
   }
@@ -747,7 +796,10 @@ export function SwapModal({ onClose, initial, inline = false }: SwapModalProps) 
       await track(swapSolana(solanaQuote, { slippageBps, idempotencyKey: key }));
       return;
     }
-    if (quote) await track(swap(quote));
+    if (quote) {
+      setSentStellar(quote);
+      await track(swap(quote));
+    }
   }
 
   function handleMax() {
@@ -771,6 +823,7 @@ export function SwapModal({ onClose, initial, inline = false }: SwapModalProps) 
   function handleBack() {
     setSettlement(null);
     setSentSolana(null);
+    setSentStellar(null);
     setStep('form');
     setShowXdr(false);
   }

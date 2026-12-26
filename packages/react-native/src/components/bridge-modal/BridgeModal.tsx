@@ -14,6 +14,7 @@ import {
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, ScrollView, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { knownTokenCode } from '../../constants';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
 import { PollarModalFooter } from '../commons';
@@ -188,9 +189,16 @@ export function BridgeModal({ onClose, visible = true, initial }: BridgeModalPro
   const targets = useMemo(() => (config && fromChain ? bridgeTargetChains(config, fromChain) : []), [config, fromChain]);
   const balance = useMemo(() => {
     if (walletBalance.step !== 'loaded' || !fromChain) return null;
-    const usdc = walletBalance.data.balances.find((b) => (b.chain ?? 'STELLAR') === fromChain && b.code === 'USDC');
+    const rows = walletBalance.data.balances.filter((b) => (b.chain ?? 'STELLAR') === fromChain && b.code === 'USDC');
+    // Anyone can issue a "USDC": the one the bridge moves is told by its issuer, mint or contract.
+    const usdc = rows.find((b) => knownTokenCode(fromChain, b.issuer) === 'USDC') ?? rows[0];
     return usdc ? (usdc.available ?? usdc.balance) : '0';
   }, [walletBalance, fromChain]);
+
+  // Nothing reads the balance before a modal asks for it.
+  useEffect(() => {
+    void refreshWalletBalance();
+  }, [refreshWalletBalance]);
 
   const amountValid = AMOUNT.test(amount) && Number(amount) > 0;
   const overBalance = amountValid && balance !== null && Number(amount) > Number(balance);

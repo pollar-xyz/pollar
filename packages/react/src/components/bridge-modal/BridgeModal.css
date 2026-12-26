@@ -1,3 +1,8 @@
+/* The card's width: `.pollar-modal-card` alone takes the whole window. */
+.pollar-bridge-modal {
+  max-width: 420px;
+}
+
 .pollar-bridge-form,
 .pollar-bridge-transfer {
   display: flex;
@@ -35,9 +40,10 @@
 
 .pollar-bridge-label-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.25rem 0.5rem;
 }
 
 .pollar-bridge-balance {
@@ -118,4 +124,22 @@
   margin: 0 0.125rem;
   border-radius: 999px;
   border: 2px solid currentColor;
+}
+
+@media (max-width: 480px) {
+  .pollar-bridge-modal {
+    max-width: calc(100vw - 2rem);
+  }
+}
+
+/* Too narrow for two pickers side by side: From over To. */
+@media (max-width: 360px) {
+  .pollar-bridge-chains {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .pollar-bridge-arrow {
+    display: none;
+  }
 }

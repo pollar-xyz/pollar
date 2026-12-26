@@ -20,6 +20,7 @@ import type { TxReviewData } from '../tx-review/tx-review-model';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
 import { SWAP_COPY } from './swap-copy';
 import { dialogProps } from '../dialog-props';
+import { assetLabel } from '../../lib/asset-label';
 
 type SwapCopy = (typeof SWAP_COPY)[PollarLanguage];
 
@@ -73,12 +74,11 @@ const PROVIDER_LABELS: Record<string, string> = {
   titan: 'Titan',
 };
 
+/** A venue by the name the route picker shows. */
+export const swapVenueName = (provider: string) => PROVIDER_LABELS[provider] ?? provider;
+
 const providerLabel = (provider: string, copy: SwapCopy) =>
-  provider === 'auto'
-    ? copy.bestPrice
-    : provider === 'multichain'
-      ? copy.multichainVenue
-      : (PROVIDER_LABELS[provider] ?? provider);
+  provider === 'auto' ? copy.bestPrice : provider === 'multichain' ? copy.multichainVenue : swapVenueName(provider);
 
 const CHAIN_LABELS: Record<SwapChain | SwapDestinationChain, string> = {
   STELLAR: 'Stellar',
@@ -139,11 +139,7 @@ function AssetPill({
   const selected = options.find((option) => assetOptionKey(option) === value);
   const appAssets = options.filter((option) => option.enabledInApp);
   const otherAssets = options.filter((option) => !option.enabledInApp);
-  // Two assets can share a code: those are told apart by their issuer, mint or contract.
-  const labelOf = (option: SwapAssetOption) =>
-    option.issuer && options.some((other) => other !== option && other.code === option.code)
-      ? `${option.code} · ${option.issuer.slice(0, 4)}...${option.issuer.slice(-4)}`
-      : option.code;
+  const labelOf = (option: SwapAssetOption) => assetLabel(option, options);
 
   return (
     <label className="pollar-swap-asset-pill-wrap">

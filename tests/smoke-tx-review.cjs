@@ -203,6 +203,66 @@ for (const pkg of ['react', 'react-native']) {
     assert.equal(swap({ destinationChain: 'POLYGON' }).to.assetId, undefined);
   });
 
+  check('a Stellar path payment: both sides drawn, in decimal amounts, each by its issuer', () => {
+    const SELF = 'GBQ4ZKD7HMTNQOSWJRB7VP5PAKAQFGFUIGTDN2S4OOFE36QPLXZ2SRAN';
+    const usdc = { type: 'credit_alphanum4', code: 'USDC', issuer: USDC_ISSUER };
+    const swap = model.reviewFromRequest(
+      {
+        chain: 'STELLAR',
+        network: 'testnet',
+        operation: 'path_payment_strict_send',
+        details: {
+          destination: SELF,
+          sendAsset: { type: 'native' },
+          sendAmount: '1',
+          destAsset: usdc,
+          destMin: '0.0995',
+          path: [],
+        },
+        signWith: SELF,
+        fallbackTitle: 'path payment strict send',
+      },
+      en,
+    );
+    assert.equal(swap.kind, 'swap');
+    assert.equal(swap.title, 'Swap XLM for USDC');
+    assert.deepEqual([swap.from.asset, swap.from.amount, swap.from.assetId], ['XLM', '1', 'native']);
+    assert.deepEqual([swap.to.asset, swap.to.amount, swap.to.minimum, swap.to.self], ['USDC', '0.0995', true, true]);
+    assert.equal(logoOf(swap.to), USDC_LOGO);
+    assert.equal(swap.rows.find((row) => row.label === en.rows.amount)?.value, '1 XLM');
+    assert.equal(swap.rows.find((row) => row.label === en.rows.receiveMin)?.value, '0.0995 USDC');
+    assert.equal(swap.rows.find((row) => row.label === 'USDC')?.value, `USDC:${USDC_ISSUER}`, 'the issuer in the details');
+    assert.equal(
+      swap.rows.find((row) => row.label === en.rows.to),
+      undefined,
+      'a swap to the wallet itself names no recipient',
+    );
+
+    const toOther = request('STELLAR', 'path_payment_strict_send', {
+      destination: DESTINATION,
+      sendAsset: usdc,
+      sendAmount: '5',
+      destAsset: { type: 'native' },
+      destMin: '40',
+    });
+    assert.equal(toOther.to.address, DESTINATION, 'another account receives: it is named');
+    assert.notEqual(toOther.to.self, true);
+
+    const strictReceive = request('STELLAR', 'path_payment_strict_receive', {
+      sendAsset: { type: 'native' },
+      sendMax: '12',
+      destAsset: usdc,
+      destAmount: '1',
+    });
+    assert.deepEqual([strictReceive.from.amount, strictReceive.from.maximum], ['12', true]);
+    assert.deepEqual([strictReceive.to.amount, strictReceive.to.minimum], ['1', undefined]);
+    assert.equal(strictReceive.rows.find((row) => row.label === en.rows.sendMax)?.value, '12 XLM');
+    assert.equal(strictReceive.rows.find((row) => row.label === en.rows.amount && row.value === '1 USDC')?.value, '1 USDC');
+
+    const unread = request('STELLAR', 'path_payment_strict_send', { sendAmount: '1', destMin: '2' });
+    assert.equal(unread.kind, 'other', 'no assets named: nothing is made up');
+  });
+
   check('a transaction the client built: the asset is read from the envelope, not from its summary', () => {
     const real = model.reviewFromBuild(builtPayment(new Asset('USDC', USDC_ISSUER), paymentLines), en, 'Transaction');
     assert.equal(real.kind, 'send');

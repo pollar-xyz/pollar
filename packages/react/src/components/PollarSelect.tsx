@@ -279,6 +279,9 @@ export function PollarSelect({
           aria-labelledby={ariaLabelledBy}
           aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
           onKeyDown={onListKey}
+          // Inside a <label>, a click here is passed on to the field as a click of its own, which would open the
+          // list again right after an option closes it.
+          onClick={(event) => event.preventDefault()}
         >
           {options.map((item) =>
             isGroup(item)

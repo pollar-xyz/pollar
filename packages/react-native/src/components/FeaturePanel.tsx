@@ -11,6 +11,7 @@ import type {
   SolanaEarnPosition,
   SolanaSwapOptions,
   SolanaSwapQuote,
+  PendingConfirmation,
   PollarLanguage,
   SwapDestinationChain,
   SwapSettlement,
@@ -685,11 +686,12 @@ export function SendPanel({ initial }: { initial?: SendModalOptions | undefined 
  * outcome. The hash is in the review's details.
  */
 export function TransactionStatus({
-  review,
+  review: reviewProp,
   successMessage,
   explorerUrl: explorerProp,
 }: {
-  review?: TxReviewData | undefined;
+  /** The panel's own review, or how it reads one for the confirmation that is waiting (null when none is). */
+  review?: TxReviewData | ((confirmation: PendingConfirmation | null) => TxReviewData | undefined) | undefined;
   successMessage?: string | undefined;
   explorerUrl?: string | undefined;
 } = {}) {
@@ -699,6 +701,7 @@ export function TransactionStatus({
   const confirmation = useInlineConfirmation(true);
   const { theme = 'light', accentColor = '#005DB4' } = p.styles;
   if (p.tx.step === 'idle' && !confirmation) return null;
+  const review = typeof reviewProp === 'function' ? reviewProp(confirmation) : reviewProp;
   const hash = p.tx.step === 'success' ? p.tx.hash : null;
   const buildChain = 'buildData' in p.tx ? (p.tx.buildData as { chain?: WalletChain } | undefined)?.chain : undefined;
   const explorerUrl = explorerProp ?? (hash ? explorerTxUrl(buildChain ?? review?.from?.chain, hash, p.network) : null);
@@ -970,6 +973,8 @@ export function SwapPanel({ initial }: { initial?: SwapModalOptions | undefined 
     sell: SolanaSwapOption | undefined;
     buy: SolanaSwapOption | undefined;
   } | null>(null);
+  // The Stellar quote sent: what the user accepted, whichever venue priced it.
+  const [sentStellar, setSentStellar] = useState<SwapQuote | null>(null);
   const [chains, setChains] = useState<SwapChain[] | null>(null);
   const [venues, setVenues] = useState<Record<SwapChain, string[]>>({ STELLAR: [], SOLANA: [] });
   const [venue, setVenue] = useState('auto');
@@ -1292,6 +1297,7 @@ export function SwapPanel({ initial }: { initial?: SwapModalOptions | undefined 
               void action.run(async () => {
                 setQuotes([]);
                 setSentSolana(null);
+                setSentStellar(q);
                 arm();
                 return track(p.swap(q, { autoTrustline: true }));
               })
@@ -1311,6 +1317,7 @@ export function SwapPanel({ initial }: { initial?: SwapModalOptions | undefined 
               onPress={() =>
                 void action.run(async () => {
                   setSolanaQuotes([]);
+                  setSentStellar(null);
                   setSentSolana({
                     quote: q,
                     sell: solanaSell.find((o) => o.mint === q.inputMint),
@@ -1346,12 +1353,61 @@ export function SwapPanel({ initial }: { initial?: SwapModalOptions | undefined 
       )}
       {chain === 'STELLAR' && stellarBuyAll.length === 0 && <Label>{copy.swap.noTokens}</Label>}
       <TransactionStatus
-        review={
-          sentSolana && !('buildData' in p.tx && p.tx.buildData) ? solanaSwapReview(sentSolana, p.network, language) : undefined
+        review={(confirmation) =>
+          sentStellar
+            ? asksForSwap(confirmation)
+              ? stellarSwapReview(sentStellar, p.network, language, p.wallet?.address)
+              : undefined
+            : sentSolana && !('buildData' in p.tx && p.tx.buildData)
+              ? solanaSwapReview(sentSolana, p.network, language)
+              : undefined
         }
       />
       <ActionState action={action} />
     </Card>
+  );
+}
+/**
+ * Whether the confirmation waiting is the swap's own. The trustline a swap adds first asks on its own
+ * (`change_trust`, or a bare signature from a connected wallet), and that confirmation reviews itself.
+ */
+function asksForSwap(confirmation: PendingConfirmation | null): boolean {
+  return (
+    !confirmation ||
+    confirmation.kind === 'sign_and_send' ||
+    (confirmation.kind === 'build_sign_submit' && confirmation.operation !== 'change_trust')
+  );
+}
+/**
+ * A Stellar swap's review from the quote sent. A venue answers a path payment, a contract call or a transaction
+ * of its own, and only the first says what is swapped, so the quote is what the review reads.
+ */
+function stellarSwapReview(
+  quote: SwapQuote,
+  network: string,
+  language: PollarLanguage,
+  wallet: string | undefined,
+): TxReviewData {
+  const build = quote.build;
+  const contract = 'operation' in build && build.operation === 'invoke_contract' ? build.params : null;
+  return reviewFromRequest(
+    {
+      chain: 'STELLAR',
+      network,
+      operation: 'path_payment_strict_send',
+      details: {
+        sendAsset: quote.sellAsset,
+        sendAmount: quote.amountIn,
+        destAsset: quote.buyAsset,
+        destMin: quote.minReceived,
+        provider: VENUE_LABELS[quote.provider] ?? quote.provider,
+        ...(contract && { contractId: contract.contractId, method: contract.method }),
+      },
+      signWith: wallet,
+      raw: 'unsignedXdr' in build ? build.unsignedXdr : undefined,
+      fallbackTitle: CONFIRM_COPY[language].operations.swap ?? 'Swap',
+    },
+    TX_REVIEW_COPY[language],
   );
 }
 /** A Solana swap's review from the quote sent, worded like its confirmation, for the steps after the user's yes. */

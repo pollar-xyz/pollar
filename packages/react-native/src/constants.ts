@@ -57,9 +57,14 @@ const KNOWN_TOKENS: Record<string, Record<string, string>> = {
   },
 };
 
+/** The code of the token with this identity on the chain, or none when it is not a known one. */
+export function knownTokenCode(chain: string | undefined, assetId: string | undefined): string | undefined {
+  if (!chain || !assetId) return undefined;
+  return KNOWN_TOKENS[chain]?.[chain === 'POLYGON' ? assetId.toLowerCase() : assetId];
+}
+
 /** The logo of the token a transaction names, or none when its identity on the chain is not a known one. */
 export function tokenLogoOf(chain: string | undefined, assetId: string | undefined): string | undefined {
-  if (!chain || !assetId) return undefined;
-  const code = KNOWN_TOKENS[chain]?.[chain === 'POLYGON' ? assetId.toLowerCase() : assetId];
+  const code = knownTokenCode(chain, assetId);
   return code ? TOKEN_LOGOS[code] : undefined;
 }

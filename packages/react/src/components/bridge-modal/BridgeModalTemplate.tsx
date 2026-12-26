@@ -1,6 +1,7 @@
 'use client';
 
 import type { BridgeChain, BridgeQuote, BridgeTransfer, PendingConfirmation, PollarLanguage } from '@pollar/core';
+import { useId } from 'react';
 import { useInheritedLanguage } from '../../language-context';
 import { explorerTxUrl, PollarModalFooter } from '../commons';
 import { InlineConfirm } from '../confirm-modal/InlineConfirm';
@@ -125,6 +126,7 @@ export function BridgeModalTemplate(props: BridgeModalTemplateProps) {
   const cssVars = buildModalCssVars(props.theme, props.accentColor, props.styleOverrides);
   const { transfer, quote } = props;
   const reviewCopy = TX_REVIEW_COPY[language];
+  const amountId = useId();
   // The transfer as every transaction modal draws it: USDC leaving one wallet for the user's own on the other chain,
   // with each chain's transaction in the details.
   const transferReview: TxReviewData | null = transfer
@@ -223,9 +225,12 @@ export function BridgeModalTemplate(props: BridgeModalTemplateProps) {
             />
           </div>
 
-          <label className="pollar-bridge-field">
+          {/* Not one <label> around the row: its first control is Max, which a click on the text would press. */}
+          <div className="pollar-bridge-field">
             <span className="pollar-bridge-label-row">
-              <span className="pollar-bridge-label">{copy.amount}</span>
+              <label className="pollar-bridge-label" htmlFor={amountId}>
+                {copy.amount}
+              </label>
               <span className="pollar-bridge-balance">
                 {copy.balance} {props.balance ?? '—'}
                 {props.balance !== null && (
@@ -236,6 +241,7 @@ export function BridgeModalTemplate(props: BridgeModalTemplateProps) {
               </span>
             </span>
             <input
+              id={amountId}
               className="pollar-input"
               type="text"
               inputMode="decimal"
@@ -244,7 +250,7 @@ export function BridgeModalTemplate(props: BridgeModalTemplateProps) {
               disabled={props.submitting}
               onChange={(event) => props.onAmountChange(event.target.value)}
             />
-          </label>
+          </div>
 
           {props.quoting && <div className="pollar-bridge-note">{copy.quoting}</div>}
           {quote && !props.quoting && (

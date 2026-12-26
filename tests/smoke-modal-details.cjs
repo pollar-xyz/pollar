@@ -187,12 +187,12 @@ const chrome = { theme: 'light', accentColor: '#005DB4', language: 'en' };
   };
   const eurc = { ...usdc, code: 'EURC', issuer: USDC_B };
   const picked = [];
-  view = await mount(
+  const sendForm = (assets) =>
     h(pollar.SendModalTemplate, {
       ...chrome,
       step: 'form',
       txTitle: 'Send',
-      assets: [xlm, usdc, eurc],
+      assets,
       selectedAsset: usdc,
       selectedChain: 'STELLAR',
       canSendOnChain: true,
@@ -218,8 +218,8 @@ const chrome = { theme: 'light', accentColor: '#005DB4', language: 'en' };
       onToggleXdr: noop,
       onRetry: noop,
       onDone: noop,
-    }),
-  );
+    });
+  view = await mount(sendForm([xlm, usdc, eurc]));
   check(
     'an amount that is not a number leaves Send disabled',
     [...view.querySelectorAll('button.pollar-btn-primary')].every((b) => b.disabled),
@@ -244,6 +244,26 @@ const chrome = { theme: 'light', accentColor: '#005DB4', language: 'en' };
   check('Escape closes the list', options().length === 0);
   check('and is taken, so the modal around it stays open', handled === true);
   check('the focus is back on the field', document.activeElement === view.querySelector('.pollar-send-asset-selector'));
+  check('a code no other asset has shows alone', trigger.querySelector('strong').textContent === 'USDC');
+
+  // --- Assets that share a code are told apart by their issuer, in the field and in the list ---
+  view = await mount(sendForm([xlm, usdc, { ...usdc, issuer: USDC_B, balance: '3', available: '3' }]));
+  const cropped = (issuer) => `USDC · ${issuer.slice(0, 4)}...${issuer.slice(-4)}`;
+  const field = view.querySelector('.pollar-send-asset-selector');
+  check('the asset in use shows its issuer', field.querySelector('strong').textContent === cropped(USDC_A));
+  field.focus();
+  await press('ArrowDown');
+  check(
+    'and so does each asset of the list with that code',
+    JSON.stringify(options().map((o) => o.querySelector('strong').textContent)) ===
+      JSON.stringify(['XLM', cropped(USDC_A), cropped(USDC_B)]),
+    options()
+      .map((o) => o.textContent)
+      .join(' | '),
+  );
+  await press('ArrowDown');
+  check('the arrow keys still move through it', document.activeElement === options()[2]);
+  await press('Escape');
 
   // --- A sent transaction: the explorer one click away ---
   const explorerUrl = 'https://stellar.expert/explorer/testnet/tx/abc';

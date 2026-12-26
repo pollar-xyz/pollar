@@ -20,6 +20,7 @@ import { PollarSelect } from '../PollarSelect';
 import { parseSendAmount } from './send-amount';
 import { SEND_COPY } from './send-copy';
 import { dialogProps } from '../dialog-props';
+import { assetLabel } from '../../lib/asset-label';
 
 type SendCopy = (typeof SEND_COPY)['en'];
 
@@ -155,7 +156,7 @@ function SendAssetSelector({ assets, selectedAsset, loading, onSelectAsset, copy
             <>
               <AssetIcon code={selectedAsset.code} />
               <span className="pollar-send-asset-copy">
-                <strong>{selectedAsset.code}</strong>
+                <strong>{assetLabel(selectedAsset, assets)}</strong>
                 <small>{availableLabel(selectedAsset, copy, language)}</small>
               </span>
             </>
@@ -195,7 +196,7 @@ function SendAssetSelector({ assets, selectedAsset, loading, onSelectAsset, copy
                 >
                   <AssetIcon code={asset.code} />
                   <span className="pollar-send-asset-copy">
-                    <strong>{asset.code}</strong>
+                    <strong>{assetLabel(asset, assets)}</strong>
                     <small>{availableLabel(asset, copy, language)}</small>
                   </span>
                 </button>
