@@ -60,7 +60,14 @@ export function LoginModal({ onClose, inline = false }: LoginModalProps) {
         getClient().sendEmailCode(pendingEmail.current);
         pendingEmail.current = null;
       }
-      if (next.step === 'error' && next.errorCode === AUTH_ERROR_CODES.EMAIL_CODE_INVALID) {
+      // A code the server refused is of no use in the boxes: wrong, expired, or
+      // the one that locked the address.
+      if (
+        next.step === 'error' &&
+        (next.errorCode === AUTH_ERROR_CODES.EMAIL_CODE_INVALID ||
+          next.errorCode === AUTH_ERROR_CODES.EMAIL_CODE_EXPIRED ||
+          next.code === 'EMAIL_CODE_LOCKED')
+      ) {
         setCodeInputKey((k) => k + 1);
       }
       if (next.step === 'authenticated') {

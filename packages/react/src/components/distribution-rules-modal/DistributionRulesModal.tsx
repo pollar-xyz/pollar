@@ -4,6 +4,7 @@ import { DistributionRule, DistributionRulesState } from '@pollar/core';
 import { useCallback, useEffect, useState } from 'react';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
+import { thrownText } from '../../lib/error-text';
 import '../shared.css';
 import './DistributionRulesModal.css';
 import { DISTRIBUTION_RULES_COPY } from './distribution-rules-copy';
@@ -32,10 +33,10 @@ export function DistributionRulesModal({ onClose }: DistributionRulesModalProps)
       const rules = await getClient().listDistributionRules();
       setState({ step: 'loaded', rules });
     } catch (err) {
-      const message = err instanceof Error ? err.message : copy.loadFailed;
+      const message = thrownText(err, language, copy.loadFailed);
       setState({ step: 'error', message });
     }
-  }, [getClient, copy]);
+  }, [getClient, copy, language]);
 
   useEffect(() => {
     void load();
@@ -58,13 +59,13 @@ export function DistributionRulesModal({ onClose }: DistributionRulesModalProps)
           return next;
         });
       } catch (err) {
-        const message = err instanceof Error ? err.message : copy.claimFailed;
+        const message = thrownText(err, language, copy.claimFailed);
         setClaimErrors((prev) => ({ ...prev, [rule.id]: message }));
       } finally {
         setClaimingId(null);
       }
     },
-    [getClient, copy],
+    [getClient, copy, language],
   );
 
   return (

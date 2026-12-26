@@ -9,6 +9,7 @@ import { PollarModalFooter } from '../commons';
 import { PollarLogo } from '../PollarLogo';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
 import { RECEIVE_COPY } from './receive-copy';
+import { dialogProps } from '../dialog-props';
 
 /** Network name as it reads in a sentence ("Share your Stellar address"). */
 const CHAIN_NAME: Record<string, string> = {
@@ -21,7 +22,7 @@ const CHAIN_NAME: Record<string, string> = {
 export interface ReceiveModalTemplateProps {
   theme: string;
   accentColor: string;
-  /** Per-app modal chrome overrides (background, card + button radius). */
+  /** Per-app modal chrome overrides (colors, card and button radius). */
   styleOverrides?: ModalStyleOverrides;
   /** Address of the wallet on {@link selectedChain}. */
   walletAddress: string;
@@ -90,6 +91,7 @@ export function ReceiveModalTemplate({
   return (
     <div
       className="pollar-modal-card pollar-receive-modal"
+      {...dialogProps(copy.title)}
       data-theme={theme}
       style={cssVars}
       onClick={(e) => e.stopPropagation()}

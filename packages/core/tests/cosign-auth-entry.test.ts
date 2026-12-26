@@ -178,8 +178,16 @@ test('verify proposes the raw signature of the hash the device recomputed', asyn
 });
 
 test('verify refuses an auth entry whose hash is not what Pollar asks to sign, or that is for another network', async () => {
+  const publicHash = await sdkHash(entry());
   const forged = await managerOn(Networks.PUBLIC).verify(await authEntryRequest('00'.repeat(32)));
-  assert.equal(forged.ok, false);
+  assert.ok(!forged.ok);
+  assert.match(forged.reason, /auth entry does not hash to what Pollar asks to sign/);
+  assert.equal(forged.localHash, publicHash, 'the device reports the hash it computed');
+
+  // The same request on a device set to another network: its hash carries that network.
   const otherNetwork = await managerOn(Networks.TESTNET).verify(await authEntryRequest());
-  assert.equal(otherNetwork.ok, false);
+  assert.ok(!otherNetwork.ok);
+  assert.match(otherNetwork.reason, /auth entry does not hash to what Pollar asks to sign/);
+  assert.equal(otherNetwork.localHash, await sdkHash(entry(), Networks.TESTNET));
+  assert.notEqual(otherNetwork.localHash, publicHash);
 });

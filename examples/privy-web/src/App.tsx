@@ -15,7 +15,7 @@ const privy = PRIVY_APP_ID
 // Local config override so the Privy login button renders without a backend
 // `/applications/config` round-trip. `embeddedWallets: true` is what surfaces it.
 const appConfig: PollarConfig = {
-  application: { name: 'Privy Adapter Example' },
+  application: { name: 'Privy Adapter Example', network: STELLAR_NETWORK, chains: ['STELLAR'] },
   styles: { theme: 'light', accentColor: '#005DB4', embeddedWallets: true },
 };
 
@@ -95,7 +95,6 @@ export function App() {
         client={{
           apiKey: POLLAR_API_KEY,
           walletAdapters: [privy],
-          stellarNetwork: STELLAR_NETWORK,
           ...(POLLAR_BASE_URL ? { baseUrl: POLLAR_BASE_URL } : {}),
         }}
         appConfig={appConfig}

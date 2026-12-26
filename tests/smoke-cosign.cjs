@@ -10,8 +10,8 @@
 // proposes the Turnkey request built from it with the request id and moves the
 // tx state to the submit outcome; reject closes the request; by default the
 // client settles the vote itself and signing calls end as they do for a
-// custodial wallet, recognized setup is approved at login without a prompt and
-// a mismatching payload is rejected; a card funding from a co-signed wallet is
+// custodial wallet (a transaction, an auth entry), wallet setup listed at login
+// waits for the user and a mismatching payload is rejected; a card funding from a co-signed wallet is
 // cosign_pending under `cosignManual` and settled (the funding read again) by
 // default, with the chain it was asked for; `confirmation: 'prompt'` asks before
 // any signature; the setup recognizer reads the XDR field by field.
@@ -67,6 +67,50 @@ const SPONSORED_PAYMENT_XDR =
 const CREATE_OTHER_XDR =
   'AAAAAgAAAAD9FyQ4WqDHW2T7eM1gL6HZkf3r92sTxY7XAurINen2GAAAAGQAAAAAAAAADwAAAAEAAAAAAAAAAAAAAABqzRtIAAAAAAAAAAEAAAAAAAAAAAAAAABmvn4zLHpFMzK9nQp/fbBV9cXvGgatpm2Ys5+2gQxHOgAAAAAAmJaAAAAAAAAAAAA=';
 
+// An unsigned Soroban auth entry for SOURCE, as an app hands it to `signAuthEntry`, and the same entry as sdk-api
+// puts it in the request: with the expiration asked for and nothing else changed.
+const { Address, nativeToScVal, xdr } = require('@stellar/stellar-sdk');
+const AUTH_VALID_UNTIL = 1100;
+const authEntryXdr = (expiration) =>
+  new xdr.SorobanAuthorizationEntry({
+    credentials: xdr.SorobanCredentials.sorobanCredentialsAddress(
+      new xdr.SorobanAddressCredentials({
+        address: new Address(SOURCE).toScAddress(),
+        nonce: new xdr.Int64(7),
+        signatureExpirationLedger: expiration,
+        signature: xdr.ScVal.scvVoid(),
+      }),
+    ),
+    rootInvocation: new xdr.SorobanAuthorizedInvocation({
+      function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
+        new xdr.InvokeContractArgs({
+          contractAddress: new Address('CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75').toScAddress(),
+          functionName: 'transfer',
+          args: [nativeToScVal(SOURCE, { type: 'address' }), nativeToScVal(10000n, { type: 'i128' })],
+        }),
+      ),
+      subInvocations: [],
+    }),
+  }).toXDR('base64');
+const AUTH_ENTRY_XDR = authEntryXdr(0);
+// The hash the account signs for an entry: stellar-sdk's own preimage, so the device's
+// reading of the entry is checked against another implementation.
+const { hash } = require('@stellar/stellar-sdk');
+function authEntryHashHex(entryXdr, passphrase) {
+  const entry = xdr.SorobanAuthorizationEntry.fromXDR(entryXdr, 'base64');
+  const credentials = entry.credentials().address();
+  const preimage = xdr.HashIdPreimage.envelopeTypeSorobanAuthorization(
+    new xdr.HashIdPreimageSorobanAuthorization({
+      networkId: hash(Buffer.from(passphrase)),
+      nonce: credentials.nonce(),
+      signatureExpirationLedger: credentials.signatureExpirationLedger(),
+      invocation: entry.rootInvocation(),
+    }),
+  );
+  return hash(preimage.toXDR()).toString('hex');
+}
+const AUTH_HASH = authEntryHashHex(authEntryXdr(AUTH_VALID_UNTIL), TESTNET);
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function waitFor(predicate, ms = 3_000) {
   const until = Date.now() + ms;
@@ -90,7 +134,8 @@ function request(overrides = {}) {
     refreshable: false,
     operation: 'payment',
     summary: 'Send 1.5 XLM',
-    details: { amount: '1.5', destination: 'GD6RO...' },
+    // As sdk-api describes the payment in UNSIGNED_XDR: the device holds the transaction to it.
+    details: { amount: '1.5000000', destination: 'GD6ROJBYLKQMOW3E7N4M2YBPUHMZD7PL65VRHRMO24BOVSBV5H3BQRSL', asset: 'XLM' },
     expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
     createdAt: new Date().toISOString(),
     resolvedAt: null,
@@ -207,6 +252,8 @@ function request(overrides = {}) {
     '/public/v1/submit/sign_transaction',
     '/public/v1/submit/create_wallet_accounts',
   ];
+  // The hash sdk-api claims for the auth entry; a test swaps it for one the entry does not have.
+  let authEntryPayloadHash = AUTH_HASH;
   // What sdk-api answers a signing call with; a test swaps it for a tampered request.
   let signingRequest = (overrides) => request(overrides);
   const SOLANA_FROM = 'HUwbU1P7nxJvACyYMYChUCUZ1tCQqCyjWeT27gPYYSaU';
@@ -318,7 +365,14 @@ function request(overrides = {}) {
         content: {
           pendingSignature: {
             kind: 'cosign',
-            request: request({ id: 'req-auth', kind: 'AUTH_ENTRY', intent: 'sign', operation: 'soroban_auth' }),
+            request: request({
+              id: 'req-auth',
+              kind: 'AUTH_ENTRY',
+              intent: 'sign',
+              operation: 'soroban_auth',
+              unsignedPayload: authEntryXdr(AUTH_VALID_UNTIL),
+              payloadHash: authEntryPayloadHash,
+            }),
           },
         },
       });
@@ -529,7 +583,7 @@ function request(overrides = {}) {
 
   // A client of its own: the request it opens stays pending in that client's store.
   const authClient = await makeClient({ cosignManual: true });
-  const authOutcome = await authClient.signAuthEntry('AAAA', { validUntilLedger: 1100 });
+  const authOutcome = await authClient.signAuthEntry(AUTH_ENTRY_XDR, { validUntilLedger: AUTH_VALID_UNTIL });
   check(
     'signAuthEntry on a co-signed wallet answers cosign_pending with the AUTH_ENTRY request',
     authOutcome.status === 'cosign_pending' && authOutcome.request.kind === 'AUTH_ENTRY',
@@ -543,7 +597,7 @@ function request(overrides = {}) {
     trustOutcome,
   );
 
-  const fundOutcome = await client.fundCard({ amount: '5', chain: 'SOLANA' });
+  const fundOutcome = await client.fundCard({ amount: '1.5', chain: 'SOLANA' });
   check(
     'fundCard on a co-signed wallet answers cosign_pending with the request and the funding',
     fundOutcome.status === 'cosign_pending' && fundOutcome.request.id === 'req-1' && fundOutcome.funding.id === 'fund-1',
@@ -922,7 +976,7 @@ function request(overrides = {}) {
 
   // A card funding from a co-signed wallet: the device votes, cosign sends the
   // payment, and fundCard hands back the funding as the server now reads it.
-  const autoFund = await auto.fundCard({ amount: '5' });
+  const autoFund = await auto.fundCard({ amount: '1.5' });
   check(
     'fundCard on a co-signed wallet settles the vote and returns the funding read again',
     autoFund.status === 'ok' && autoFund.funding.status === 'SENT' && calls.includes('GET /v3/cards/funding/fund-1'),
@@ -933,11 +987,61 @@ function request(overrides = {}) {
     fundingBodies[fundingBodies.length - 1].chain === undefined,
   );
 
+  // An auth entry from a co-signed wallet (an x402 payment): the device hashes
+  // the entry itself, votes on that hash, and the call ends with the signed
+  // entry, as it does for a custodial wallet.
+  const settledPayment = approvedRequest;
+  approvedRequest = request({
+    id: 'req-auth',
+    kind: 'AUTH_ENTRY',
+    status: 'APPROVED',
+    intent: 'sign',
+    operation: 'soroban_auth',
+    unsignedPayload: authEntryXdr(AUTH_VALID_UNTIL),
+    payloadHash: AUTH_HASH,
+    signedAuthEntry: 'SIGNED_AUTH_ENTRY',
+    resolvedAt: new Date().toISOString(),
+  });
+  const autoAuth = await auto.signAuthEntry(AUTH_ENTRY_XDR, { validUntilLedger: AUTH_VALID_UNTIL });
+  check(
+    'signAuthEntry on a co-signed wallet returns the signed entry, as a custodial one does',
+    autoAuth.status === 'signed' && autoAuth.signedAuthEntry === 'SIGNED_AUTH_ENTRY',
+    autoAuth,
+  );
+  const authVote = proposals[proposals.length - 1];
+  check(
+    '  the device voted on the hash it computed from the entry, signing as the account',
+    authVote.requestId === 'req-auth' &&
+      authVote.path === '/public/v1/submit/sign_raw_payload' &&
+      authVote.body.parameters.payload === AUTH_HASH &&
+      authVote.body.parameters.signWith === SOURCE,
+    authVote,
+  );
+  check('  and nothing is left for the user to approve', auto.getCosignState().pending.length === 0);
+  // The entry does not hash to what the request claims: no vote, and the request is closed.
+  authEntryPayloadHash = '00'.repeat(32);
+  const votesBeforeForged = approveCalls;
+  const rejectsBeforeForged = rejectCalls;
+  const forgedAuth = await auto.signAuthEntry(AUTH_ENTRY_XDR, { validUntilLedger: AUTH_VALID_UNTIL });
+  check(
+    'an auth entry that does not hash to what Pollar claims ends as an error, not a signature',
+    forgedAuth.status === 'error' && forgedAuth.code === 'SDK_COSIGN_VERIFICATION_FAILED',
+    forgedAuth,
+  );
+  check(
+    '  with no vote, and the request closed',
+    approveCalls === votesBeforeForged && rejectCalls === rejectsBeforeForged + 1,
+  );
+  authEntryPayloadHash = AUTH_HASH;
+  approvedRequest = settledPayment;
+
   // The vote's call drops, but Turnkey signed and the transaction went out: the
   // request is read back and reported as it stands, and nothing is rejected.
   dropVoteRelay = true;
   const rejectsBeforeDrop = rejectCalls;
+  const votesBeforeDrop = approveCalls;
   const dropped = await auto.signAndSubmitTx(UNSIGNED_XDR);
+  check('the vote reached the relay before the call dropped', approveCalls === votesBeforeDrop + 1);
   check(
     'a vote call that drops reads the request back and reports the send that landed',
     dropped.status === 'success' && dropped.hash === 'abc123',
@@ -1068,7 +1172,7 @@ function request(overrides = {}) {
   unsubscribe();
   prompt.destroy();
 
-  // 7. The setup recognizer: what the device approves on its own.
+  // 7. The setup recognizer: which requests the device reads as wallet setup.
   const setup = (overrides) => request({ intent: 'account_create', operation: 'create_account', ...overrides });
   const created = sdk.recognizedSetupRequest(setup({ unsignedPayload: CREATE_XDR }));
   check('recognizes the sponsored creation of this account', created.ok === true && created.kind === 'account_create', created);

@@ -8,9 +8,9 @@ import { appUnavailableMessage } from '../../lib/tx-error-messages';
  * wallet-service in `{ code, success: false }`) to a user-facing message and
  * the SDK's coarse `AuthErrorCode` bucket.
  *
- * The backend stays code-only by design - this catalog is the single place the
- * SDK turns those codes into human-readable text, in each language the modals
- * show. Consumers that need another language can switch on `state.errorCode`
+ * The backend stays code-only by design - this catalog turns the codes a login
+ * or a wallet call can answer into human-readable text, in each language the
+ * modals show (`lib/tx-error-messages.ts` holds the text of a failed send). Consumers that need another language can switch on `state.errorCode`
  * (the bucket) or the raw `code` instead of the message string.
  */
 interface ResolvedAuthError {
@@ -33,6 +33,33 @@ const CATALOG: Record<string, CatalogEntry> = {
       es: 'Hay demasiados intentos desde esta conexión en este momento. Espera un minuto e intenta de nuevo.',
       pt: 'Há tentativas demais desta conexão neste momento. Aguarde um minuto e tente novamente.',
     },
+  },
+
+  // -- The emailed sign-in code ------------------------------------------------
+  INVALID_EMAIL_CODE: {
+    message: {
+      en: "That code isn't right. Check it and try again.",
+      es: 'Ese código no es correcto. Revísalo e intenta de nuevo.',
+      pt: 'Esse código não está certo. Confira e tente novamente.',
+    },
+    errorCode: AUTH_ERROR_CODES.EMAIL_CODE_INVALID,
+  },
+  EMAIL_CODE_EXPIRED: {
+    message: {
+      en: 'This code expired. Go back and request a new one.',
+      es: 'Este código venció. Vuelve y pide uno nuevo.',
+      pt: 'Este código expirou. Volte e peça um novo.',
+    },
+    errorCode: AUTH_ERROR_CODES.EMAIL_CODE_EXPIRED,
+  },
+  // Too many wrong codes: the server refuses every code for this address for a while.
+  EMAIL_CODE_LOCKED: {
+    message: {
+      en: 'Too many wrong codes. Wait 15 minutes and try again.',
+      es: 'Demasiados códigos incorrectos. Espera 15 minutos e intenta de nuevo.',
+      pt: 'Muitos códigos incorretos. Aguarde 15 minutos e tente novamente.',
+    },
+    errorCode: AUTH_ERROR_CODES.EMAIL_VERIFY_FAILED,
   },
 
   // -- Email sign-in refused by the app ---------------------------------------
@@ -146,9 +173,9 @@ const CATALOG: Record<string, CatalogEntry> = {
   },
   TX_INSUFFICIENT_FEE: {
     message: {
-      en: 'Not enough XLM to cover the network fee. Add more XLM to your wallet and try again.',
-      es: 'No tienes suficiente XLM para cubrir la comisión de la red. Agrega más XLM a tu billetera e intenta de nuevo.',
-      pt: 'Você não tem XLM suficiente para cobrir a taxa da rede. Adicione mais XLM à sua carteira e tente novamente.',
+      en: 'The network fee was too low for the network right now. Please try again.',
+      es: 'La comisión fue demasiado baja para la red en este momento. Intenta de nuevo.',
+      pt: 'A taxa ficou baixa demais para a rede neste momento. Tente novamente.',
     },
     errorCode: AUTH_ERROR_CODES.TX_FAILED,
   },
@@ -287,6 +314,96 @@ export function resolveAuthError(
 /** The catalog's text for a backend error `code`, so a modal can show it in its own language; null for an unknown code. */
 export function authErrorMessage(code: string | undefined, language: PollarLanguage): string | null {
   return (code && CATALOG[code]?.message[language]) || null;
+}
+
+/**
+ * What a failed login says when the backend named no reason the catalog knows,
+ * by the bucket the flow put it in. The flows write their own message in
+ * English only; this is the same failure for a modal in another language.
+ */
+const BUCKET_MESSAGES: Record<AuthErrorCode, { es: string; pt: string }> = {
+  SESSION_CREATE_FAILED: {
+    es: 'No pudimos iniciar el inicio de sesión. Intenta de nuevo.',
+    pt: 'Não conseguimos iniciar o login. Tente novamente.',
+  },
+  SESSION_EXPIRED: {
+    es: 'El inicio de sesión venció. Intenta de nuevo.',
+    pt: 'O login expirou. Tente novamente.',
+  },
+  SESSION_INVALID: {
+    es: 'El inicio de sesión ya no es válido. Intenta de nuevo.',
+    pt: 'O login não é mais válido. Tente novamente.',
+  },
+  LOGIN_TIMEOUT: {
+    es: 'El inicio de sesión tardó demasiado. Intenta de nuevo.',
+    pt: 'O login demorou demais. Tente novamente.',
+  },
+  EMAIL_SEND_FAILED: {
+    es: 'No pudimos enviar el código. Intenta de nuevo.',
+    pt: 'Não conseguimos enviar o código. Tente novamente.',
+  },
+  EMAIL_NOT_ALLOWED: {
+    es: 'Este correo no puede usarse para iniciar sesión en esta app.',
+    pt: 'Este e-mail não pode ser usado para entrar neste app.',
+  },
+  EMAIL_VERIFY_FAILED: {
+    es: 'No pudimos verificar el código. Intenta de nuevo.',
+    pt: 'Não conseguimos verificar o código. Tente novamente.',
+  },
+  EMAIL_CODE_EXPIRED: {
+    es: 'Este código venció. Vuelve y pide uno nuevo.',
+    pt: 'Este código expirou. Volte e peça um novo.',
+  },
+  EMAIL_CODE_INVALID: {
+    es: 'Ese código no es correcto. Revísalo e intenta de nuevo.',
+    pt: 'Esse código não está certo. Confira e tente novamente.',
+  },
+  AUTH_FAILED: {
+    es: 'No pudimos iniciar tu sesión. Intenta de nuevo.',
+    pt: 'Não conseguimos fazer seu login. Tente novamente.',
+  },
+  WALLET_CONNECT_FAILED: {
+    es: 'No pudimos conectar con la billetera. Intenta de nuevo.',
+    pt: 'Não conseguimos conectar com a carteira. Tente novamente.',
+  },
+  WALLET_AUTH_FAILED: {
+    es: 'No pudimos verificar la billetera. Intenta de nuevo.',
+    pt: 'Não conseguimos verificar a carteira. Tente novamente.',
+  },
+  WALLET_RESOLVER_TIMEOUT: {
+    es: 'La billetera tardó demasiado en responder. Intenta de nuevo.',
+    pt: 'A carteira demorou demais para responder. Tente novamente.',
+  },
+  EXTERNAL_AUTH_FAILED: {
+    es: 'No pudimos iniciar tu sesión con este método. Intenta de nuevo.',
+    pt: 'Não conseguimos fazer seu login com este método. Tente novamente.',
+  },
+  PASSKEY_FAILED: {
+    es: 'No pudimos usar tu passkey. Intenta de nuevo.',
+    pt: 'Não conseguimos usar sua passkey. Tente novamente.',
+  },
+  TX_FAILED: {
+    es: 'No se pudo completar la transacción. Intenta de nuevo.',
+    pt: 'Não foi possível concluir a transação. Tente novamente.',
+  },
+  UNEXPECTED_ERROR: {
+    es: 'Algo salió mal. Intenta de nuevo.',
+    pt: 'Algo deu errado. Tente novamente.',
+  },
+};
+
+/**
+ * The text of an auth `error` state in a modal's language: the catalog's text
+ * for the backend `code` when it has one; else the flow's own message in
+ * English, and the general text of its `errorCode` in the other languages.
+ */
+export function authStateErrorMessage(
+  state: { message: string; errorCode: AuthErrorCode; code?: string | undefined },
+  language: PollarLanguage,
+): string {
+  const named = authErrorMessage(state.code, language);
+  if (named) return named;
+  return language === 'en' ? state.message : (BUCKET_MESSAGES[state.errorCode]?.[language] ?? state.message);
 }
 
 /**

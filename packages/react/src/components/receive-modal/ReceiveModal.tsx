@@ -2,6 +2,7 @@
 
 import { hederaEvmAddress, WalletChain } from '@pollar/core';
 import { useEffect, useRef, useState } from 'react';
+import { writeClipboard } from '../../clipboard';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
 import { walletNotReadyReason } from '../../lib/wallet-provisioning';
@@ -55,16 +56,20 @@ export function ReceiveModal({ onClose, initial }: ReceiveModalProps) {
   );
 
   function copyAndTick(text: string, setTick: (value: boolean) => void) {
-    navigator.clipboard.writeText(text).then(() => {
-      setCopied(false);
-      setEvmCopied(false);
-      setTick(true);
-      if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => {
-        copyTimerRef.current = null;
-        setTick(false);
-      }, 2000);
-    });
+    // A refused write (no permission, an unfocused document) shows no tick and rejects nothing.
+    writeClipboard(text).then(
+      () => {
+        setCopied(false);
+        setEvmCopied(false);
+        setTick(true);
+        if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = setTimeout(() => {
+          copyTimerRef.current = null;
+          setTick(false);
+        }, 2000);
+      },
+      () => {},
+    );
   }
 
   function handleCopy() {

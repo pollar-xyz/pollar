@@ -7,7 +7,7 @@ export type { PollarAuthProvider, AuthProviderContext } from '@pollar/core';
 // The web WebAuthn implementations `PollarProvider` installs by default. Exported
 // for consumers who build their own `PollarClient` and want the ceremony wired at
 // construction, and for anyone wrapping it (logging, custom rpId).
-export { browserPasskeyCeremony, browserPasskeySigner } from './lib/passkey-ceremony';
+export { browserPasskeyCeremony, browserPasskeySigner, browserRecoveryPasskey } from './lib/passkey-ceremony';
 // Shared by the modals and exported so a custom template phrases the wait the
 // same way the built-in ones do.
 export { walletNotReadyReason } from './lib/wallet-provisioning';
@@ -70,19 +70,22 @@ export type { ModalStyleOverrides, ModalVariant, ModalChrome } from './component
 
 // --- Templates ----------------------------------------------------------------
 export { LoginModalTemplate } from './components/login-modal/LoginModalTemplate';
+export type { LoginModalTemplateProps } from './components/login-modal/LoginModalTemplate';
 export { KycModalTemplate } from './components/kyc-modal/KycModalTemplate';
-export type { KycStep } from './components/kyc-modal/KycModalTemplate';
+export type { KycStep, KycModalTemplateProps } from './components/kyc-modal/KycModalTemplate';
 export { RampWidgetTemplate } from './components/ramp-widget/RampWidgetTemplate';
-export type { RampStep } from './components/ramp-widget/RampWidgetTemplate';
+export type { RampStep, RampWidgetTemplateProps } from './components/ramp-widget/RampWidgetTemplate';
 export { TransactionModalTemplate } from './components/transaction-modal/TransactionModalTemplate';
 export type { TransactionModalTemplateProps } from './components/transaction-modal/TransactionModalTemplate';
 export { TxStatusView } from './components/transaction-modal/TxStatusView';
 export type { TxStatusViewProps } from './components/transaction-modal/TxStatusView';
 export { TxHistoryModalTemplate } from './components/tx-history-modal/TxHistoryModalTemplate';
+export type { TxHistoryModalTemplateProps } from './components/tx-history-modal/TxHistoryModalTemplate';
 export { WalletBalanceModalTemplate } from './components/wallet-balance-modal/WalletBalanceModalTemplate';
 export type { WalletBalanceModalTemplateProps } from './components/wallet-balance-modal/WalletBalanceModalTemplate';
 export { EnabledAssetsModalTemplate } from './components/enabled-assets-modal/EnabledAssetsModalTemplate';
 export type {
+  AssetOutcome,
   EnabledAssetsModalTemplateProps,
   CustomTrustlineModalTemplateProps,
 } from './components/enabled-assets-modal/EnabledAssetsModalTemplate';
@@ -102,6 +105,20 @@ export { CustodyMigrationModalTemplate } from './components/custody-migration-mo
 export type { CustodyMigrationModalTemplateProps } from './components/custody-migration-modal/CustodyMigrationModalTemplate';
 export { RecoveryModalTemplate } from './components/recovery-modal/RecoveryModalTemplate';
 export type { RecoveryModalTemplateProps, RecoveryView } from './components/recovery-modal/RecoveryModalTemplate';
-export { browserRecoveryPasskey } from './lib/passkey-ceremony';
 export type { SessionsModalTemplateProps, SessionsState } from './components/sessions-modal/SessionsModalTemplate';
 export { DistributionRulesModalTemplate } from './components/distribution-rules-modal/DistributionRulesModalTemplate';
+export type { DistributionRulesModalTemplateProps } from './components/distribution-rules-modal/DistributionRulesModalTemplate';
+
+// --- Building blocks ----------------------------------------------------------
+// What the built-in templates are made of, for a custom template that keeps their look: the
+// amount input with its "Available" line, the balance it reads, the signature prompt, and the
+// transaction review a co-sign or confirmation template draws.
+export { AmountField } from './components/AmountField';
+export type { AmountFieldProps } from './components/AmountField';
+export { useWalletAvailable } from './useWalletAvailable';
+export type { WalletAssetRef } from './useWalletAvailable';
+export { ConfirmModal } from './components/confirm-modal/ConfirmModal';
+export type { ConfirmModalProps } from './components/confirm-modal/ConfirmModal';
+export { TxReview } from './components/tx-review/TxReview';
+export type { TxReviewProps } from './components/tx-review/TxReview';
+export type { TxReviewData, TxParty, TxDetailRow } from './components/tx-review/tx-review-model';

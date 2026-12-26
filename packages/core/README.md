@@ -49,12 +49,11 @@ npm i react-native-polyfill-globals
 npm i react-native-keychain react-native-get-random-values react-native-polyfill-globals
 ```
 
-> **`react-native-quick-crypto` is optional.** SHA-256 and the ECDSA P-256 keypair run on pure-JS
-> [`@noble/hashes`](https://github.com/paulmillr/noble-hashes) / [`@noble/curves`](https://github.com/paulmillr/noble-curves)
-> (`NobleKeyManager`), so the SDK does not need `crypto.subtle` on React Native - it runs in Expo Go. Installing
-> `react-native-quick-crypto` (a native module -> Expo **dev build**, not Expo Go) is only a security upgrade: when
-> `crypto.subtle` is present the SDK uses `WebCryptoKeyManager`, whose private key is **non-extractable**. With Noble
-> the private scalar is held in JS and persisted through the storage adapter. Both produce valid DPoP proofs.
+> **`react-native-quick-crypto` is not needed.** SHA-256 and the ECDSA P-256 keypair run on pure-JS
+> [`@noble/hashes`](https://github.com/paulmillr/noble-hashes) / [`@noble/curves`](https://github.com/paulmillr/noble-curves),
+> so the SDK does not need `crypto.subtle` on React Native and runs in Expo Go. The React Native entry always uses
+> `NobleKeyManager`, whether or not a `crypto.subtle` polyfill is installed: the private scalar is held in JS and
+> persisted through the storage adapter (Keychain / SecureStore), which is what lets the key survive an app restart.
 
 > **React Native runtime requirements.** The SDK builds a DPoP proof (RFC 9449) for **every** authenticated request.
 > That path uses three standard Web primitives that React Native / Hermes does **not** all ship by default. Register
@@ -80,7 +79,6 @@ Entry-file setup (e.g. `index.js`), **before importing `@pollar/core`**:
 ```ts
 import 'react-native-get-random-values'; // crypto.getRandomValues
 import 'react-native-polyfill-globals/auto'; // TextEncoder/TextDecoder + URL
-// Optional: import 'react-native-quick-crypto' to upgrade to non-extractable WebCrypto keys (needs an Expo dev build).
 ```
 
 ## Overview
@@ -90,7 +88,7 @@ import 'react-native-polyfill-globals/auto'; // TextEncoder/TextDecoder + URL
 - Authenticate users via **Google**, **GitHub**, **Email (OTP)**, **passkey** (smart wallets), **Stellar wallets**
   (Freighter, Albedo, Stellar Wallets Kit) or **Solana wallets** (SIWS)
 - Sign every authenticated request with **DPoP** (RFC 9449), making stolen tokens useless to an attacker without the
-  per-session keypair
+  per-device keypair
 - Build, sign and submit Stellar transactions, and send payments on Stellar, Solana, Polygon and Hedera (testnet only)
 - Sign Soroban authorization entries, including **x402** payments, through `client.stellar.authEntrySigner()`
 - Hold the user's keys with **co-signed wallets** (`client.cosign`) under a **signature confirmation** policy
@@ -98,7 +96,7 @@ import 'react-native-polyfill-globals/auto'; // TextEncoder/TextDecoder + URL
   tagged by `chain`; every chain reports its native coin plus each token the app enabled. A balance is `null` when the
   chain could not be read, which must render as unavailable rather than as zero
 - **Solana**: log in with **Sign In With Solana (SIWS)** and sign Solana transactions for sponsored external transfers
-  (external-wallet connect via `@pollar/solana-wallet-standard-adapter`, preview)
+  (external-wallet connect via `@pollar/solana-wallet-standard-adapter`)
 - Swap assets across venues (SDEX / Soroswap / Aquarius on Stellar, Jupiter / Titan on Solana), earn yield, issue and
   fund cards, and run fiat on/off-ramps, routed across providers, swaps and bridges
 - Write user-facing texts in English, Spanish or Portuguese
@@ -121,12 +119,11 @@ const client = new PollarClient({ apiKey: 'your-api-key' });
 // At your app entry, BEFORE importing @pollar/core - runtime polyfills (see table above):
 import 'react-native-get-random-values'; // crypto.getRandomValues
 import 'react-native-polyfill-globals/auto'; // TextEncoder/TextDecoder + URL
-// Optional: import 'react-native-quick-crypto' to upgrade to non-extractable WebCrypto keys (needs an Expo dev build).
 
 import { PollarClient } from '@pollar/core';
 import { createSecureStoreAdapter } from '@pollar/core/adapters/expo';
 
-// `await`: SecureStore is loaded via dynamic import.
+// The factory is async, like every storage factory.
 const storage = await createSecureStoreAdapter({
   // Default: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY
   // Prevents iCloud Keychain from carrying the key to another device.
@@ -141,7 +138,6 @@ const client = new PollarClient({ apiKey: 'your-api-key', storage });
 ```ts
 import 'react-native-get-random-values'; // crypto.getRandomValues
 import 'react-native-polyfill-globals/auto'; // TextEncoder/TextDecoder + URL
-// Optional: import 'react-native-quick-crypto' to upgrade to non-extractable WebCrypto keys (needs an Expo dev build).
 import { PollarClient } from '@pollar/core';
 import { createKeychainAdapter } from '@pollar/core/adapters/react-native-keychain';
 
@@ -283,7 +279,7 @@ wallets? PollarPersistedWallet[]        // every wallet the user holds, one per 
 where `PollarPersistedWallet` is:
 
 ```
-{ type, provider?, address, chain?, existsOnStellar?, provisioning?, fundingMode?,
+{ type, provider?, address, chain?, existsOnStellar?, provisioning?, unfunded?, fundingMode?,
   createdAt?, linkedAt?, network?, deployTxHash?, rail? }
 ```
 
@@ -347,34 +343,35 @@ const sessions = await client.listSessions();
 
 ### `new PollarClient(config)`
 
-| Option               | Type                      | Required | Description                                                                                                                                    |
-| -------------------- | ------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apiKey`             | `string`                  | Yes      | Your Pollar API key                                                                                                                            |
-| `baseUrl`            | `string`                  | No       | Override the default API origin (no version path; the SDK calls `/v3`)                                                                         |
-| `stellarNetwork`     | `'mainnet' \| 'testnet'`  | No       | Target Stellar network (default: `testnet`)                                                                                                    |
-| `locale`             | `string`                  | No       | BCP 47 tag (`'es'`, `'pt-BR'`, `'en'`) for the SDK's modals. A language pinned in the dashboard wins; see [Languages](#languages)              |
-| `storage`            | `Storage`                 | No       | Pluggable storage adapter. Web autodetects `localStorage` with in-memory fallback; RN must inject one                                          |
-| `keyManager`         | `KeyManager`              | No       | Pluggable DPoP key manager. Web picks `WebCryptoKeyManager`; otherwise `NobleKeyManager`                                                       |
-| `walletAdapters`     | `WalletAdapter[]`         | No       | Extra wallet adapter instances. Built-in `FreighterAdapter`/`AlbedoAdapter` auto-register; an entry overrides a built-in by reusing its `type` |
-| `requestTimeoutMs`   | `number`                  | No       | Max ms a single SDK HTTP attempt waits before aborting with `PollarNetworkError`. Default `10000`; `0` disables                                |
-| `submitTimeoutMs`    | `number`                  | No       | Same, for the submit-family calls (`submitTx`, `signAndSubmitTx`, `buildAndSignAndSubmitTx`). Default `30000`                                  |
-| `loginTimeoutMs`     | `number`                  | No       | Same, for `POST /auth/login` alone - the one call that does real server-side work. Default `45000`; `0` disables                               |
-| `retry`              | `PollarRetryConfig`       | No       | Retry-with-backoff for idempotent transport failures (refresh + GETs). Default `{ attempts: 2, baseDelayMs: 300 }`                             |
-| `logLevel`           | `LogLevel`                | No       | Minimum severity the SDK logs (default `'info'`). See [Logging](#logging)                                                                      |
-| `logger`             | `PollarLogger`            | No       | Sink the SDK writes logs to (default `console`)                                                                                                |
-| `deviceLabel`        | `string`                  | No       | UI-friendly device label sent at `/auth/login` time and shown in `listSessions()` rows                                                         |
-| `support`            | `PollarSupportContact`    | No       | `{ url?, email? }` the ramp links to when an order asks the user to contact support. Wins over the dashboard's contact (Settings > General)    |
-| `onStorageDegrade`   | `OnStorageDegrade`        | No       | Notified the first time `localStorage` falls back to in-memory mode (SSR, private browsing, quota, ...)                                        |
-| `visibilityProvider` | `VisibilityProvider`      | No       | Foreground-detection signal for the silent-refresh scheduler. Web default; RN should inject an `AppState` provider                             |
-| `maxIdleMs`          | `number`                  | No       | Stop proactive refreshes after this many ms of no client HTTP activity. Default `undefined` (refresh while visible)                            |
-| `openAuthUrl`        | `AuthUrlOpener`           | No       | Strategy for opening the hosted OAuth URL. Web defaults to a popup; RN must provide one                                                        |
-| `oauthRedirectUri`   | `string`                  | No       | `redirect_uri` sent to the backend for hosted OAuth. Web defaults to `window.location.origin`; RN = deep link                                  |
-| `passkey`            | `PasskeyCeremony`         | No       | WebAuthn ceremony for Smart Wallet login (injected by `@pollar/react`). Required for `loginSmartWallet()`                                      |
-| `passkeySign`        | `PasskeySigner`           | No       | Signs smart-account (C-address) transactions with the user's passkey. Required to send from a smart wallet                                     |
-| `confirmation`       | `ConfirmationPolicy`      | No       | `'prompt'`, `'auto'` or `{ window: { seconds, maxUsd } }`. Unset, the dashboard setting applies; set, the stricter of the two wins             |
-| `cosignManual`       | `boolean`                 | No       | Signing calls on a co-signed wallet return `cosign_pending` and the app approves through `client.cosign`. Default `false`                      |
-| `cosignKeyManager`   | `KeyManager`              | No       | Device key of a co-signed wallet. Defaults to a second `defaultKeyManager` under the `cosign` namespace, kept across logouts                   |
-| `recoveryPasskey`    | `RecoveryPasskeyCeremony` | No       | Passkey ceremonies for a co-signed wallet's recovery (injected by `@pollar/react`)                                                             |
+| Option               | Type                      | Required                                                                                                               | Description                                                                                                                                    |
+| -------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apiKey`             | `string`                  | Yes                                                                                                                    | Your Pollar API key                                                                                                                            |
+| `baseUrl`            | `string`                  | No                                                                                                                     | Override the default API origin (no version path; the SDK calls `/v3`)                                                                         |
+| `stellarNetwork`     | `'mainnet' \| 'testnet'`  | Deprecated, not needed: the network is the API key's (`pub_mainnet_` / `pub_testnet_`). A value passed here still wins |
+| `locale`             | `string`                  | No                                                                                                                     | BCP 47 tag (`'es'`, `'pt-BR'`, `'en'`) for the SDK's modals. A language pinned in the dashboard wins; see [Languages](#languages)              |
+| `storage`            | `Storage`                 | No                                                                                                                     | Pluggable storage adapter. Web autodetects `localStorage` with in-memory fallback; RN must inject one                                          |
+| `keyManager`         | `KeyManager`              | No                                                                                                                     | Pluggable DPoP key manager. Web picks `WebCryptoKeyManager`; otherwise `NobleKeyManager`                                                       |
+| `walletAdapters`     | `WalletAdapter[]`         | No                                                                                                                     | Extra wallet adapter instances. Built-in `FreighterAdapter`/`AlbedoAdapter` auto-register; an entry overrides a built-in by reusing its `type` |
+| `requestTimeoutMs`   | `number`                  | No                                                                                                                     | Max ms a single SDK HTTP attempt waits before aborting with `PollarNetworkError`. Default `10000`; `0` disables                                |
+| `submitTimeoutMs`    | `number`                  | No                                                                                                                     | Same, for the submit-family calls (`submitTx`, `signAndSubmitTx`, `buildAndSignAndSubmitTx`). Default `30000`                                  |
+| `loginTimeoutMs`     | `number`                  | No                                                                                                                     | Same, for `POST /auth/login` alone - the one call that does real server-side work. Default `45000`; `0` disables                               |
+| `retry`              | `PollarRetryConfig`       | No                                                                                                                     | Retry-with-backoff for transport failures of `GET` and `HEAD` requests. Default `{ attempts: 2, baseDelayMs: 300 }`                            |
+| `fetch`              | `typeof fetch`            | No                                                                                                                     | The `fetch` every request goes out through. Default: the global one. Its responses must be the global `Response` (Expo: pass RN's own)         |
+| `logLevel`           | `LogLevel`                | No                                                                                                                     | Minimum severity the SDK logs (default `'info'`). See [Logging](#logging)                                                                      |
+| `logger`             | `PollarLogger`            | No                                                                                                                     | Sink the SDK writes logs to (default `console`)                                                                                                |
+| `deviceLabel`        | `string`                  | No                                                                                                                     | UI-friendly device label sent at `/auth/login` time and shown in `listSessions()` rows                                                         |
+| `support`            | `PollarSupportContact`    | No                                                                                                                     | `{ url?, email? }` the ramp links to when an order asks the user to contact support. Wins over the dashboard's contact (Settings > General)    |
+| `onStorageDegrade`   | `OnStorageDegrade`        | No                                                                                                                     | Notified the first time `localStorage` falls back to in-memory mode (SSR, private browsing, quota, ...)                                        |
+| `visibilityProvider` | `VisibilityProvider`      | No                                                                                                                     | Foreground-detection signal for the silent-refresh scheduler. Web default; RN should inject an `AppState` provider                             |
+| `maxIdleMs`          | `number`                  | No                                                                                                                     | Stop proactive refreshes after this many ms of no client HTTP activity. Default `undefined` (refresh while visible)                            |
+| `openAuthUrl`        | `AuthUrlOpener`           | No                                                                                                                     | Strategy for opening the hosted OAuth URL. Web defaults to a popup; RN must provide one                                                        |
+| `oauthRedirectUri`   | `string`                  | No                                                                                                                     | `redirect_uri` sent to the backend for hosted OAuth. Web defaults to `window.location.origin`; RN = deep link                                  |
+| `passkey`            | `PasskeyCeremony`         | No                                                                                                                     | WebAuthn ceremony for Smart Wallet login (injected by `@pollar/react`). Required for `loginSmartWallet()`                                      |
+| `passkeySign`        | `PasskeySigner`           | No                                                                                                                     | Signs smart-account (C-address) transactions with the user's passkey. Required to send from a smart wallet                                     |
+| `confirmation`       | `ConfirmationPolicy`      | No                                                                                                                     | `'prompt'`, `'auto'` or `{ window: { seconds, maxUsd } }`. Unset, the dashboard setting applies; set, the stricter of the two wins             |
+| `cosignManual`       | `boolean`                 | No                                                                                                                     | Signing calls on a co-signed wallet return `cosign_pending` and the app approves through `client.cosign`. Default `false`                      |
+| `cosignKeyManager`   | `KeyManager`              | No                                                                                                                     | Device key of a co-signed wallet. Defaults to a second `defaultKeyManager` under the `cosign` namespace, kept across logouts                   |
+| `recoveryPasskey`    | `RecoveryPasskeyCeremony` | No                                                                                                                     | Passkey ceremonies for a co-signed wallet's recovery (injected by `@pollar/react`)                                                             |
 
 ---
 
@@ -444,12 +441,14 @@ Shorthand for `logout({ everywhere: true })`.
 
 Returns the authenticated user's Stellar wallet as a discriminated union over `custody` (`'internal' | 'smart' | 'external'`),
 each carrying `address` and a `provider`, or `null` when there is no wallet. To check whether a session exists, read
-`getAuthState()` (`step === 'authenticated'`) or `getWallet()` - there is no `isAuthenticated()` helper. A
+`getAuthState()` (`step === 'authenticated'`) - there is no `isAuthenticated()` helper, and a signed-in user can have
+no Stellar wallet (`getWallet()` is `null`). A
 platform-managed Stellar wallet also carries `provisioning` - see
 [Wallet provisioning](#wallet-provisioning) before offering any on-chain operation on a fresh session.
 
-A user who signed in with their own wallet on another chain (Solana, through SIWS) has their Stellar wallet created
-beside it, in the app's co-signed custody: `getWallet()` returns that one (`custody: 'internal'`). Each chain signs with
+A user who signed in with their own wallet on another chain (Solana, through SIWS) has a Stellar wallet created beside
+it, in the app's co-signed custody, on an app that creates Stellar wallets at sign-in: `getWallet()` returns that one
+(`custody: 'internal'`), and `null` while the user holds no Stellar wallet. Each chain signs with
 the wallet the user holds there: the connected adapter only on the chain of the wallet they brought, the platform on
 every other one, so a Phantom session signs Stellar through the platform and a Freighter session signs Solana the same
 way.
@@ -534,6 +533,14 @@ On `getWallet()`, `getWallets()` and the persisted session. `'NONE'` is a sessio
 [`createWallet()`](#clienthaswallet-boolean--clientcreatewalletoptions-promisewalletinfo)). **Absent** on a session
 minted before 0.11.4 - read `undefined` as "not reported", not as a problem.
 
+#### `wallet.unfunded?: boolean`
+
+`true`, next to `provisioning: 'FAILED'`, on a wallet whose app funds its wallets itself (funding mode `DEFERRED`)
+and has not funded this one. Nothing failed, signing in again changes nothing, and the client does not poll for it:
+the app's server funds the account, and `refreshWalletState()` (or the next session resume) reads it `READY` and
+drops the flag. Show "waiting for the app to activate it", not a failure. Absent on any other wallet, on API v2 and
+on a server that does not send it.
+
 #### `client.onWalletStateChange(cb): () => void`
 
 Fires when the platform-managed Stellar wallet's account changes state. Replays the current
@@ -547,9 +554,11 @@ login emits `READY` once, on subscribe, and never again.
 const off = client.onWalletStateChange((provisioning) => {
   if (provisioning === 'CREATING') showPreparing();
   if (provisioning === 'READY') enableSending();
-  if (provisioning === 'FAILED') showSupportPath();
+  if (provisioning === 'FAILED') client.getWallet()?.unfunded ? showWaitingForFunding() : showSupportPath();
 });
 ```
+
+`unfunded` appearing on a `FAILED` wallet, or going, is a change and emits too.
 
 While a wallet is `CREATING` the client polls `GET /v3/wallet/state` - 1s, 2s, 3s ... to a 10s
 ceiling, at most 12 checks - and stops on `READY` or `FAILED`, on `logout()` and on `destroy()`.
@@ -567,7 +576,9 @@ While the account is off the ledger the server refuses on-chain operations with
 `SDK_WALLET_NOT_READY` (409) rather than letting each one fail as `op_no_source_account`. The
 helper accepts either a thrown `PollarApiError` or a returned transaction outcome, since the tx
 methods report failures as a value. The right response is to wait for `onWalletStateChange` -
-not to retry.
+not to retry. An outcome whose `details` is `'unfunded'` (`WALLET_UNFUNDED_REASON`) is the wallet its app has not funded: the
+server answers the same code with `reason: 'unfunded'`, the client reads the wallet state again, and
+`transactionErrorMessage(code, details, language)` says the wallet waits for the app to activate it.
 
 ```ts
 import { isWalletNotReady } from '@pollar/core';
@@ -634,12 +645,15 @@ Signs and submits in one call. This is the path smart-wallet (passkey) sessions 
 and the argument is optional (it defaults to the transaction currently in `TransactionState`). Embedded and external
 sessions can call it too.
 
-#### `client.buildAndSignAndSubmitTx(operation, params, options?): Promise<SubmitOutcome>`
+#### `client.buildAndSignAndSubmitTx(operation, params, options?, submit?): Promise<SubmitOutcome>`
 
 Build + sign + submit in one call. External and passkey wallets keep the granular `building -> built -> signing ->
 submitting -> success` transitions (each composed call emits its own); embedded wallets take a single round-trip to
 `/tx/build-sign-submit` and emit the compound `building-signing-submitting` step. For separate "Building..." /
 "Signing..." / "Submitting..." indicators on an embedded flow, call `buildTx` / `signTx` / `submitTx` yourself instead.
+
+`submit.idempotencyKey` names one transaction on the embedded path: a retry with the same key (after a response that
+never arrived) answers with the transaction the backend already sent. An external or passkey wallet does not use it.
 
 `client.runTx(...)` is an alias with the same signature - a shorter "just do the thing" name.
 
@@ -654,6 +668,10 @@ optional build `options`, and Solana / Polygon / Hedera members with an integer 
 SPL mint, the ERC-20 contract on Polygon, or the HTS token id `0.0.N` on Hedera). A Hedera `destination` is an account
 id `0.0.N`, with HBAR amounts in tinybars, and a Hedera payment always asks for confirmation, since no USD price is
 published for Hedera assets.
+
+Every member takes an optional `idempotencyKey` that names one payment: pass the same key when retrying a payment whose
+answer never arrived, and the backend answers with the one it already sent. On Stellar the key applies to an embedded
+wallet.
 
 ```ts
 // Stellar
@@ -704,6 +722,37 @@ const scheme = new ExactStellarScheme(client.stellar.authEntrySigner(), { url })
 `createAuthEntrySigner(deps, options?)` builds the same signer for a client built elsewhere. A
 [custom adapter](#custom-adapters-adapterfn--pollaradapter) can return an auth-entry step instead of a transaction
 (`isAuthEntryAdapterStep`, `completeAuthEntryStep`).
+
+#### Solana program calls: `client.solana.callProgram(params, opts?)`
+
+Calls the programs the app allowed in the dashboard (Wallets > Solana programs) from the user's Solana wallet. The call
+and its outcome are the same whoever holds the key: Pollar signs and sends it for a custodial wallet, the user approves
+it on the device for a co-signed or self-custody one, and an external wallet signs it in the connected wallet.
+
+```ts
+client.solana.callProgram(
+  params: { instructions: SolanaProgramInstruction[]; lookupTables?: string[]; computeUnits?: number },
+  opts?: { idempotencyKey?: string },
+): Promise<SubmitOutcome>;
+client.solana.simulateProgramCall(params): Promise<SolanaProgramSimulation>;
+```
+
+```ts
+const instruction = await program.methods.joinPact().accounts({...}).instruction(); // an Anchor program
+const outcome = await client.solana.callProgram({ instructions: [instruction] });
+```
+
+- Pass the instructions as Anchor builds them or as plain objects (`programId`, `keys` or `accounts`, `data` as bytes
+  or base64). Pollar compiles the transaction (fee payer, compute budget, blockhash) and refuses a call to a program or
+  instruction the app does not allow, or one whose simulation takes more from the wallet than the policy's limits. When
+  every program called is sponsored, the app pays the fee.
+- It drives the same transaction state as `sendPayment`.
+- `simulateProgramCall` answers what the call would do without signing, recording or counting it: the fee, who pays it,
+  and what the wallet gives (negative) and gets per mint. It throws `PollarApiError` with the refusal the call would
+  get (`SOLANA_PROGRAM_NOT_ALLOWED`, `SOLANA_PROGRAM_SPEND_EXCEEDED`).
+- `SOLANA_FEE_PAYER` (from `@pollar/core`) is the address to name where a program takes the payer of the accounts it
+  opens (`new PublicKey(SOLANA_FEE_PAYER)` in Anchor's `.accounts({...})`): Pollar puts the app's sponsor there when it
+  pays their rent, and the user's wallet otherwise.
 
 ---
 
@@ -875,6 +924,10 @@ await client.pollRampOrder(order.id, { onUpdate: (o) => render(describeRampActio
 - `getRampOrder(id)` reads one order; `cancelRampOrder(id)` cancels one before anything moved.
 - `setUpRampWallet(chain, custody?)` and `runRampWalletStep(step, custody?)` create the rail wallet a route asks
   for (`rampWalletStep(rejection)` names it from a rejected route).
+- `rampQuoteRate(quote, { direction, assetCode, fiatCurrency })` gives a quote's rate line with the user's fees apart;
+  `rampPaymentTimeLeft(expiresAt)` and `rampCountdown(seconds)` give the time left to pay and its text;
+  `rampOrderRequirement(order)` names the step a failed order waits on; `rampRouteRejectionText(failure)` words a route
+  dropped while quoting.
 - Every ramp text helper takes a trailing optional language (`'en'` by default);
   see [Languages](#languages).
 
@@ -882,7 +935,7 @@ await client.pollRampOrder(order.id, { onUpdate: (o) => render(describeRampActio
 
 To build a provider package for Pollar's backend, use `RampAdapter`, `defineRampAdapter` and `defineRampAdapterRegistration` from `@pollar/core` or `@pollar/core/ramps`. Install its server registration in the backend; its rails then appear in the routes above. Pollar retains credentials, persistence, lifecycle and reconciliation. See the [server registration guide](https://github.com/pollar-xyz/pollar/blob/main/docs/development/custom-ramp-adapters.md), [provider implementation](https://github.com/pollar-xyz/pollar/blob/main/examples/custom-ramp/adapter.ts) and [application example](https://github.com/pollar-xyz/pollar/blob/main/examples/custom-ramp/client.ts).
 
-`RampChain` is a closed enum (`STELLAR`, `POLYGON`, `SOLANA`), independent of
+`RampChain` is a closed enum (`STELLAR`, `POLYGON`, `SOLANA`, `HEDERA`), independent of
 wallet networks. Use `RampChain.POLYGON` or `'POLYGON'` for a quote filter,
 route asset or signer registration. Chain and network are separate fields;
 lowercase names, unknown chains and CAIP-2 identifiers are rejected. Adding
@@ -1010,6 +1063,10 @@ is off - hide any card UI); `cardProviderId` can be left out of every other card
 ```ts
 client.getCardProviders(): Promise<CardProvider[]>;
 client.getCardRequirements(params?): Promise<CardRequirements>;
+client.getCardProviderRegistration(cardProviderId: string): Promise<CardProviderRegistration>;
+client.submitCardProviderRegistration(cardProviderId: string): Promise<CardProviderRegistrationSubmitted>; // waits up to 60s
+client.getCardOccupations(params?): Promise<CardOccupation[]>;
+client.getCardDepositAddresses(params?): Promise<CardDepositAddress[]>;
 client.getCardHolder(params?): Promise<CardHolder | null>;
 client.createCardHolder(params?): Promise<CardHolder>;
 client.submitCardKyc(params: { termsAccepted: boolean; kyc: CardKycInput; cardProviderId? }): Promise<CardHolder>;
@@ -1030,10 +1087,13 @@ client.listCardFundings(params?): Promise<CardFunding[]>;
 client.revealCardSecrets(cardId: string, params?): Promise<CardSecrets>;
 ```
 
-- `fundCard` moves USDC from the user's wallet on `chain` (Stellar by default) to the card's collateral. A custodial
+- `fundCard` moves USDC from the user's wallet on `chain` (Stellar by default) to the card's collateral. It passes the
+  [signature confirmation](#co-signed-wallets-and-confirmation) first, once, before any funding exists. Then a custodial
   wallet pays on the server; an external wallet (Freighter, Phantom, Solflare) signs the transfer the backend built; a
-  co-signed wallet votes on the device (`cosign_pending` under `cosignManual`). The outcome is `ok`, `cancelled` (the
-  user declined) or `cosign_pending`, each with the `funding`. On Solana the USDC goes straight to the provider's Solana
+  co-signed wallet votes on the device (`cosign_pending` under `cosignManual`). The outcome is `ok`, `cancelled` or
+  `cosign_pending`. `cancelled` means the user declined: at the confirmation (no `funding` then), in their own wallet,
+  or by rejecting the co-sign request. Any other failure to sign or send throws, a `PollarApiError` with the failure's
+  `code` when it has one. On Solana the USDC goes straight to the provider's Solana
   address, with no bridge, and the funding goes `CREATED`, `SENT`, `CREDITED`. Co-signed funding requires sdk-api with
   the v3 funding routes.
 - `getCardFundingRoutes()` lists each chain the user can fund from (`source`), the chain the provider receives on
@@ -1057,10 +1117,10 @@ passed. With neither id, `getKycStatus()` answers for the app's own KYC steps an
 
 ```ts
 client.getKycStatus(providerId?: string, corridorId?: string, cardProviderId?: string): Promise<KycStatusContent>;
-client.getKycProviders(country: string, corridorId?: string, cardProviderId?: string): Promise<{ providers: KycProvider[] }>;
+client.getKycProviders(country?: string, corridorId?: string, cardProviderId?: string): Promise<{ providers: KycProvider[] }>;
 client.startKyc(body: KycStartBody & { cardProviderId?: string }): Promise<KycStartResponse>;
 client.resolveKyc(providerId: string, level?: KycLevel, country?: string, corridorId?: string, idempotencyKey?: string, cardProviderId?: string);
-client.pollKycDecision(providerId: string, opts?: { intervalMs?: number; timeoutMs?: number; corridorId?: string; cardProviderId?: string }): Promise<KycStatusContent>;
+client.pollKycDecision(providerId: string, opts?: { intervalMs?: number; timeoutMs?: number; corridorId?: string; cardProviderId?: string; signal?: AbortSignal }): Promise<KycStatusContent>;
 client.pollKycStatus(providerId: string, opts?: { intervalMs?: number; timeoutMs?: number; corridorId?: string; cardProviderId?: string }): Promise<KycStatus>;
 ```
 
@@ -1079,8 +1139,8 @@ client.pollKycStatus(providerId: string, opts?: { intervalMs?: number; timeoutMs
 #### Requirement steps
 
 A ramp corridor, and an app's own KYC, can require ordered steps: every step is required, in order, and each accepts any
-of its equivalent options. A ramp quote reports the first pending step of a locked route in `requirementsRequired`
-(`RampQuoteRequirement`: `type`, `optionId`, `corridorId`, `position`, `completed` of `total`, `status`, `reviewReason`)
+of its equivalent options. A ramp quote reports the first pending step of a held route as `requirement` on its entry in
+`rejected` (`RampQuoteRequirement`: `type`, `optionId`, `corridorId`, `position`, `completed` of `total`, `status`, `reviewReason`)
 instead of quoting it; complete that step, then quote again.
 
 ```ts
@@ -1093,7 +1153,7 @@ client.getRegistryCheck(optionId: string): Promise<RegistryCheck>;
 client.submitRegistryCheck(optionId: string, edit: RegistryCheckEdit): Promise<RegistryCheckSubmitted>;
 // PROVIDER_REGISTRATION: what the provider receives, then register on the user's consent
 client.getProviderRegistration(corridorId: string): Promise<ProviderRegistration>;
-client.submitProviderRegistration(corridorId: string): Promise<ProviderRegistrationSubmitted>;
+client.submitProviderRegistration(corridorId: string, fields?: readonly string[]): Promise<ProviderRegistrationSubmitted>;
 ```
 
 For a `KYC` step, open the option the step names (`optionId`) with the step's `corridorId`. A form field's label, help
@@ -1139,6 +1199,8 @@ Stellar, Solana and Polygon request on the device before voting (Hedera testnet 
 - `client.cosign.switchCustody(to)` moves the wallet between co-signed and self-custody, and
   `client.cosign.migrateWallets(custody?)` moves the wallets Pollar still holds to co-signed custody.
 - `client.cosign.recovery` adds and uses recovery methods (passkeys, email code, device enrollment, phrase export).
+  `exportWallet()` asks the user before it reveals the phrase, under every policy: a `ConfirmationRequest` of kind
+  `export_wallet`, `SDK_CONFIRMATION_DECLINED` on a no, `SDK_CONFIRMATION_UNAVAILABLE` with nothing subscribed.
 - `getCosignState()` / `onCosignStateChange()` report the co-sign state.
 - Each browser origin and each app install holds its own device key, so the same user on another site or install starts
   out not enrolled. `client.cosign.isDeviceEnrolled()` says whether this device is one of the wallet's devices. A
@@ -1152,7 +1214,7 @@ SDK_WALLET_RECOVERY_REQUIRED`; `client.onWalletRecoveryRequired(cb)` fires on it
   the fee before the vote. Once a transaction is signed or submitted, `TransactionState` carries `sponsored` from the
   platform's answer.
 
-Every signature, whatever the wallet's custody, first passes the confirmation policy: `'prompt'` waits for the user,
+Every signing call, whoever holds the key, first passes the confirmation policy (the two exceptions are below): `'prompt'` waits for the user,
 `{ window: { seconds, maxUsd } }` lets the signatures after a confirmed one sign without asking up to a USD cap, and
 `'auto'` signs without a prompt. The dashboard setting applies when `confirmation` is unset (it defaults to
 `'prompt'`), and the stricter of the two wins when it is set. `@pollar/react` and `@pollar/react-native` render the
@@ -1168,7 +1230,9 @@ client.onConfirmationRequest((pending) => {
 ```
 
 Under `'prompt'` a signing call fails with `SDK_CONFIRMATION_UNAVAILABLE` while nothing is subscribed, rather than
-signing unasked. `getPendingConfirmations()` returns the current list. `cosignRefusalMessage()` and
+signing unasked. A SEP-53 message (`kind: 'sign_message'`, the text in `request.message`) passes it like a transaction.
+Two signatures do not: a smart (passkey) wallet's send, which the device's passkey prompt confirms, and a SEP-10
+challenge, which proves the account and moves nothing. `getPendingConfirmations()` returns the current list. `cosignRefusalMessage()` and
 `appUnavailableMessage()` turn a refused co-sign or an unavailable app into text for the user.
 
 ---
@@ -1187,7 +1251,8 @@ import { PollarClient, resolveLanguage, transactionErrorMessage } from '@pollar/
 const client = new PollarClient({ apiKey: 'pk_...', locale: 'pt-BR' }); // any BCP 47 tag
 const language = resolveLanguage({ code: [client.getLocale()], device: navigator.language }); // 'pt'
 
-transactionErrorMessage(outcome.code, outcome.details, language);
+const outcome = await client.sendPayment({ destination: 'G...', amount: '1.5', asset: { type: 'native' } });
+if (outcome.status === 'error') showError(transactionErrorMessage(outcome.code, outcome.details, language));
 ```
 
 `countryName(code, language)` names an ISO 3166-1 alpha-2 country (`'BO'` is `'Bolívia'` in `'pt'`), on engines without
@@ -1205,13 +1270,15 @@ backend auth error code.
 
 `client.stellar` namespaces the Stellar-specific proof standards so the multichain client stays clean. Each method
 dispatches by wallet type: external wallets sign client-side through their adapter, embedded wallets sign server-side
-through the API, and smart (passkey) wallets yield an error outcome - a C-address has no classic ed25519 key to prove.
+through the API, a co-signed wallet signs the proof on the device (`cosign_pending` under `cosignManual`), and smart
+(passkey) wallets yield an error outcome - a C-address has no classic ed25519 key to prove.
 `client.stellar.authEntrySigner()` is covered under [Transactions](#x402-and-sep-43-clientstellarauthentrysigneroptions).
 
 ```ts
 // SEP-53: prove ownership by signing an arbitrary message
 const proof = await client.stellar.sep53.signMessage('verify me');
-// { status: 'signed', signature, signerAddress, scheme: 'sep53' } | { status: 'error', details?, code? }
+// { status: 'signed', signature, signerAddress, scheme: 'sep53' } | { status: 'cosign_pending', request }
+// | { status: 'error', details?, code? }
 
 // SEP-10: sign a verifier-issued web-auth challenge transaction
 const auth = await client.stellar.sep10.sign({
@@ -1219,7 +1286,7 @@ const auth = await client.stellar.sep10.sign({
   homeDomains: 'verifier.example.com', // optional; enables full SEP-10 validation on the embedded path
   webAuthDomain: 'auth.verifier.example.com', // optional
 });
-// { status: 'signed', signedXdr, signerAddress } | { status: 'error', details?, code? }
+// { status: 'signed', signedXdr, signerAddress } | { status: 'cosign_pending', request } | { status: 'error', details?, code? }
 ```
 
 `signature` is base64 ed25519 over the SEP-53 digest (`SHA-256("Stellar Signed Message:\n" + message)`), produced
@@ -1237,7 +1304,7 @@ instead. SEP-10 reuses the adapter's existing `signTransaction`, so every Stella
 
 Every SDK HTTP attempt is bounded by `requestTimeoutMs` (default `10000`; `0` disables) so a stalled connection
 fails fast instead of hanging forever; the submit-family calls use `submitTimeoutMs` (default `30000`) and
-`POST /auth/login` uses `loginTimeoutMs` (default `45000`). Idempotent transport failures (token refresh + GETs) are
+`POST /auth/login` uses `loginTimeoutMs` (default `45000`). Transport failures of `GET` and `HEAD` requests are
 retried per `retry` (default `{ attempts: 2, baseDelayMs: 300 }`); HTTP responses (including 4xx/5xx) are never
 retried. On timeout the call rejects with a `PollarNetworkError` (`code: 'SDK_NETWORK_TIMEOUT'`):
 

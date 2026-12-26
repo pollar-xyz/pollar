@@ -15,12 +15,8 @@ export function useProviderLanguage(
   dashboard: string | undefined,
   language: string | undefined,
 ): PollarLanguage {
-  // Optional: this package may run against a @pollar/core older than `locale` or `setLocale`.
-  const subscribe = useCallback(
-    (onChange: () => void) => (typeof client.onLocaleChange === 'function' ? client.onLocaleChange(onChange) : () => {}),
-    [client],
-  );
-  const getLocale = () => (typeof client.getLocale === 'function' ? client.getLocale() : undefined);
+  const subscribe = useCallback((onChange: () => void) => client.onLocaleChange(onChange), [client]);
+  const getLocale = () => client.getLocale();
   const locale = useSyncExternalStore(subscribe, getLocale, getLocale);
   return useMemo(
     () => resolveLanguage({ dashboard, code: [language, locale], device: deviceLanguageTag() }),

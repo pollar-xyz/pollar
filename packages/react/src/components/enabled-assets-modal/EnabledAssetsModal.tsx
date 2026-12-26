@@ -4,6 +4,7 @@ import { EnabledAssetRecord, WalletChain } from '@pollar/core';
 import { useCallback, useEffect, useState } from 'react';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
+import { failureText } from '../../lib/error-text';
 import { useChains } from '../../useChains';
 import { addressForChain } from '../ChainSelect';
 import '../shared.css';
@@ -60,24 +61,34 @@ export function EnabledAssetsModal({ onClose }: EnabledAssetsModalProps) {
       const removing = opts.limit === '0';
       setBusyKey(key);
       setOutcome({ code: asset.code, removing, state: 'busy' });
-      const res = await setTrustline(asset, opts);
-      if (res.status === 'error') {
-        setOutcome({ code: asset.code, removing, state: 'failed', note: res.details || updateFailed });
-        setBusyKey(null);
+      try {
+        const res = await setTrustline(asset, opts);
+        if (res.status === 'error') {
+          setOutcome({ code: asset.code, removing, state: 'failed', note: failureText(res, language, updateFailed) });
+          return false;
+        }
+        // The change waits on the device's approval: its prompt says so, and nothing is added yet.
+        if (res.status === 'cosign_pending') {
+          setOutcome(null);
+          return true;
+        }
+        await refreshAssets();
+        setOutcome({ code: asset.code, removing, state: 'done' });
+        return true;
+      } catch {
+        setOutcome({ code: asset.code, removing, state: 'failed', note: updateFailed });
         return false;
+      } finally {
+        setBusyKey(null);
       }
-      await refreshAssets();
-      setOutcome({ code: asset.code, removing, state: 'done' });
-      setBusyKey(null);
-      return true;
     },
-    [setTrustline, refreshAssets, updateFailed],
+    [setTrustline, refreshAssets, updateFailed, language],
   );
 
   const handleToggle = useCallback(
     (record: EnabledAssetRecord) => {
       const removing = record.trustlineEstablished;
-      // Sponsorship is derived automatically from the app config now - no flag.
+      // No sponsorship flag: the server decides it from the app config.
       void runAction(
         assetKey(record),
         { code: record.code, issuer: record.issuer ?? '' },

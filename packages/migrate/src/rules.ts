@@ -8,6 +8,8 @@ export interface RuleSpec {
   severity: Severity;
   /** Anchor in the upgrade guide. */
   docs: string;
+  /** Reported on any release: the rule reads what the project declares, not a past API. */
+  always?: boolean;
 }
 
 /** A change one rule asks for. With `edits` the tool can make it. */
@@ -38,12 +40,14 @@ export const RULES = {
   kitNetwork: rule('stellar-wallets-kit-network', '0.8.0', 'error', 'external-wallets'),
   customAdapter: rule('custom-wallet-adapter', '0.10.0', 'warning', 'external-wallets'),
   txSteps: rule('transaction-state-steps', '0.7.2', 'warning', 'transactions'),
+  txStepCosign: rule('transaction-state-awaiting-cosign', '0.11.5', 'warning', 'transactions'),
   balanceNullable: rule('balance-nullable', '0.11.1', 'warning', 'balances'),
   trustlineSponsored: rule('trustline-sponsored-flag', '0.11.1', 'error', 'trustlines'),
   kycPolling: rule('kyc-poll-status', '0.11.4', 'info', 'kyc'),
   ramps: rule('ramps-v3', '0.12.0', 'error', 'ramps'),
   cosign: rule('cosign-removed', '0.12.0', 'error', 'co-signed-wallets'),
   removedExport: rule('removed-export', '0.12.0', 'error', '4-the-changes-by-topic'),
+  nativeDemo: rule('react-native-demo-removed', '0.12.1', 'error', '4-the-changes-by-topic'),
   baseUrl: rule('base-url-version', '0.11.0', 'error', '3-what-every-app-notices'),
   rawApiPath: rule('raw-api-path', '0.11.0', 'warning', '5-if-you-call-the-api-without-the-sdk'),
   templates: rule('custom-templates', '0.11.1', 'info', 'templates'),
@@ -61,6 +65,29 @@ const ADAPTER_TYPE_RENAMES: Record<string, string> = {
   EscrowFn: 'AdapterFn',
   EscrowAdapter: 'PollarAdapter',
 };
+
+/** What `@pollar/react-native` exported as demo scaffolding up to 0.12.0. */
+const REMOVED_NATIVE_DEMO = new Set([
+  'AppShell',
+  'AppShellProps',
+  'AppShellGroup',
+  'FeatureCatalog',
+  'CatalogSection',
+  'FeatureExample',
+  'PaymentForm',
+  'BalanceLookup',
+  'SignTransactionForm',
+  'PaymentRequestForm',
+  'PaymentRequest',
+  'PaymentRequestParser',
+  'AccountOnboarding',
+  'AccountOnboardingProps',
+  'ApplicationSummary',
+  'KycPreview',
+]);
+
+/** Types `@pollar/react-native` exported up to 0.12.0 that none of its components took. */
+const REMOVED_NATIVE_TYPES = new Set(['AuthProviderProps', 'AuthContextValue', 'LoginButtonProps', 'AuthModalProps']);
 
 const PROFILE_FIELDS = new Set(['mail', 'first_name', 'last_name', 'avatar', 'providers']);
 
@@ -123,6 +150,13 @@ function nameOf(node: ts.Node | undefined): string | null {
   if (!node) return null;
   if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node) || ts.isStringLiteral(node)) return node.text;
   return null;
+}
+
+/** `session`, `x.session` or `x?.session`, with or without a non-null assertion. */
+function isSession(node: ts.Expression): boolean {
+  const inner = ts.isNonNullExpression(node) || ts.isParenthesizedExpression(node) ? node.expression : node;
+  if (ts.isIdentifier(inner)) return inner.text === 'session';
+  return ts.isPropertyAccessExpression(inner) && inner.name.text === 'session';
 }
 
 function isUsePollarCall(node: ts.Node): node is ts.CallExpression {
@@ -282,6 +316,16 @@ export function scanSource(file: string, text: string): FileScan {
         add(RULES.cosign, element, `\`${imported}\` was removed in 0.12: every co-signed transaction asks for itself.`);
         continue;
       }
+      if (module === '@pollar/react-native' && (REMOVED_NATIVE_DEMO.has(imported) || REMOVED_NATIVE_TYPES.has(imported))) {
+        add(
+          RULES.nativeDemo,
+          element,
+          REMOVED_NATIVE_DEMO.has(imported)
+            ? `\`${imported}\` was demo scaffolding and was removed in 0.12.1. Build the screen in the app: the modals open with \`usePollar()\` (\`openSendModal()\`, \`openSwapModal()\`, \`openRampModal()\`, \`openKycModal()\`) and \`<WalletButton>\` shows the wallet.`
+            : `\`${imported}\` was removed in 0.12.1: no component took it. Declare the type in the app.`,
+        );
+        continue;
+      }
       if (exported && !exported.includes(imported)) {
         add(
           RULES.removedExport,
@@ -366,8 +410,15 @@ export function scanSource(file: string, text: string): FileScan {
           add(
             RULES.txSteps,
             node,
-            '`TransactionState` has more steps since 0.7.2 (`signed`, `submitting`, `submitted`, `signing-submitting`, `building-signing-submitting`, `awaiting_cosign`). Add the cases or a `default` branch.',
+            '`TransactionState` has more steps since 0.7.2 (`signed`, `submitting`, `submitted`, `signing-submitting`, `building-signing-submitting`). Add the cases or a `default` branch.',
           );
+          if (!cases.includes('awaiting_cosign')) {
+            add(
+              RULES.txStepCosign,
+              node,
+              '`TransactionState` has the step `awaiting_cosign` since 0.11.5: a co-signed wallet waits there for the approval on the device. Add the case or a `default` branch.',
+            );
+          }
         }
       }
     }
@@ -476,7 +527,13 @@ export function scanSource(file: string, text: string): FileScan {
       }
       return;
     }
-    if (name === 'publicKey' && ts.isPropertyAccessExpression(target) && target.name.text === 'wallet') {
+    // Only the SDK's session: other libraries name a wallet's key `wallet.publicKey` too.
+    if (
+      name === 'publicKey' &&
+      ts.isPropertyAccessExpression(target) &&
+      target.name.text === 'wallet' &&
+      isSession(target.expression)
+    ) {
       add(RULES.sessionPublicKey, node.name, '`session.wallet.publicKey` is `session.wallet.address` since 0.9.', [
         replace(node.name, 'address'),
       ]);

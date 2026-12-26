@@ -1,3 +1,4 @@
+import { readStellarTransaction } from '../cosign/stellar-transaction';
 import type { ConfirmationPolicy, ConfirmationRequest } from '../types';
 
 /** The app's dashboard setting, as `GET /applications/config` sends it. */
@@ -49,19 +50,42 @@ export function effectivePolicy(
 }
 
 function priceOf(prices: readonly UsdPrice[], chain: UsdPrice['chain'], asset: string): UsdPrice | undefined {
+  // An EVM address reads the same in either case; a Stellar issuer and a Solana mint do not.
+  if (chain === 'POLYGON') return prices.find((p) => p.chain === chain && p.asset.toLowerCase() === asset.toLowerCase());
   return prices.find((p) => p.chain === chain && p.asset === asset);
+}
+
+const OP_PAYMENT = 1;
+const STROOPS_PER_UNIT = 10_000_000;
+
+/**
+ * What a Stellar transaction the client built pays, read from the envelope itself: its one operation, a payment.
+ * Null for anything else, a second operation included, since nothing then says the payment is all it does.
+ */
+function builtPaymentUsd(unsignedXdr: string, prices: readonly UsdPrice[]): number | null {
+  try {
+    const { operations, complete } = readStellarTransaction(unsignedXdr);
+    const [payment] = operations;
+    if (!complete || operations.length !== 1 || payment?.type !== OP_PAYMENT) return null;
+    if (payment.asset === undefined || payment.amount === undefined || payment.amount < 0n) return null;
+    const price = priceOf(prices, 'STELLAR', payment.asset === 'XLM' ? 'native' : payment.asset);
+    return price ? (Number(payment.amount) / STROOPS_PER_UNIT) * Number(price.usd) : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
  * What a signature moves, in USD, or null when it cannot be read: only a
- * payment the SDK builds itself names its asset and amount, and so does an
+ * payment the SDK builds itself names its asset and amount (for an external
+ * Stellar wallet, the built envelope it is about to sign, read here), and so does an
  * auth entry for a token transfer whose contract is a priced Stellar asset
- * (`details.assetKey`). A Solana program call whose simulation shows the
+ * (`details.assetKey`), and a card funding, which is in USDC. A Solana program call whose simulation shows the
  * wallet giving nothing (`details.walletChanges` with no loss) moves 0. Anything
  * else (a raw transaction, a swap, a contract call) is null and always asks.
  */
 export function usdValueOf(
-  request: Pick<ConfirmationRequest, 'kind' | 'network' | 'operation' | 'details'>,
+  request: Pick<ConfirmationRequest, 'kind' | 'network' | 'operation' | 'details' | 'unsignedXdr' | 'buildData'>,
   prices: readonly UsdPrice[],
 ): number | null {
   if (request.operation === 'program_call') {
@@ -77,6 +101,14 @@ export function usdValueOf(
     if (typeof amount !== 'string' || !/^\d+(\.\d+)?$/.test(amount) || typeof assetKey !== 'string') return null;
     const price = priceOf(prices, 'STELLAR', assetKey);
     return price ? Number(amount) * Number(price.usd) : null;
+  }
+  // A card is funded in USDC, taken at one dollar each.
+  if (request.operation === 'fund_card') {
+    const amount = request.details?.amount;
+    return typeof amount === 'string' && /^\d+(\.\d+)?$/.test(amount) ? Number(amount) : null;
+  }
+  if (request.kind === 'sign_and_send' && request.network === 'STELLAR' && request.buildData && request.unsignedXdr) {
+    return builtPaymentUsd(request.unsignedXdr, prices);
   }
   if (request.kind !== 'build_sign_submit' || request.operation !== 'payment' || !request.details) return null;
   const { amount, asset, mint } = request.details as { amount?: unknown; asset?: unknown; mint?: unknown };

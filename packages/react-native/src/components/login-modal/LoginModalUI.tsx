@@ -1,8 +1,8 @@
 import { useInheritedLanguage } from '../../language-context';
 import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Image, ActivityIndicator } from 'react-native';
-import { AUTH_ERROR_CODES, AuthState, authErrorMessage, type PollarLanguage } from '@pollar/core';
-import { LOGO_ALBEDO, LOGO_FREIGHTER, LOGO_POLLAR_MARK_ON_DARK, LOGO_POLLAR_MARK_ON_LIGHT } from '../../constants';
+import { AUTH_ERROR_CODES, AuthState, authStateErrorMessage, type PollarLanguage } from '@pollar/core';
+import { LOGO_POLLAR_MARK_ON_DARK, LOGO_POLLAR_MARK_ON_LIGHT } from '../../constants';
 import { ModalStatusBanner, PollarModalFooter, PollarOverlay } from '../commons';
 import { LOGIN_COPY } from './login-copy';
 
@@ -35,7 +35,8 @@ export interface LoginModalTemplateProps {
   accentColor: string;
   logoUrl: string | null;
   emailEnabled: boolean;
-  embeddedWallets: boolean;
+  /** @deprecated Unused: the React Native login offers no browser wallet. Sign in with one through `login({ provider })`. */
+  embeddedWallets?: boolean;
   providers: {
     google: boolean;
     discord: boolean;
@@ -48,7 +49,9 @@ export interface LoginModalTemplateProps {
   onEmailChange?: (email: string) => void;
   onEmailSubmit?: () => void;
   onSocialLogin?: (provider: 'google' | 'github') => void;
+  /** @deprecated Unused: the React Native login offers no browser wallet. */
   onFreighterConnect?: () => void;
+  /** @deprecated Unused: the React Native login offers no browser wallet. */
   onAlbedoConnect?: () => void;
   authState: AuthState;
   codeInputKey?: number;
@@ -65,15 +68,12 @@ export function LoginModalTemplate({
   accentColor,
   logoUrl,
   emailEnabled,
-  embeddedWallets,
   providers,
   appName,
   email = '',
   onEmailChange,
   onEmailSubmit,
   onSocialLogin,
-  onFreighterConnect,
-  onAlbedoConnect,
   authState,
   codeInputKey,
   onCodeSubmit,
@@ -84,7 +84,6 @@ export function LoginModalTemplate({
 }: LoginModalTemplateProps) {
   const language = useInheritedLanguage(languageProp);
   const copy = LOGIN_COPY[language];
-  const [showWalletPicker, setShowWalletPicker] = useState(false);
   const [code, setCode] = useState('');
 
   const isDark = theme === 'dark';
@@ -107,11 +106,9 @@ export function LoginModalTemplate({
       // A rate limit or a server error on verify: the same code can go again.
       authState.errorCode === AUTH_ERROR_CODES.EMAIL_VERIFY_FAILED);
   const awaitingEmailCode = authState.step === 'entering_code' || authState.step === 'verifying_email_code' || isEmailCodeError;
-  // The catalog's text in the modal's language when the backend named the reason.
-  const statusMessage =
-    authState.step === 'error'
-      ? (authErrorMessage(authState.code, language) ?? authState.message)
-      : copy.status[authState.step];
+  // The catalog's text in the modal's language when the backend named the
+  // reason, else the text of the failure's kind.
+  const statusMessage = authState.step === 'error' ? authStateErrorMessage(authState, language) : copy.status[authState.step];
 
   const BackButton = ({ onClick }: { onClick: () => void }) => (
     <TouchableOpacity style={[styles.iconButton, styles.backBtn, { borderColor: colors.border }]} onPress={onClick}>
@@ -157,27 +154,6 @@ export function LoginModalTemplate({
             >
               <Text style={styles.primaryBtnText}>{copy.verifyCode}</Text>
             </TouchableOpacity>
-          </View>
-        ) : showWalletPicker ? (
-          <View style={{ width: '100%' }}>
-            <BackButton onClick={() => setShowWalletPicker(false)} />
-            <View style={styles.walletList}>
-              <TouchableOpacity
-                style={[styles.walletBtn, { borderColor: colors.border }]}
-                onPress={onFreighterConnect}
-                disabled={isLoading}
-              >
-                <Image source={{ uri: LOGO_FREIGHTER }} style={styles.walletIcon} />
-                <Text style={[styles.walletName, { color: colors.text }]}>Freighter</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.walletBtn, { borderColor: colors.border }]}
-                onPress={onAlbedoConnect}
-                disabled={isLoading}
-              >
-                <Text style={[styles.walletName, { color: colors.text }]}>Albedo</Text>
-              </TouchableOpacity>
-            </View>
           </View>
         ) : (
           <View style={{ width: '100%' }}>
@@ -233,18 +209,6 @@ export function LoginModalTemplate({
                     <Text style={[styles.socialBtnText, { color: colors.text }]}>GitHub</Text>
                   </TouchableOpacity>
                 )}
-              </View>
-            )}
-
-            {embeddedWallets && (
-              <View style={styles.walletSection}>
-                <TouchableOpacity
-                  style={[styles.secondaryBtn, { borderColor: colors.border }]}
-                  onPress={() => setShowWalletPicker(true)}
-                  disabled={isLoading}
-                >
-                  <Text style={[styles.secondaryBtnText, { color: colors.muted }]}>{copy.wallet}</Text>
-                </TouchableOpacity>
               </View>
             )}
           </View>
@@ -367,44 +331,6 @@ const styles = StyleSheet.create({
   },
   socialBtnText: {
     fontSize: 14,
-    fontWeight: '600',
-  },
-  walletSection: {
-    width: '100%',
-    marginTop: 8,
-  },
-  secondaryBtn: {
-    width: '100%',
-    height: 44,
-    borderWidth: 1,
-    borderRadius: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  secondaryBtnText: {
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  walletList: {
-    width: '100%',
-    gap: 12,
-  },
-  walletBtn: {
-    width: '100%',
-    flexDirection: 'row',
-    height: 50,
-    borderWidth: 1,
-    borderRadius: 8,
-    alignItems: 'center',
-    paddingHorizontal: 16,
-  },
-  walletIcon: {
-    width: 24,
-    height: 24,
-    marginRight: 12,
-  },
-  walletName: {
-    fontSize: 16,
     fontWeight: '600',
   },
 });

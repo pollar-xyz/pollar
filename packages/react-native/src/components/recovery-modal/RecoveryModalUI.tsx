@@ -29,7 +29,6 @@ export interface RecoveryModalTemplateProps {
   codeSent: boolean;
   /** Seconds until the address in view may get another code; 0 when it may now. */
   sendWaitSeconds: number;
-  /** The recovery phrase, once exported. */
   phrase: string | null;
   onView: (view: RecoveryView) => void;
   onEmailDraft: (email: string) => void;
@@ -69,6 +68,12 @@ function palette(isDark: boolean) {
 }
 
 const shortKey = (key: string) => `${key.slice(0, 6)}...${key.slice(-4)}`;
+/**
+ * A passkey by where it lives (its provider), with the name the app gave it when it gave one: two passkeys of one
+ * provider are then told apart. 'Passkey' is the name core gives when the app names none.
+ */
+const passkeyLabel = (pk: { name?: string | null; provider?: string | null }) =>
+  !pk.provider ? (pk.name ?? '') : !pk.name || pk.name === 'Passkey' ? pk.provider : `${pk.name} - ${pk.provider}`;
 
 function Button(props: {
   copy: Copy;
@@ -319,6 +324,10 @@ export function RecoveryModalTemplate(p: RecoveryModalTemplateProps) {
           <Banner colors={colors} tone="warn">
             {copy.locked(p.passkeyAvailable)}
           </Banner>
+        ) : state.onlyDeviceBound ? (
+          <Banner colors={colors} tone="warn">
+            {copy.onlyDeviceBound(state.passkeys.find((pk) => pk.synced === false)?.provider ?? null)}
+          </Banner>
         ) : (
           <Banner colors={colors} tone="ok">
             {copy.recoverable}
@@ -330,7 +339,10 @@ export function RecoveryModalTemplate(p: RecoveryModalTemplateProps) {
           {state.passkeys.length === 0 && muted(copy.noPasskey)}
           {state.passkeys.map((pk) => (
             <View key={pk.authenticatorId} style={styles.item}>
-              <Text style={{ color: colors.text, flexShrink: 1 }}>{pk.name}</Text>
+              <Text style={{ color: colors.text, flexShrink: 1 }}>
+                {passkeyLabel(pk)}
+                {pk.synced === false && <Text style={{ color: colors.muted }}> ({copy.deviceBound})</Text>}
+              </Text>
               <Button
                 {...btn}
                 id={`passkey:${pk.authenticatorId}`}

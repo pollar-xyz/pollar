@@ -34,6 +34,7 @@ import {
 } from '@pollar/core';
 import { usePollar } from '../context';
 import { useModalLanguage } from '../language';
+import { walletUnfundedReason } from '../wallet-unfunded';
 import { FEATURE_COPY } from './feature-copy';
 import { ActionButton, ActionState, Card, Choice, Field, Label, ResultView, useAction, useNativeColors } from './native-ui';
 import { CHAIN_LOGOS } from '../constants';
@@ -227,6 +228,9 @@ const DECIMAL = /^\d+(\.\d+)?$/;
 const seededAmount = (amount: string | undefined) => (DECIMAL.test(amount?.trim() ?? '') ? amount!.trim() : '');
 const sameCode = (code: string, wanted: string | undefined) =>
   wanted !== undefined && code.toUpperCase() === wanted.trim().toUpperCase();
+
+/** Decimals of each chain's native coin: SOL, POL and HBAR. */
+const NATIVE_DECIMALS: Partial<Record<WalletChain, number>> = { SOLANA: 9, POLYGON: 18, HEDERA: 8 };
 
 type MemoType = 'text' | 'id' | 'hash';
 const MEMO_TYPES: readonly MemoType[] = ['text', 'id', 'hash'];
@@ -437,12 +441,19 @@ export function WalletPanel() {
     </Card>
   );
 }
+/** Stellar when the user has a wallet there, else the chain of the first wallet: one chain shows no picker to change it. */
+function firstChain(wallets: ReadonlyArray<{ chain?: WalletChain | undefined }>): WalletChain {
+  if (wallets.some((w) => (w.chain ?? 'STELLAR') === 'STELLAR')) return 'STELLAR';
+  return wallets[0]?.chain ?? 'STELLAR';
+}
 export function ReceivePanel({ initial }: { initial?: ReceiveModalOptions | undefined }) {
   const p = usePollar();
-  const copy = FEATURE_COPY[useModalLanguage()];
+  const language = useModalLanguage();
+  const copy = FEATURE_COPY[language];
   const action = useAction();
   const seededChain = p.wallets.some((w) => (w.chain ?? 'STELLAR') === initial?.chain) ? initial?.chain : undefined;
-  const [chain, setChain] = useState<WalletChain>(seededChain ?? 'STELLAR');
+  const [chain, setChain] = useState<WalletChain>(seededChain ?? firstChain(p.wallets));
+  const unfunded = walletUnfundedReason(p.wallets, chain, language);
   const walletChains = useWalletChains();
   const address = p.wallets.find((w) => (w.chain ?? 'STELLAR') === chain)?.address;
   const evmAddress = chain === 'HEDERA' && address ? hederaEvmAddress(address) : null;
@@ -458,6 +469,7 @@ export function ReceivePanel({ initial }: { initial?: ReceiveModalOptions | unde
         </>
       ) : address ? (
         <>
+          {unfunded && <Label>{unfunded}</Label>}
           <View style={{ padding: 16, backgroundColor: '#fff', alignSelf: 'center', borderRadius: 16 }}>
             <QRCode value={address} size={200} />
           </View>
@@ -508,11 +520,14 @@ export function ReceivePanel({ initial }: { initial?: ReceiveModalOptions | unde
 }
 export function SendPanel({ initial }: { initial?: SendModalOptions | undefined }) {
   const p = usePollar();
-  const copy = FEATURE_COPY[useModalLanguage()];
+  const language = useModalLanguage();
+  const copy = FEATURE_COPY[language];
   const action = useAction();
   const track = useTrackOwnCall();
   const seededChain = p.wallets.some((w) => (w.chain ?? 'STELLAR') === initial?.chain) ? initial?.chain : undefined;
-  const [chain, setChain] = useState<WalletChain>(seededChain ?? 'STELLAR');
+  const [chain, setChain] = useState<WalletChain>(seededChain ?? firstChain(p.wallets));
+  // A payment from an account that is not on the ledger fails on chain: it is not offered.
+  const unfunded = walletUnfundedReason(p.wallets, chain, language);
   const walletChains = useWalletChains();
   const [destination, setDestination] = useState(initial?.destination?.trim() ?? '');
   const [amount, setAmount] = useState(seededAmount(initial?.amount));
@@ -530,6 +545,10 @@ export function SendPanel({ initial }: { initial?: SendModalOptions | undefined 
   useEffect(() => {
     if (p.verified) void action.run(p.refreshAssets);
   }, [p.verified]);
+  // The app funds the wallet from its own server and nothing tells this client when: opening the form asks again.
+  useEffect(() => {
+    if (unfunded) void p.getClient().refreshWalletState();
+  }, []);
   useEffect(() => {
     if (assetSeed.current === undefined || p.enabledAssets.step !== 'loaded') return;
     const match = assets.find((a) => a.issuer && a.issuer !== '0' && sameCode(a.code, assetSeed.current));
@@ -537,6 +556,10 @@ export function SendPanel({ initial }: { initial?: SendModalOptions | undefined 
     if (match) setSelected(assetKey(match));
   }, [p.enabledAssets]);
   const asset = assets.find((a) => assetKey(a) === selected);
+  // Off Stellar the API takes integer base units. The field is in decimals when the token's are known:
+  // the native coin's, or the ones the enabled asset carries. Without them it asks for base units and says so.
+  const decimals = chain === 'STELLAR' ? undefined : asset ? asset.decimals : NATIVE_DECIMALS[chain];
+  const inBaseUnits = chain !== 'STELLAR' && decimals === undefined;
   async function send() {
     if (!destination.trim() || !/^(?:\d+)(?:\.\d+)?$/.test(amount) || Number(amount) <= 0) throw new Error(copy.send.invalid);
     if (chain === 'STELLAR') {
@@ -557,8 +580,16 @@ export function SendPanel({ initial }: { initial?: SendModalOptions | undefined 
       return p.sendPayment({ destination: destination.trim(), amount, asset: { type: 'native' }, ...options });
     }
     if (p.wallet?.provider === 'privy') throw new Error(copy.privyStellarOnly);
-    if (!/^\d+$/.test(amount)) throw new Error(copy.send.baseUnits);
-    return p.sendPayment({ chain, destination: destination.trim(), amount, ...(asset?.issuer ? { mint: asset.issuer } : {}) });
+    if (inBaseUnits && !/^\d+$/.test(amount)) throw new Error(copy.send.baseUnits);
+    // More decimals than the token has cannot be sent as typed.
+    const units = decimals === undefined ? amount : toBaseUnits(amount, decimals);
+    if (!units) throw new Error(copy.send.invalid);
+    return p.sendPayment({
+      chain,
+      destination: destination.trim(),
+      amount: units,
+      ...(asset?.issuer ? { mint: asset.issuer } : {}),
+    });
   }
   return (
     <Card
@@ -597,7 +628,7 @@ export function SendPanel({ initial }: { initial?: SendModalOptions | undefined 
         }}
       />
       <Field
-        label={chain === 'STELLAR' ? copy.amount : copy.send.amountBaseUnits}
+        label={inBaseUnits ? copy.send.amountBaseUnits : copy.amount}
         keyboardType="decimal-pad"
         value={amount}
         onChangeText={(v) => {
@@ -628,9 +659,10 @@ export function SendPanel({ initial }: { initial?: SendModalOptions | undefined 
         </>
       )}
       {review && <Label>{copy.send.review(p.network, amount, asset?.code ?? copy.send.nativeAsset, destination)}</Label>}
+      {unfunded && <Label>{unfunded}</Label>}
       <ActionButton
         title={review ? copy.confirmPayment : copy.reviewPayment}
-        disabled={action.busy || !p.verified}
+        disabled={action.busy || !p.verified || !!unfunded}
         onPress={() =>
           review
             ? void action.run(async () => {
@@ -855,7 +887,7 @@ export function SessionsPanel() {
     </Card>
   );
 }
-export function KycPreview() {
+function KycPreview() {
   const copy = FEATURE_COPY[useModalLanguage()];
   return (
     <Card title={copy.kyc.title}>
@@ -1353,11 +1385,6 @@ function solanaSwapReview(
     TX_REVIEW_COPY[language],
   );
 }
-function earnExplorerUrl(chain: WalletChain, network: string, hash: string): string {
-  return chain === 'SOLANA'
-    ? `https://solscan.io/tx/${hash}${network === 'testnet' ? '?cluster=devnet' : ''}`
-    : `https://stellar.expert/explorer/${network === 'testnet' ? 'testnet' : 'public'}/tx/${hash}`;
-}
 /** The opportunity by its name, with the asset's logo next to it. */
 function EarnOpportunityName({ asset, name }: { asset: string; name: string }) {
   const { theme = 'light', accentColor = '#005DB4' } = usePollar().styles;
@@ -1578,6 +1605,11 @@ export function EarnPanel({ initial }: { initial?: EarnModalOptions | undefined 
                   amount,
                   // A DeFindex withdrawal is counted in shares, which are not the asset.
                   asset: tab === 'withdraw' && position?.withdrawUnit === 'shares' ? undefined : chosen?.asset.code,
+                  assetId: onSolana
+                    ? selectedSolana?.asset.address
+                    : selectedStellar
+                      ? (selectedStellar.asset.issuer ?? 'native')
+                      : undefined,
                   name: chosen?.name,
                   apy: onSolana ? (solanaPosition?.apy ?? selectedSolana?.apy) : selectedStellar?.apy,
                   network: p.network,
@@ -1601,9 +1633,7 @@ export function EarnPanel({ initial }: { initial?: EarnModalOptions | undefined 
       <TransactionStatus
         review={submission ? reviewForEarn(submission, reviewCopy) : undefined}
         successMessage={submission ? earnOutcome(submission, reviewCopy) : undefined}
-        explorerUrl={
-          submission && p.tx.step === 'success' ? earnExplorerUrl(submission.chain, p.network, p.tx.hash) : undefined
-        }
+        explorerUrl={submission && p.tx.step === 'success' ? explorerTxUrl(submission.chain, p.tx.hash, p.network) : undefined}
       />
       <ActionState action={action} />
     </Card>
@@ -1896,16 +1926,19 @@ export function ChainsPanel() {
   return (
     <Card title={copy.chains.title}>
       <Label>{copy.chains.intro}</Label>
-      {p.wallets.map((wallet) => (
-        <View key={wallet.chain + ':' + wallet.address} style={{ gap: 8 }}>
-          <Label>{wallet.chain ?? 'STELLAR'}</Label>
-          <ResultView value={wallet.address} />
-          <ActionButton
-            title={copy.copyChainAddress(String(wallet.chain))}
-            onPress={() => void action.run(() => p.copyText(wallet.address))}
-          />
-        </View>
-      ))}
+      {p.wallets.map((wallet) => {
+        const chain = wallet.chain ?? 'STELLAR';
+        return (
+          <View key={chain + ':' + wallet.address} style={{ gap: 8 }}>
+            <Label>{chain}</Label>
+            <ResultView value={wallet.address} />
+            <ActionButton
+              title={copy.copyChainAddress(chain)}
+              onPress={() => void action.run(() => p.copyText(wallet.address))}
+            />
+          </View>
+        );
+      })}
       <ActionState action={action} />
     </Card>
   );

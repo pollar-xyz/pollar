@@ -17,16 +17,18 @@ import { PollarModalFooter, RefreshIcon } from '../commons';
 import { TxStatusHeading, TxStatusView, txStatusReview } from '../transaction-modal/TxStatusView';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
 import { PollarSelect } from '../PollarSelect';
+import { parseSendAmount } from './send-amount';
 import { SEND_COPY } from './send-copy';
+import { dialogProps } from '../dialog-props';
 
 type SendCopy = (typeof SEND_COPY)['en'];
 
 // A null balance means the chain could not be read; it shows as a dash rather
 // than as 0, so an unreadable wallet never looks empty.
-function formatBalance(balance: string | null): string {
+function formatBalance(balance: string | null, language: string): string {
   if (balance === null) return '—';
   const n = parseFloat(balance);
-  return isNaN(n) ? balance : n.toLocaleString(undefined, { maximumFractionDigits: 7 });
+  return isNaN(n) ? balance : n.toLocaleString(language, { maximumFractionDigits: 7 });
 }
 
 function assetKey(record: WalletBalanceRecord): string {
@@ -65,15 +67,17 @@ interface SendAssetSelectorProps {
   copy: SendCopy;
 }
 
-function availableLabel(asset: WalletBalanceRecord, copy: SendCopy): string {
+function availableLabel(asset: WalletBalanceRecord, copy: SendCopy, language: string): string {
   return asset.available === null
     ? copy.balanceUnavailable
-    : copy.available.replace('{amount}', formatBalance(asset.available));
+    : copy.available.replace('{amount}', formatBalance(asset.available, language));
 }
 
 function SendAssetSelector({ assets, selectedAsset, loading, onSelectAsset, copy }: SendAssetSelectorProps) {
+  const language = useInheritedLanguage();
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -84,10 +88,37 @@ function SendAssetSelector({ assets, selectedAsset, loading, onSelectAsset, copy
     return () => document.removeEventListener('mousedown', closeOnOutsideClick);
   }, [open]);
 
+  // The open list takes the focus, on the asset in use: the arrow keys start from it.
+  useEffect(() => {
+    if (!open) return;
+    const options = menuRef.current?.querySelectorAll<HTMLElement>('[role="option"]');
+    (menuRef.current?.querySelector<HTMLElement>('[aria-selected="true"]') ?? options?.[0])?.focus();
+  }, [open]);
+
   function handleTriggerKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
     if (event.key === 'ArrowDown' || event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       setOpen(true);
+    }
+  }
+
+  function handleMenuKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const options = Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? []);
+    const at = options.indexOf(document.activeElement as HTMLElement);
+    const moveTo = (index: number) => {
+      event.preventDefault();
+      options[index]?.focus();
+    };
+    if (event.key === 'ArrowDown') moveTo(Math.min(options.length - 1, at + 1));
+    else if (event.key === 'ArrowUp') moveTo(Math.max(0, at - 1));
+    else if (event.key === 'Home') moveTo(0);
+    else if (event.key === 'End') moveTo(options.length - 1);
+    else if (event.key === 'Tab') setOpen(false);
+    else if (event.key === 'Escape') {
+      // Handled here: Escape closes the list, and the modal around it stays.
+      event.preventDefault();
+      setOpen(false);
+      triggerRef.current?.focus();
     }
   }
 
@@ -125,7 +156,7 @@ function SendAssetSelector({ assets, selectedAsset, loading, onSelectAsset, copy
               <AssetIcon code={selectedAsset.code} />
               <span className="pollar-send-asset-copy">
                 <strong>{selectedAsset.code}</strong>
-                <small>{availableLabel(selectedAsset, copy)}</small>
+                <small>{availableLabel(selectedAsset, copy, language)}</small>
               </span>
             </>
           ) : (
@@ -139,7 +170,13 @@ function SendAssetSelector({ assets, selectedAsset, loading, onSelectAsset, copy
         </button>
 
         {open && assets.length > 0 && (
-          <div className="pollar-send-asset-menu" role="listbox" aria-label={copy.assets}>
+          <div
+            ref={menuRef}
+            className="pollar-send-asset-menu"
+            role="listbox"
+            aria-label={copy.assets}
+            onKeyDown={handleMenuKeyDown}
+          >
             {assets.map((asset) => {
               const key = assetKey(asset);
               const selected = selectedAsset ? key === assetKey(selectedAsset) : false;
@@ -159,7 +196,7 @@ function SendAssetSelector({ assets, selectedAsset, loading, onSelectAsset, copy
                   <AssetIcon code={asset.code} />
                   <span className="pollar-send-asset-copy">
                     <strong>{asset.code}</strong>
-                    <small>{availableLabel(asset, copy)}</small>
+                    <small>{availableLabel(asset, copy, language)}</small>
                   </span>
                 </button>
               );
@@ -177,7 +214,7 @@ export type SendMemoType = 'text' | 'id' | 'hash';
 export interface SendModalTemplateProps {
   theme: string;
   accentColor: string;
-  /** Per-app modal chrome overrides (background, card + button radius). */
+  /** Per-app modal chrome overrides (colors, card and button radius). */
   styleOverrides?: ModalStyleOverrides;
   /**
    * `create-account`: the Stellar destination has no account yet, so the user
@@ -196,7 +233,7 @@ export interface SendModalTemplateProps {
   chains?: WalletChain[];
   /** @deprecated The sender address is not shown; kept so existing templates compile. */
   walletAddress?: string;
-  /** Can a payment be built on {@link selectedChain}? Stellar and Solana only. */
+  /** Can a payment be built on {@link selectedChain}? */
   canSendOnChain: boolean;
   /**
    * Why the wallet cannot act on-chain right now (its Stellar account is still
@@ -222,7 +259,8 @@ export interface SendModalTemplateProps {
   onCreateAccount?: () => void;
   transaction: TransactionState;
   showXdr: boolean;
-  copied: boolean;
+  /** @deprecated Unused: the hash copies from the transaction's details. */
+  copied?: boolean;
   explorerUrl: string | null;
   walletType?: WalletId | null | undefined;
   showBack: boolean;
@@ -247,7 +285,8 @@ export interface SendModalTemplateProps {
   onSubmit: () => void;
   onSignAndSend: () => void;
   onToggleXdr: () => void;
-  onCopyHash: () => void;
+  /** @deprecated Unused: the hash copies from the transaction's details. */
+  onCopyHash?: () => void;
   onRetry: () => void;
   onDone: () => void;
   /** Language of the modal. Defaults to the user's device; the modal passes the resolved one. */
@@ -280,7 +319,6 @@ export function SendModalTemplate({
   onCreateAccount,
   transaction,
   showXdr,
-  copied,
   explorerUrl,
   walletType,
   showBack,
@@ -300,7 +338,6 @@ export function SendModalTemplate({
   onSubmit,
   onSignAndSend,
   onToggleXdr,
-  onCopyHash,
   onRetry,
   onDone,
   language: languageProp,
@@ -312,9 +349,9 @@ export function SendModalTemplate({
   const copy = SEND_COPY[language];
   const txReview = step === 'tx' ? txStatusReview({ transaction, explorerUrl, confirmation, network, language }) : null;
 
-  const parsedAmount = amount ? Number(amount) : 0;
-  const availableAmount =
-    selectedAsset?.available === null || selectedAsset?.available === undefined ? 0 : Number(selectedAsset.available);
+  const parsedAmount = parseSendAmount(amount);
+  // An unreadable balance (null) is no balance to send from.
+  const availableAmount = parseSendAmount(selectedAsset?.available ?? '0');
   const canSubmit =
     canSendOnChain &&
     !notReadyReason &&
@@ -334,6 +371,7 @@ export function SendModalTemplate({
   return (
     <div
       className="pollar-modal-card pollar-send-modal"
+      {...dialogProps(title)}
       data-theme={theme}
       style={cssVars}
       onClick={(e) => e.stopPropagation()}
@@ -360,7 +398,7 @@ export function SendModalTemplate({
                   value={selectedChain}
                   options={chains}
                   {...(onSelectChain ? { onChange: onSelectChain } : {})}
-                  locked={step !== 'form'}
+                  locked={step !== 'form' || !onSelectChain}
                   disabled={isLoadingBalance}
                   language={language}
                 />
@@ -523,12 +561,10 @@ export function SendModalTemplate({
         <TxStatusView
           transaction={transaction}
           showXdr={showXdr}
-          copied={copied}
           explorerUrl={explorerUrl}
           walletType={walletType}
           onSignAndSend={onSignAndSend}
           onToggleXdr={onToggleXdr}
-          onCopyHash={onCopyHash}
           onRetry={onRetry}
           onDone={onDone}
           confirmation={confirmation}

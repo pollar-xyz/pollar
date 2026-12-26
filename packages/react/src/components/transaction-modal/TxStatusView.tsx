@@ -16,11 +16,17 @@ import { confirmationReview } from '../confirm-modal/confirmation-review';
 import { OutcomeIcon, TitleMark } from '../signing-marks';
 import { TxReview } from '../tx-review/TxReview';
 import { TX_REVIEW_COPY } from '../tx-review/tx-review-copy';
-import { headlineAsset, reviewFromBuild, type TxDetailRow, type TxReviewData } from '../tx-review/tx-review-model';
+import {
+  headlineAsset,
+  headlineParty,
+  reviewFromBuild,
+  type TxDetailRow,
+  type TxReviewData,
+} from '../tx-review/tx-review-model';
 import { TRANSACTION_COPY } from './transaction-copy';
 
 /** Step values that represent in-flight work (spinner / non-cancellable UI). */
-const IN_FLIGHT_STEPS = new Set<TransactionState['step']>([
+export const IN_FLIGHT_STEPS: ReadonlySet<TransactionState['step']> = new Set<TransactionState['step']>([
   'building',
   'signing',
   'submitting',
@@ -30,19 +36,34 @@ const IN_FLIGHT_STEPS = new Set<TransactionState['step']>([
   'awaiting_cosign',
 ]);
 
+/**
+ * Whether the modal around a transaction stays open on it: in flight, except a transaction past its
+ * confirmation window (read on in the background) and one waiting on the device's vote, which its own
+ * request carries on.
+ */
+export function txHoldsModal(transaction: TransactionState): boolean {
+  if (transaction.step === 'awaiting_cosign') return false;
+  return IN_FLIGHT_STEPS.has(transaction.step) && !(transaction.step === 'submitted' && transaction.slow);
+}
+
+/** Whether the transaction is still on its way, for the title and the busy marks. */
+export function txInProgress(transaction: TransactionState): boolean {
+  return IN_FLIGHT_STEPS.has(transaction.step) && !(transaction.step === 'submitted' && transaction.slow);
+}
+
 export interface TxStatusViewProps {
   transaction: TransactionState;
   /** Whether the details (addresses, network, fee, raw transaction, hash) are unfolded. */
   showXdr: boolean;
-  /** Unused: the hash copies from the details. */
-  copied: boolean;
+  /** @deprecated Unused: the hash copies from the details. */
+  copied?: boolean;
   explorerUrl: string | null;
   walletType?: WalletId | null | undefined;
   onSignAndSend: () => void;
   /** Folds and unfolds the details. */
   onToggleXdr: () => void;
-  /** Unused: the hash copies from the details. */
-  onCopyHash: () => void;
+  /** @deprecated Unused: the hash copies from the details. */
+  onCopyHash?: () => void;
   onRetry?: (() => void) | undefined;
   onDone: () => void;
   /** Language of the status text. Defaults to the user's device; the modals pass the resolved one. */
@@ -63,8 +84,11 @@ export interface TxStatusViewProps {
   network?: StellarNetwork | undefined;
   /** Rows the modal adds to the details (where a cross-chain swap delivers). */
   extraRows?: TxDetailRow[] | undefined;
-  /** A second line for the outcome strip, and whether it reports a failure (a cross-chain leg). */
-  outcomeNote?: { text: string; failed?: boolean } | undefined;
+  /**
+   * A second line for the outcome strip (a cross-chain leg), whether it reports a failure, and whether it is still
+   * under way: `busy` draws the spinner, and left out it is drawn for every note that did not fail.
+   */
+  outcomeNote?: { text: string; failed?: boolean; busy?: boolean } | undefined;
 }
 
 const SPINNER = <span className="pollar-spinner pollar-spinner-sm" aria-hidden />;
@@ -119,7 +143,7 @@ export function TxStatusHeading({ review, fallback }: { review: TxReviewData | n
   const chain = review?.from?.chain ?? review?.to?.chain;
   return (
     <h2 className="pollar-modal-title pollar-cosign-heading">
-      {review && <TitleMark chain={chain} asset={headlineAsset(review)} />}
+      {review && <TitleMark chain={chain} asset={headlineAsset(review)} party={headlineParty(review) ?? {}} />}
       <span>{review?.title ?? fallback}</span>
     </h2>
   );
@@ -155,6 +179,8 @@ export function TxStatusView({
     transaction.step === 'error' ? transactionErrorMessage(transaction.code, transaction.details, language) : null;
   const isBuilt = transaction.step === 'built';
   const isInFlight = IN_FLIGHT_STEPS.has(transaction.step);
+  // Signed and not sent is a rest: the app sends it when it chooses, so nothing spins.
+  const isSigned = transaction.step === 'signed';
   const isSuccess = transaction.step === 'success';
   const isError = transaction.step === 'error';
   const asking = !!confirmation && !isSuccess && !isError;
@@ -199,7 +225,7 @@ export function TxStatusView({
           {copy.signAndSend}
         </button>
       ) : (
-        (isInFlight || isSuccess || isError) && (
+        (isInFlight || isSigned || isSuccess || isError) && (
           <div className={`pollar-outcome${failed ? ' pollar-outcome-bad' : ''}${isInFlight ? ' pollar-outcome-busy' : ''}`}>
             <p className="pollar-outcome-main">
               {isInFlight ? SPINNER : <OutcomeIcon ok={!failed} />}
@@ -212,9 +238,15 @@ export function TxStatusView({
             {isError && errorDetails && <p className="pollar-outcome-note">{errorDetails}</p>}
             {outcomeNote && (
               <p className="pollar-outcome-note">
-                {!outcomeNote.failed && !isError && SPINNER}
+                {(outcomeNote.busy ?? !outcomeNote.failed) && !isError && SPINNER}
                 {outcomeNote.text}
               </p>
+            )}
+            {/* Unfolded, the details carry the same link under the hash. */}
+            {isSuccess && explorerUrl && !(review && showXdr) && (
+              <a className="pollar-txr-link" href={explorerUrl} target="_blank" rel="noopener noreferrer">
+                {TX_REVIEW_COPY[language].viewOnExplorer}
+              </a>
             )}
           </div>
         )

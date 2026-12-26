@@ -41,6 +41,7 @@ each; balances, sends and ramps name the chain they act on.
 
 - **Hedera wallets** on testnet apps that turn Hedera on.
 - **Send HBAR and HTS tokens** with `sendPayment({ chain: 'HEDERA' })`.
+- **`HEDERA` is a ramp chain** (`RampChain.HEDERA`), for routes that settle on Hedera testnet.
 
 ### Across chains
 
@@ -53,11 +54,12 @@ each; balances, sends and ramps name the chain they act on.
 
 ## Packages
 
-> **0.12.1** is the current release of `@pollar/core`, `@pollar/react` and `@pollar/react-native`, additive on 0.12.0:
+> **0.12.1** is the current release of `@pollar/core`, `@pollar/react`, `@pollar/react-native` and the two wallet adapters, mostly additive on 0.12.0:
 > x402 signing with the Pollar wallet, swaps and Earn on Solana, USDC between the user's own wallets, card funding
-> from Solana, and every modal in English, Spanish and Portuguese. One call changes behavior: `signAuthEntry` asks for
-> the signature confirmation. Coming from 0.11.x or earlier, 0.12 has breaking changes (API v3, ramps as orders): read
-> [UPGRADE.md](./UPGRADE.md) or run `npx @pollar/migrate`. The [CHANGELOG](./CHANGELOG.md) has every release.
+> from Solana, and every modal in English, Spanish and Portuguese. `signAuthEntry` asks for the signature
+> confirmation, and a few closed unions gain a member (`HEDERA`, `cosign_pending`):
+> [UPGRADE.md](./UPGRADE.md#0120---0121) lists what an app on 0.12.0 can notice. Coming from 0.11.x or earlier, 0.12
+> has breaking changes (API v3, ramps as orders): read [UPGRADE.md](./UPGRADE.md) or run `npx @pollar/migrate`. The [CHANGELOG](./CHANGELOG.md) has every release.
 
 ### [`@pollar/core`](./packages/core)
 
@@ -70,7 +72,7 @@ Pollar authentication and multichain (Stellar, Solana, Polygon) transactions int
 
 - Authentication via Google, GitHub, Email OTP, Stellar wallets (Freighter, Albedo), and Solana wallets
   (Phantom, Solflare, Backpack)
-- **DPoP-bound access + refresh tokens** (RFC 9449): stolen tokens are useless without the per-session keypair. Web
+- **DPoP-bound access + refresh tokens** (RFC 9449): stolen tokens are useless without the per-device keypair. Web
   keypair is non-extractable; React Native keypair lives in Keychain / EncryptedSharedPreferences
 - **Pluggable `Storage` adapter**: autodetects `localStorage` on web with in-memory fallback; first-class adapters for
   Expo SecureStore and `react-native-keychain` shipped as sub-path exports
@@ -193,7 +195,7 @@ drop-in authentication in React applications.
 - `<WalletBalanceModal>` - multichain wallet balances (Stellar, Solana, Polygon, Hedera): a `<ChainSelect>` picks the network and the rows are scoped to it; an unreadable chain shows a dash, never `0`
 - `<EnabledAssetsModal>` - the app's dashboard-enabled assets for the network picked in the header, with per-asset
   trustline state; establish/remove trustlines (Stellar only; other chains are informational)
-- `<DistributionRulesModal>` - manage the wallet's distribution rules
+- `<DistributionRulesModal>` - lists the app's distribution rules for the wallet and claims the claimable ones
 - `<CardModal>` - cards from the app's card providers: the provider's steps, sign-up, issuing, the card with its balance
   and movements, funding from the wallet on Stellar, Solana or Polygon, revealing and copying the details; `openCardModal()`
   from `usePollar()`
@@ -235,8 +237,7 @@ components styled through `StyleSheet`.
 - `<WalletButton>` - opens the login modal, or shows the address with balance, history and logout
 - `<RampWidget>` with the same requirement-step gate as the web widget, "Change amount" and "Get a new quote", and
   the step modals (`<RequirementFormModal>`, `<RegistryCheckModal>`, `<ProviderRegistrationModal>`)
-- Every modal, `AppShell` and `AccountOnboarding` in English, Spanish and Portuguese; `AppShell`'s language toggle
-  cycles through the three
+- Every modal in English, Spanish and Portuguese
 - Template components for every modal, for fully custom UIs
 - Storage (Keychain / SecureStore), OAuth opener and polyfills are configured through `@pollar/core`; see the package
   README
@@ -324,7 +325,7 @@ npm install @pollar/accesly-adapter @pollar/core @accesly/react @accesly/core
 
 ### [`@pollar/stellar-wallets-kit-adapter`](./packages/stellar-wallets-kit-adapter)
 
-**Version:** `0.12.0` &nbsp;|&nbsp; **Registry:** [npm](https://www.npmjs.com/package/@pollar/stellar-wallets-kit-adapter)
+**Version:** `0.12.1` &nbsp;|&nbsp; **Registry:** [npm](https://www.npmjs.com/package/@pollar/stellar-wallets-kit-adapter)
 
 Plugs [Stellar Wallets Kit](https://stellarwalletskit.dev) into Pollar as a set of wallet adapters, without
 `@pollar/core` having to depend on the kit. One install gives Pollar access to **every wallet module the kit
@@ -333,14 +334,14 @@ plus Ledger / Trezor / WalletConnect via opt-in.
 
 **Key features:**
 
-- `stellarWalletsKitAdapters(options?)` - factory that returns a `WalletAdapter[]` you pass to
+- `stellarWalletsKitAdapters({ network })` - factory that returns a `WalletAdapter[]` you pass to
   `PollarClientConfig.walletAdapters` (one adapter per module)
 - `StellarWalletsKitAdapter` - direct `WalletAdapter` implementation for use outside `PollarClient`
 - Defaults to 12 zero-setup modules; pass an explicit `modules` list to add Ledger / Trezor / WalletConnect or to
   trim the bundle
-- SSR-safe: `stellarWalletsKitAdapters()` returns `[]` when there is no `window` (Next.js / Remix) and builds the real
+- SSR-safe: `stellarWalletsKitAdapters({ network })` returns `[]` when there is no `window` (Next.js / Remix) and builds the real
   list when it re-runs on the client
-- Peer deps: `@creit.tech/stellar-wallets-kit@^2.0.0` and `@pollar/core@^0.11.2 || ^0.12.0` (the kit is **not** bundled)
+- Peer deps: `@creit.tech/stellar-wallets-kit@^2.2.0` and `@pollar/core@^0.12.1` (the kit is **not** bundled)
 
 ```bash
 npm install @pollar/stellar-wallets-kit-adapter @pollar/core @creit.tech/stellar-wallets-kit
@@ -350,7 +351,7 @@ npm install @pollar/stellar-wallets-kit-adapter @pollar/core @creit.tech/stellar
 
 ### [`@pollar/solana-wallet-standard-adapter`](./packages/solana-wallet-standard-adapter)
 
-**Version:** `0.12.0` &nbsp;|&nbsp; **Registry:** [npm](https://www.npmjs.com/package/@pollar/solana-wallet-standard-adapter)
+**Version:** `0.12.1` &nbsp;|&nbsp; **Registry:** [npm](https://www.npmjs.com/package/@pollar/solana-wallet-standard-adapter)
 
 The Solana counterpart to `@pollar/stellar-wallets-kit-adapter`. Connects user-controlled Solana wallets (Phantom,
 Solflare, Backpack, ...) to `@pollar/core` through the [Wallet Standard](https://github.com/wallet-standard/wallet-standard),
@@ -361,8 +362,9 @@ without bundling any wallet SDK into `@pollar/core`. Login uses **SIWS (Sign In 
 
 - `solanaWalletStandardAdapters(options?)` - discovers every installed Solana wallet and returns one `WalletAdapter`
   each to pass to `PollarClientConfig.walletAdapters`; SSR-safe (returns `[]` when there is no `window`)
+- `onSolanaWalletsChange(listener)` - a fresh list each time a wallet registers after that call
 - `SolanaWalletStandardAdapter` - direct `WalletAdapter` implementation for use outside `PollarClient`
-- Peer dep: `@pollar/core@^0.11.2 || ^0.12.0` only. The `@wallet-standard/*` packages and `@solana/wallet-standard-features` are
+- Peer dep: `@pollar/core@^0.12.1` only. The `@wallet-standard/*` packages and `@solana/wallet-standard-features` are
   bundled as regular dependencies, so consumers don't install them; no wallet SDK is bundled
 
 ```bash
@@ -373,7 +375,7 @@ npm install @pollar/solana-wallet-standard-adapter @pollar/core
 
 ### [`@pollar/migrate`](./packages/migrate)
 
-**Version:** `0.12.0` &nbsp;|&nbsp; **Registry:** [npm](https://www.npmjs.com/package/@pollar/migrate)
+**Version:** `0.12.1` &nbsp;|&nbsp; **Registry:** [npm](https://www.npmjs.com/package/@pollar/migrate)
 
 Upgrade tool for apps on any `@pollar` release from 0.5 onwards. It reads the app's code, reports every change the
 upgrade to 0.12 needs file by file, and applies the mechanical ones with `--fix`.
@@ -438,7 +440,7 @@ workspaces as the package manager (pinned via `packageManager` in the root `pack
 ### Prerequisites
 
 - Node.js >= 20 (matches the `engines` floor declared by every published package); `.nvmrc` pins 24.17.0 for local
-  development and the release workflow; CI runs on Node 20, the floor
+  development and the release workflow; CI runs on both, Node 20 and Node 24
 - npm 10 (`packageManager` pins `npm@10.9.4`)
 
 ### Install dependencies
@@ -474,11 +476,13 @@ npm run clean
 ### Run the tests
 
 ```bash
-npm run test:unit    # @pollar/core unit tests
-npm run test:smoke   # builds every package, then runs the smoke tests in tests/ against the build
+npm run test:unit      # @pollar/core unit tests
+npm run test:native    # @pollar/react-native component tests (jest)
+npm run test:smoke     # builds every package, then runs the smoke tests in tests/ against the build
+npm run test:examples  # type-checks the example apps against the build
 ```
 
-`npm test --workspace=@pollar/react-native` runs the React Native behavior tests.
+CI runs all four on every pull request, after the format check, the build and the lint.
 
 ### Try a local build in an app
 
@@ -486,8 +490,8 @@ npm run test:smoke   # builds every package, then runs the smoke tests in tests/
 npm run dev:push
 ```
 
-Builds every package and publishes the SDK packages and adapters to the local [yalc](https://github.com/wclr/yalc)
-store; run `yalc add @pollar/core @pollar/react` (or the packages the app uses) in the app.
+Builds every package and publishes the SDK packages, the adapters and `@pollar/migrate` to the local
+[yalc](https://github.com/wclr/yalc) store; run `yalc add @pollar/core @pollar/react` (or the packages the app uses) in the app.
 
 ### Release a candidate
 
@@ -496,13 +500,14 @@ npm run release:rc -- 0.12.2-rc.1
 ```
 
 Tags the current commit as `v0.12.2-rc.1` and pushes the tag, which runs
-`.github/workflows/release-rc.yml` (build, unit + smoke tests, publish `@pollar/core`, `@pollar/react`,
-`@pollar/react-native`, `@pollar/stellar-wallets-kit-adapter` and `@pollar/solana-wallet-standard-adapter` to npm on
-the `next` dist-tag) and `.github/workflows/e2e-rc.yml`. Nothing is published from your machine.
+`.github/workflows/release-rc.yml` (build, the unit, React Native and smoke tests, the example apps' type check,
+publish `@pollar/core`, `@pollar/react`,
+`@pollar/react-native`, `@pollar/stellar-wallets-kit-adapter`, `@pollar/solana-wallet-standard-adapter` and
+`@pollar/migrate` to npm on the `next` dist-tag) and `.github/workflows/e2e-rc.yml`. Nothing is published from your machine.
 
 The script refuses to tag unless:
 
-- the version is `X.Y.Z-rc.N` and `X.Y.Z` matches `packages/core/package.json` on this commit
+- the version is `X.Y.Z-rc.N`, with no leading zeros, and `X.Y.Z` matches `packages/core/package.json` on this commit
 - the working tree is clean
 - `HEAD` is already on a remote branch (push it first)
 - the tag does not exist locally or on `origin`
@@ -510,7 +515,7 @@ The script refuses to tag unless:
 The workflow can also be started by hand from the Actions tab (`workflow_dispatch` with a
 `version` input).
 
-For a quick candidate, `--fast` publishes without the unit and smoke tests:
+For a quick candidate, `--fast` publishes without the tests:
 
 ```bash
 npm run release:rc -- 0.12.2-rc.2 --fast
@@ -523,7 +528,11 @@ cannot be published again; a broken one is fixed by the next `rc.N`.
 
 ### Tag a stable release
 
-Publish the stable packages first with their `*:publish` scripts, `core` before the packages that depend on it. Then:
+On the clean release commit, run `npm run build` and publish the six released packages with their `*:publish` scripts,
+`core` before the packages that depend on it: `core`, `react`, `react-native`, `stellar-wallets-kit-adapter`,
+`solana-wallet-standard-adapter`, `migrate`. Each package builds itself again right before it is packed
+(`prepublishOnly`), so a stale `dist/` is never what goes out; the first `npm run build` is what gives each of them the
+built `@pollar/core` it compiles against. Then:
 
 ```bash
 npm run release:tag
@@ -533,7 +542,8 @@ Tags the current commit as `v<version>`, the version in `packages/core/package.j
 nothing and starts no workflow. The script refuses to tag unless:
 
 - the version is a stable `X.Y.Z`, with no `-rc`
-- `@pollar/core` at that version is already on npm
+- each of the six released packages is at that version on this commit and on npm, and npm recorded `HEAD` as the commit
+  it was published from (`npm view <package>@<version> gitHead`): publish from the commit you tag
 - the working tree is clean
 - `HEAD` is already on a remote branch (push it first)
 - the tag does not exist locally or on `origin`

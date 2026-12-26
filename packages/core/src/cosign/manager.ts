@@ -14,6 +14,7 @@ import type {
   RecoveryPasskeyCeremony,
 } from '../types';
 import { PollarApiError } from '../types';
+import { content } from './api-content';
 import { bytesToHex, compressedPublicKeyHex, encodeStamp, rawSignatureToDer } from './encoding';
 import { checkCustodySwitchStep, type CustodySwitchStep } from './custody';
 import { CosignRecovery } from './recovery';
@@ -21,6 +22,11 @@ import { checkEvmAuthorizationRequest, checkEvmRequest, polygonChainIdFor } from
 import { checkSolanaRequest } from './solana';
 import { stellarAuthEntryHashHex } from './stellar-auth-entry';
 import { stellarTransactionHashHex } from './stellar-hash';
+import { checkStellarTransaction } from './stellar-transaction';
+import { sha256 } from '../lib/sha256';
+
+/** SEP-53 domain-separation prefix: part of the standard. */
+const SEP53_MESSAGE_PREFIX = 'Stellar Signed Message:\n';
 import { isRecord, stringField } from '../api/error-fields';
 
 const REQUEST_VOTE_TIMEOUT_MS = 60_000;
@@ -30,10 +36,10 @@ const GAS_PENDING_ATTEMPTS = 6;
 const REFRESH_TIMEOUT_MS = 20_000;
 
 /**
- * The user's half of a Turnkey wallet, headless: no UI, only promises and the
+ * The user's half of a co-signed or self-custody wallet, headless: no UI, only promises and the
  * requests it resolves. The device key is a P-256 key of its own (namespace
- * `cosign`), registered in Turnkey as the user's root credential; every vote
- * is a Turnkey request this device stamps itself and sdk-api forwards
+ * `cosign`), registered at the signing provider as the user's root credential; every vote
+ * is a signing request this device stamps itself and sdk-api forwards
  * unchanged.
  *
  * The device proposes every activity. On a co-signed wallet Pollar's approver
@@ -41,7 +47,7 @@ const REFRESH_TIMEOUT_MS = 20_000;
  * completes by itself, through the same calls. {@link verify} reads the
  * unsigned payload the request carries (the Stellar hash recomputed from the
  * XDR, the Solana or EVM transaction decoded) and {@link approve} builds the
- * Turnkey request from those checked values alone, so a compromised sdk-api
+ * signing request from those checked values alone, so a compromised sdk-api
  * cannot have the device sign a payload other than the one it shows.
  */
 
@@ -54,6 +60,10 @@ export interface CosignManagerDeps {
   onRequest: (request: CosignRequest) => void;
   /** The passkey ceremony recovery uses; injected by the runtime layer. */
   recoveryPasskey?: RecoveryPasskeyCeremony;
+  /** PollarClientConfig.fetch, for the recovery calls that go out without the API client. */
+  fetch?: typeof fetch;
+  /** Asks the user before the recovery phrase is revealed; rejects when they decline. Without it nothing is exported. */
+  confirmExport?: () => Promise<void>;
 }
 
 const SCHEME = 'SIGNATURE_SCHEME_TK_API_P256';
@@ -70,7 +80,7 @@ const ACCOUNT_FIELDS = ['curve', 'pathFormat', 'path', 'addressFormat'] as const
 
 /**
  * The `{ walletId, accounts }` of a create_wallet_accounts request with only
- * the fields Turnkey derives from, so the device proposes exactly the
+ * the fields the signing provider derives from, so the device proposes exactly the
  * derivation it read and nothing sdk-api added beside it.
  */
 function accountsOf(value: unknown): { walletId: string; accounts: Array<Record<string, string>> } | null {
@@ -90,16 +100,6 @@ function accountsOf(value: unknown): { walletId: string; accounts: Array<Record<
   return { walletId, accounts };
 }
 
-function apiError(error: unknown, fallback: string, httpStatus?: number): PollarApiError {
-  const body = isRecord(error) ? error : {};
-  return new PollarApiError(stringField(body, 'code') ?? fallback, httpStatus ? { ...body, httpStatus } : body);
-}
-
-function content<T>(res: { data?: { content?: T }; error?: unknown; response?: Response }, fallback: string): T {
-  if (res.error || res.data?.content === undefined) throw apiError(res.error, fallback, res.response?.status);
-  return res.data.content;
-}
-
 export class CosignManager {
   private readonly deps: CosignManagerDeps;
   private _publicKeyHex: string | null = null;
@@ -111,15 +111,16 @@ export class CosignManager {
     this.recovery = new CosignRecovery({
       api: deps.api,
       publicKeyHex: () => this.publicKeyHex(),
-      stamp: (body) => this.stamp(body),
       relay: (path, body) => this.relay(path, body),
       relayStamped: (path, body, stamp, stampHeader) => this.relayStamped(path, body, stamp, stampHeader),
       devices: () => this.devices(),
       ...(deps.recoveryPasskey ? { passkey: deps.recoveryPasskey } : {}),
+      ...(deps.fetch ? { fetch: deps.fetch } : {}),
+      ...(deps.confirmExport ? { confirmExport: deps.confirmExport } : {}),
     });
   }
 
-  /** The device key's public half as Turnkey registers it: SEC1 compressed, hex. */
+  /** The device key's public half as the signing provider registers it: SEC1 compressed, hex. */
   async publicKeyHex(): Promise<string> {
     if (this._publicKeyHex) return this._publicKeyHex;
     const km = this.deps.keyManager;
@@ -140,7 +141,7 @@ export class CosignManager {
   }
 
   /** The `X-Stamp` value for a request body this device signs. */
-  async stamp(body: string): Promise<string> {
+  private async stamp(body: string): Promise<string> {
     const publicKey = await this.publicKeyHex();
     const raw = await this.deps.keyManager.sign(new TextEncoder().encode(body));
     return encodeStamp({ publicKey, scheme: SCHEME, signature: bytesToHex(rawSignatureToDer(raw)) });
@@ -156,9 +157,10 @@ export class CosignManager {
     // One read at a time: the provider and a modal both ask on mount (twice
     // each under React's strict mode).
     if (!this._pendingRead) {
-      this._pendingRead = this.readPending().finally(() => {
-        this._pendingRead = null;
+      const read = this.readPending().finally(() => {
+        if (this._pendingRead === read) this._pendingRead = null;
       });
+      this._pendingRead = read;
     }
     return this._pendingRead;
   }
@@ -171,7 +173,7 @@ export class CosignManager {
     return requests;
   }
 
-  /** One request; `sync` asks sdk-api to re-read the activity from Turnkey first. */
+  /** One request; `sync` asks sdk-api to re-read the activity from the signing provider first. */
   async get(id: string, options?: { sync?: boolean }): Promise<CosignRequest> {
     const { request } = content(
       await this.deps.api.GET('/cosign/requests/{id}', {
@@ -189,6 +191,8 @@ export class CosignManager {
       await this.deps.api.POST('/cosign/requests/{id}/cancel', { params: { path: { id } } }),
       'SDK_COSIGN_REQUEST_NOT_FOUND',
     );
+    // A read that left before this answer lists the request as pending: the next caller reads again.
+    this._pendingRead = null;
     this.deps.onRequest(request);
     return request;
   }
@@ -198,11 +202,13 @@ export class CosignManager {
   }
 
   /**
-   * Stamp a Turnkey request with the device key and hand it to sdk-api to
+   * Stamp a signing request with the device key and hand it to sdk-api to
    * forward. The body is serialized once here; the stamp covers those exact
-   * bytes, so nothing between the device and Turnkey can change them.
+   * bytes, so nothing between the device and the signing provider can change them.
+   * Private: a caller that could relay any body would have this device sign any
+   * activity without the user; each public method builds the one body it is for.
    */
-  async relay(
+  private async relay(
     path: CosignRelayPath,
     body: Record<string, unknown>,
     options?: { requestId?: string },
@@ -212,18 +218,20 @@ export class CosignManager {
     const result = content(
       await this.deps.api.POST('/cosign/relay', {
         body: { path, body: json, stamp, ...(options?.requestId ? { requestId: options.requestId } : {}) },
-        // A vote on a request runs Turnkey's activity, Pollar's approver and, for an
+        // A vote on a request runs the signing activity, Pollar's approver and, for an
         // intent that submits, the transaction itself: well over the 10s default.
         ...(options?.requestId ? { headers: { 'x-pollar-timeout-ms': String(REQUEST_VOTE_TIMEOUT_MS) } } : {}),
       }),
       'SDK_COSIGN_UPSTREAM_ERROR',
     );
+    // A read that left before this vote lists the request as pending: the next caller reads again.
+    if (options?.requestId) this._pendingRead = null;
     if (result.request) this.deps.onRequest(result.request);
     return result;
   }
 
   /** Forward a body another credential stamped (a passkey, an OTP session), unchanged. */
-  async relayStamped(
+  private async relayStamped(
     path: CosignRelayPath,
     body: string,
     stamp: string,
@@ -274,7 +282,7 @@ export class CosignManager {
   /**
    * Check a request before proposing it: the unsigned payload it carries is
    * read here, never its summary, and must be what the request says it is.
-   * The report carries the Turnkey request built from the checked values, the
+   * The report carries the signing request built from the checked values, the
    * one {@link approve} submits. Anything else is a reason not to approve.
    */
   async verify(request: CosignRequest): Promise<CosignVerification> {
@@ -326,7 +334,9 @@ export class CosignManager {
     if (request.network === 'STELLAR') {
       // An AUTH_ENTRY payload is a Soroban authorization entry, signed the same
       // way as a transaction: ed25519 over the hash recomputed here.
-      const what = request.kind === 'AUTH_ENTRY' ? 'auth entry' : 'transaction';
+      // A SEP53 payload is the message itself: the digest is recomputed here
+      // with the SEP-53 prefix, so the request can never be a transaction hash.
+      const what = request.kind === 'AUTH_ENTRY' ? 'auth entry' : request.kind === 'SEP53' ? 'message' : 'transaction';
       let localHash: string;
       try {
         localHash =
@@ -336,16 +346,27 @@ export class CosignManager {
                 this.deps.networkPassphrase(),
                 request.account ?? request.signWith,
               )
-            : await stellarTransactionHashHex(request.unsignedPayload, this.deps.networkPassphrase());
+            : request.kind === 'SEP53'
+              ? bytesToHex(await sha256(new TextEncoder().encode(`${SEP53_MESSAGE_PREFIX}${request.unsignedPayload}`)))
+              : await stellarTransactionHashHex(request.unsignedPayload, this.deps.networkPassphrase());
       } catch (err) {
         return { ok: false, reason: `could not hash the ${what}: ${err instanceof Error ? err.message : String(err)}` };
       }
       if (localHash !== request.payloadHash.toLowerCase()) {
         return { ok: false, reason: `the ${what} does not hash to what Pollar asks to sign`, localHash };
       }
+      // The hash only says the payload is the one hashed: a transaction is also read, and held to what the request
+      // says it does. A sign-in, an auth entry and a message are what their kind says by construction.
+      let partial = false;
+      if (request.kind === 'TX') {
+        const check = checkStellarTransaction(request);
+        if (!check.ok) return { ok: false, reason: check.reason, localHash };
+        partial = !check.exact;
+      }
       return {
         ok: true,
         localHash,
+        ...(partial && { partial }),
         proposal: {
           path: '/public/v1/submit/sign_raw_payload',
           body: signed('ACTIVITY_TYPE_SIGN_RAW_PAYLOAD_V2', {
@@ -372,6 +393,7 @@ export class CosignManager {
       return {
         ok: true,
         localHash,
+        ...(check.partial && { partial: true }),
         proposal: {
           path: '/public/v1/submit/sign_transaction',
           body: signed('ACTIVITY_TYPE_SIGN_TRANSACTION_V2', {
@@ -412,12 +434,12 @@ export class CosignManager {
   }
 
   /**
-   * Vote yes by proposing the activity: the device submits the Turnkey request
+   * Vote yes by proposing the activity: the device submits the signing request
    * {@link verify} built and Pollar's approver votes second. A failed
    * verification throws `SDK_COSIGN_VERIFICATION_FAILED` with the report, and
    * nothing is sent. Resolves with the request as it stands after both votes:
    * approved with the signature applied (and submitted, for intents that
-   * submit), or still pending if Turnkey has not completed the activity yet.
+   * submit), or still pending if the signing provider has not completed the activity yet.
    */
   async approve(target: CosignRequest | string): Promise<CosignRequest> {
     let request = typeof target === 'string' ? await this.get(target) : target;
@@ -427,7 +449,7 @@ export class CosignManager {
     if (request.refreshable) request = await this.refreshForVote(request);
     if (request.status !== 'PENDING') return request;
     // Already proposed (by this device or another of the user's): only the
-    // approver's vote is outstanding, and sdk-api reads it back from Turnkey.
+    // approver's vote is outstanding, and sdk-api reads it back from the signing provider.
     if (request.activityId) return this.get(request.id, { sync: true });
     const verification = await this.verify(request);
     if (!verification.ok) throw new PollarApiError('SDK_COSIGN_VERIFICATION_FAILED', { verification });
@@ -446,7 +468,7 @@ export class CosignManager {
   }
 
   /**
-   * Read a proposed request back until Turnkey settles it. Still pending after
+   * Read a proposed request back until the signing provider settles it. Still pending after
    * a few reads, it is returned as is; `get(id, { sync: true })` reads it later.
    */
   async settle(request: CosignRequest): Promise<CosignRequest> {
@@ -460,28 +482,29 @@ export class CosignManager {
 
   /**
    * Vote no. Final: a rejected request can never be approved. The request is
-   * read first: a copy the caller holds can be stale (a vote that completed
-   * while its call timed out), and only a request still pending is cancelled.
+   * read first, from the signing provider: a copy the caller holds can be stale
+   * (a vote that completed while its call timed out), and so can sdk-api's until
+   * it reads the activity. Only a request still pending is cancelled.
    */
   async reject(target: CosignRequest | string): Promise<CosignRequest> {
-    const request = await this.get(typeof target === 'string' ? target : target.id);
+    const request = await this.get(typeof target === 'string' ? target : target.id, { sync: true });
     if (request.status !== 'PENDING') throw new PollarApiError('SDK_COSIGN_REQUEST_NOT_PENDING', { status: request.status });
     return this.cancel(request.id);
   }
 
-  /** Whether the user's custodial Stellar wallet has to move to Turnkey, and where the move stands. */
+  /** Whether the user's custodial Stellar wallet has to move to a co-signed or self-custody wallet, and where the move stands. */
   async custodyMigration(): Promise<CustodyMigrationState> {
     return content(await this.deps.api.GET('/cosign/custody/migration'), 'SDK_COSIGN_UPSTREAM_ERROR');
   }
 
   /**
-   * Move one of the user's custodial wallets to Turnkey with this device as the
+   * Move one of the user's custodial wallets to a co-signed or self-custody wallet with this device as the
    * sub-org's first credential. Stellar keeps its address and the key Pollar
    * held stops counting; Solana and Polygon move every token and the native
-   * balance to the user's Turnkey account on that chain, a new address. When
+   * balance to the user's account at the signing provider on that chain, a new address. When
    * that account has to be derived first, its request is voted here as wallet
    * setup and the move runs again. `custody` is the user's pick when the app
-   * leaves it to them. Like any new Turnkey wallet, the quorum is read back
+   * leaves it to them. Like any new co-signed or self-custody wallet, the quorum is read back
    * afterwards, and the wallet needs a recovery method before it signs.
    *
    * Throws `SDK_CUSTODY_MIGRATION_BLOCKED`, with `body.reasons`, while something
@@ -499,7 +522,7 @@ export class CosignManager {
         'SDK_COSIGN_UPSTREAM_ERROR',
       );
       if (!state.awaitingAccount) break;
-      // Deriving the account is wallet setup: the pending read votes it.
+      // Deriving the account is wallet setup: the pending read hands its request to the store, where the user votes it.
       await this.pending();
       await new Promise((resolve) => setTimeout(resolve, 1500));
     }
@@ -546,7 +569,7 @@ export class CosignManager {
    * (co-signed) or the user alone at threshold 1 (self-custody), with this
    * device among the user's credentials. Run once after the wallet is created,
    * before the first deposit. A device that is not enrolled reports
-   * `code: 'DEVICE_NOT_ENROLLED'` without reading Turnkey.
+   * `code: 'DEVICE_NOT_ENROLLED'` without reading the signing provider.
    */
   async inspectQuorum(options?: { report?: boolean }): Promise<CosignQuorumReport> {
     const report = await this.readQuorum();
@@ -570,8 +593,8 @@ export class CosignManager {
 
   /**
    * Revoke one of the user's enrolled devices: the device's own vote removes
-   * that API key from the user's Turnkey user (P1 lets it act alone), and
-   * sdk-api records the revocation when Turnkey confirms it. Revoking the key
+   * that API key from the user's identity at the signing provider (P1 lets it act alone), and
+   * sdk-api records the revocation when the signing provider confirms it. Revoking the key
    * this device signs with locks this device out, so it is refused unless the
    * caller says so.
    */
@@ -580,7 +603,7 @@ export class CosignManager {
     const device = current.devices.find((d) => d.id === deviceId);
     if (!device) throw new PollarApiError('SDK_COSIGN_DEVICE_NOT_ENROLLED', { deviceId });
     if (!device.tkApiKeyId || !current.subOrgId || !current.endUserId) {
-      throw new PollarApiError('SDK_COSIGN_DEVICE_NOT_ENROLLED', { deviceId, reason: 'no Turnkey api key id recorded' });
+      throw new PollarApiError('SDK_COSIGN_DEVICE_NOT_ENROLLED', { deviceId, reason: 'no signing key id recorded' });
     }
     if (device.publicKey.toLowerCase() === (await this.publicKeyHex()).toLowerCase() && !options?.force) {
       throw new PollarApiError('SDK_COSIGN_DEVICE_NOT_ENROLLED', {
@@ -600,7 +623,7 @@ export class CosignManager {
 
   /**
    * Move the user's wallet to `to`: co-signed (Pollar's approver votes on every
-   * signature) or self-custody (only this device signs). Each step is a Turnkey
+   * signature) or self-custody (only this device signs). Each step is a signing
    * activity this device stamps after checking it keeps the wallet the user's
    * ({@link checkCustodySwitchStep}); sdk-api forwards it only when it is
    * exactly the next step, and Pollar votes only on lowering a 2-of-2 quorum.
@@ -620,7 +643,7 @@ export class CosignManager {
     for (let round = 0; round < 8; round++) {
       if (state.done) return this.inspectQuorum();
       if (!state.step) throw new PollarApiError('SDK_COSIGN_UPSTREAM_ERROR', { reason: 'no step and not done' });
-      const step = state.step as CustodySwitchStep;
+      const step: CustodySwitchStep = state.step;
       const check = checkCustodySwitchStep(step, to, state.endUserId);
       if (!check.ok) throw new PollarApiError('SDK_COSIGN_VERIFICATION_FAILED', { verification: check, step });
       const body = JSON.stringify({
@@ -645,8 +668,8 @@ export class CosignManager {
   }
 
   private async readQuorum(): Promise<CosignQuorumReport> {
-    const { subOrgId, custody, devices } = await this.devices();
-    if (!subOrgId || !custody) return { ok: false, reason: 'this user has no Turnkey wallet' };
+    const { subOrgId, endUserId, custody, devices } = await this.devices();
+    if (!subOrgId || !custody) return { ok: false, reason: 'this user has no co-signed wallet' };
     // The relay forwards only an enrolled device's stamp, so a device that is
     // not enrolled cannot read the quorum. No threshold in the report keeps
     // inspectQuorum from recording the sub-org as BROKEN over it.
@@ -664,24 +687,34 @@ export class CosignManager {
     const expected = custody === 'SELF_CUSTODY' ? { threshold: 1, rootUsers: 1 } : { threshold: 2, rootUsers: 2 };
     const res = await this.relay('/public/v1/query/get_organization', { organizationId: subOrgId });
     const data = isRecord(res.body) ? res.body.organizationData : undefined;
-    if (!isRecord(data)) return { ok: false, reason: `Turnkey answered ${res.status} without organization data` };
+    if (!isRecord(data)) return { ok: false, reason: `the signing provider answered ${res.status} without organization data` };
     const quorum = isRecord(data.rootQuorum) ? data.rootQuorum : {};
     const threshold = typeof quorum.threshold === 'number' ? quorum.threshold : 0;
-    const rootUsers = Array.isArray(quorum.userIds) ? quorum.userIds.length : 0;
+    const rootUserIds: unknown[] = Array.isArray(quorum.userIds) ? quorum.userIds : [];
+    const rootUsers = rootUserIds.length;
     const devicePublicKey = (await this.publicKeyHex()).toLowerCase();
     const users: unknown[] = Array.isArray(data.users) ? data.users : [];
-    const deviceRegistered = users.some((user) => {
-      const keys: unknown[] = isRecord(user) && Array.isArray(user.apiKeys) ? user.apiKeys : [];
-      return keys.some(
-        (key) => (stringField(isRecord(key) ? key.credential : undefined, 'publicKey') ?? '').toLowerCase() === devicePublicKey,
-      );
-    });
+    // The key counts only on the user's own identity, and only while that identity is a root user: a key on any
+    // other user of the sub-org votes for nobody.
+    const deviceRegistered =
+      !!endUserId &&
+      rootUserIds.includes(endUserId) &&
+      users.some((user) => {
+        if (stringField(user, 'userId') !== endUserId) return false;
+        const keys: unknown[] = isRecord(user) && Array.isArray(user.apiKeys) ? user.apiKeys : [];
+        return keys.some(
+          (key) =>
+            (stringField(isRecord(key) ? key.credential : undefined, 'publicKey') ?? '').toLowerCase() === devicePublicKey,
+        );
+      });
     const ok = threshold === expected.threshold && rootUsers === expected.rootUsers && deviceRegistered;
     return ok
       ? { ok: true, custody, threshold, rootUsers, deviceRegistered }
       : {
           ok: false,
-          reason: `the sub-organization is not the expected ${expected.threshold}-of-${expected.rootUsers} quorum`,
+          reason: deviceRegistered
+            ? `the sub-organization is not the expected ${expected.threshold}-of-${expected.rootUsers} quorum`
+            : "this device's key is not a credential of the wallet's root user",
           custody,
           threshold,
           rootUsers,

@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { PollarModalFooter } from '../commons';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
 import { CUSTODY_MIGRATION_COPY } from './custody-migration-copy';
+import { dialogProps } from '../dialog-props';
 
 export interface CustodyMigrationModalTemplateProps {
   theme: string;
@@ -29,7 +30,7 @@ const short = (address: string) => `${address.slice(0, 6)}...${address.slice(-4)
 
 /**
  * The move of the wallets Pollar custodies to ones the user's device signs for.
- * It cannot be put off: the app's wallets live in Turnkey now, so the only ways
+ * It cannot be put off: the app's wallets are co-signed or self-custody now, so the only ways
  * out are moving or logging out, unless something still pending holds a
  * wallet back.
  */
@@ -45,7 +46,7 @@ export function CustodyMigrationModalTemplate(p: CustodyMigrationModalTemplatePr
   const failed = moving.some((w) => w.status === 'FAILED');
 
   return (
-    <div className="pollar-modal-card pollar-recovery-modal" data-theme={p.theme} style={cssVars}>
+    <div className="pollar-modal-card pollar-recovery-modal" {...dialogProps(copy.title)} data-theme={p.theme} style={cssVars}>
       <div className="pollar-modal-header">
         <h2 className="pollar-modal-title">{copy.title}</h2>
       </div>

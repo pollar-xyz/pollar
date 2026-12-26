@@ -2,25 +2,25 @@ import React from 'react';
 import { ActivityIndicator, Modal, Text } from 'react-native';
 import { act, fireEvent, render, renderAsync, waitFor } from '@testing-library/react-native';
 import { PollarClient } from '@pollar/core';
-import { PollarProvider, usePollar } from '../src/context';
-import {
-  FeaturePanel,
-  WalletPanel,
-  KycPreview,
-  TransactionPanel,
-  RampPanel,
-  AuthPanel,
-  EarnPanel,
-} from '../src/components/FeaturePanel';
+import { PollarProvider, boundClientMethods, usePollar } from '../src/context';
+import { FeaturePanel, WalletPanel, TransactionPanel, RampPanel, AuthPanel, EarnPanel } from '../src/components/FeaturePanel';
 import { RampWidget } from '../src/components/ramp-widget/RampWidget';
 import { KycModal } from '../src/components/kyc-modal/KycModal';
+import { ProviderRegistrationModal } from '../src/components/provider-registration-modal/ProviderRegistrationModal';
+import { AppKycFlow } from '../src/components/kyc-modal/AppKycFlow';
+import { TxReview } from '../src/components/tx-review/TxReview';
 import { LoginModalTemplate } from '../src/components/login-modal/LoginModalUI';
 import { ActionButton, ActionState, useAction } from '../src/components/native-ui';
-import { AppShell } from '../src/components/AppShell';
-import { FeatureCatalog } from '../src/components/FeatureCatalog';
-import { BalanceLookup, PaymentForm, SignTransactionForm } from '../src/components/FeatureExample';
 import { ReceiveModal } from '../src/components/FeatureModal';
 import { WalletButton } from '../src/components/wallet-button/WalletButton';
+import { SendPanel } from '../src/components/FeaturePanel';
+import { CosignModal } from '../src/components/cosign-modal/CosignModal';
+import { TxStatusBody } from '../src/components/transaction-modal/TxStatusBody';
+import { WalletBalanceModalTemplate } from '../src/components/wallet-balance-modal/WalletBalanceModalUI';
+import { chainOfTxHash, explorerTxUrl } from '../src/components/explorer';
+import { clearCopied } from '../src/clipboard';
+import { hexWithAlpha } from '../src/color';
+import { openHttpsUrl } from '../src/open-url';
 
 jest.mock('react-native-qrcode-svg', () => 'QRCode');
 jest.mock('react-native-safe-area-context', () => {
@@ -69,46 +69,21 @@ function fakeClient() {
     confirmationListeners.add(cb);
     return () => confirmationListeners.delete(cb);
   });
+  for (const name of ['onCosignDeviceNotEnrolled', 'onWalletRecoveryRequired']) {
+    listeners.set(name, new Set());
+    client[name] = jest.fn((cb) => {
+      listeners.get(name).add(cb);
+      return () => listeners.get(name).delete(cb);
+    });
+  }
   client.listenerCount = () => [...listeners.values()].reduce((sum, set) => sum + set.size, 0) + confirmationListeners.size;
+  client.getSupportContact = () => null;
+  client.getLocale = () => undefined;
+  client.onLocaleChange = () => () => {};
   for (const name of ['getEnabledAssetsState', 'getSessionsState', 'getTxHistoryState'])
     client[name] = () => ({ step: 'idle' });
-  for (const name of [
-    'login',
-    'createWallet',
-    'buildTx',
-    'signAndSubmitTx',
-    'signTx',
-    'submitTx',
-    'buildAndSignAndSubmitTx',
-    'runTx',
-    'sendPayment',
-    'refreshAssets',
-    'setTrustline',
-    'getSwapConfig',
-    'getSwapTokens',
-    'getSwapQuote',
-    'swap',
-    'getEarnProviders',
-    'getEarnOpportunities',
-    'getEarnPosition',
-    'earnDeposit',
-    'earnWithdraw',
-    'quoteRamp',
-    'createRampOrder',
-    'getRampOrder',
-    'listRampOrders',
-    'signRampLeg',
-    'pollRampOrder',
-    'listDistributionRules',
-    'claimDistributionRule',
-    'fetchSessions',
-    'revokeSession',
-    'fetchTxHistory',
-    'cancelLogin',
-    'destroy',
-    'setNetwork',
-    'refreshBalance',
-  ])
+  // Every method the provider binds, read from the provider, plus what it calls on the client itself.
+  for (const name of [...boundClientMethods, 'pollRampOrder', 'cancelLogin', 'destroy', 'setNetwork', 'refreshBalance'])
     client[name] = jest.fn(async () => {});
   client.getKycProviders = jest.fn(async () => ({ providers: [] }));
   client.getRampRoutes = jest.fn(async () => ({ routes: [] }));
@@ -202,6 +177,35 @@ test('native cards opener renders the cards modal and clears it when the session
   expect(view.queryByText('Cards are not available for this app.')).toBeNull();
 });
 
+test('a failed read of the card steps is a load error with a retry, and a server without the route has no steps', async () => {
+  const failure = (body) => Object.assign(new Error('failed'), { name: 'PollarApiError', code: body.code ?? 'failed', body });
+  const client = fakeClient();
+  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 'cards' } };
+  client.getCardProviders = jest.fn(async () => [
+    { id: 'issuer', name: 'Card', available: true, fundingAssets: ['USDC'], supports: {} },
+  ]);
+  client.getCardHolder = jest.fn(async () => null);
+  client.getCardRequirements = jest
+    .fn()
+    .mockRejectedValueOnce(failure({ code: 'INTERNAL_SERVER_ERROR', httpStatus: 500 }))
+    .mockRejectedValueOnce(failure({ httpStatus: 404 }));
+  function CardsProbe() {
+    const p = usePollar();
+    return <ActionButton title="Open cards" onPress={p.openCardModal} />;
+  }
+  const view = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <CardsProbe />
+    </PollarProvider>,
+  );
+  await act(async () => fireEvent.press(view.getByText('Open cards')));
+  await waitFor(() => expect(view.getByText('Try again')).toBeTruthy());
+  expect(view.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(0);
+  await act(async () => fireEvent.press(view.getByText('Try again')));
+  await waitFor(() => expect(client.getCardRequirements).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(view.queryByText('Try again')).toBeNull());
+  expect(view.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(0);
+});
 test('earn provider changes clear old opportunities and block choices during loading', async () => {
   const client = fakeClient();
   client.getEarnProviders.mockResolvedValue(['blend', 'defindex']);
@@ -251,6 +255,7 @@ const rampFixtures = () => {
         signingMode: null,
         fundsLocation: null,
         failure: null,
+        steps: [],
       },
     ],
     pendingAction,
@@ -368,139 +373,18 @@ test.each(['signing_wallet_challenge', 'creating_passkey', 'deploying_smart_acco
     );
     expect(view.getByText('Submit')).toBeDisabled();
     expect(view.getByText('Google')).toBeDisabled();
-    expect(view.getByText('Wallet')).toBeDisabled();
+    // Browser wallets (the extension, the popup) are not offered on a device, whatever the app enabled.
+    expect(view.queryByText('Wallet')).toBeNull();
+    expect(view.queryByText('Freighter')).toBeNull();
+    expect(view.queryByText('Albedo')).toBeNull();
     expect(view.UNSAFE_getAllByType(ActivityIndicator).length).toBeGreaterThan(0);
     fireEvent.press(view.getByText('Submit'));
     expect(submit).not.toHaveBeenCalled();
   },
 );
-test('SDK catalog reports route selection without owning app routing', () => {
-  const select = jest.fn();
-  const view = render(
-    <FeatureCatalog
-      eyebrow="SDK"
-      title="Products"
-      description="Native"
-      sections={[{ id: 'wallet', title: 'Wallet', items: [{ id: '/send', title: 'Send', description: 'Send assets' }] }]}
-      onSelect={select}
-    />,
-  );
-  fireEvent.press(view.getByLabelText('Send'));
-  expect(select).toHaveBeenCalledWith('/send');
-});
-test('SDK shell uses WalletButton and closes drawer on navigation and Android Back', async () => {
-  const client = fakeClient();
-  client.auth = { step: 'authenticated', verified: true };
-  const navigate = jest.fn();
-  const view = await renderAsync(
-    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
-      <AppShell
-        path="/send"
-        currentKey="wallet"
-        groups={[
-          {
-            key: 'wallet',
-            section: 'products',
-            tabs: [
-              { href: '/send', label: 'Send' },
-              { href: '/receive', label: 'Receive' },
-            ],
-          },
-        ]}
-        sections={['products']}
-        settings={{ theme: 'dark', language: 'en' }}
-        label={(v) => v}
-        onPreferencesChange={async () => {}}
-        onNavigate={navigate}
-      >
-        <Text>Content</Text>
-      </AppShell>
-    </PollarProvider>,
-  );
-  fireEvent.press(view.getByLabelText('Open connected wallet'));
-  expect(view.getByLabelText('Wallet balance')).toBeTruthy();
-  act(() =>
-    view
-      .UNSAFE_getAllByType(Modal)
-      .find((m) => m.props.visible)
-      .props.onRequestClose(),
-  );
-  fireEvent.press(view.getByLabelText('Open navigation menu'));
-  fireEvent.press(view.getByLabelText('wallet'));
-  expect(navigate).toHaveBeenCalledWith('/send');
-  expect(view.UNSAFE_getAllByType(Modal).filter((m) => m.props.visible)).toHaveLength(0);
-  fireEvent.press(view.getByLabelText('Open navigation menu'));
-  act(() =>
-    view
-      .UNSAFE_getAllByType(Modal)
-      .find((m) => m.props.visible)
-      .props.onRequestClose(),
-  );
-  expect(view.UNSAFE_getAllByType(Modal).filter((m) => m.props.visible)).toHaveLength(0);
-});
-test('ported balance lookup rejects invalid addresses and uses the configured core client', async () => {
-  const client = fakeClient();
-  client.getWalletBalance = jest.fn(async () => ({ balances: [] }));
-  const view = await renderAsync(
-    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
-      <BalanceLookup />
-    </PollarProvider>,
-  );
-  fireEvent.changeText(view.getByLabelText('Public key (optional)'), 'invalid');
-  await act(async () => fireEvent.press(view.getByText('Fetch balances')));
-  expect(client.getWalletBalance).not.toHaveBeenCalled();
-  expect(view.getByText('Enter a valid Stellar public key.')).toBeTruthy();
-  const address = 'G' + 'A'.repeat(55);
-  fireEvent.changeText(view.getByLabelText('Public key (optional)'), address);
-  await act(async () => fireEvent.press(view.getByText('Fetch balances')));
-  expect(client.getWalletBalance).toHaveBeenCalledWith(address);
-});
-test('ported payment form requires review and prevents repeated confirmation', async () => {
-  const client = fakeClient();
-  client.auth = { step: 'authenticated', verified: true };
-  let finish;
-  client.runTx.mockImplementation(
-    () =>
-      new Promise((resolve) => {
-        finish = resolve;
-      }),
-  );
-  const view = await renderAsync(
-    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
-      <PaymentForm />
-    </PollarProvider>,
-  );
-  fireEvent.changeText(view.getByLabelText('Destination'), 'G' + 'A'.repeat(55));
-  fireEvent.changeText(view.getByLabelText('Amount'), '1');
-  await act(async () => fireEvent.press(view.getByText('Review payment')));
-  expect(client.runTx).not.toHaveBeenCalled();
-  const button = view.getByText('Confirm payment');
-  act(() => {
-    fireEvent.press(button);
-    fireEvent.press(button);
-  });
-  expect(client.runTx).toHaveBeenCalledTimes(1);
-  await act(async () => finish({ status: 'pending' }));
-});
-test('ported XDR form forwards sponsorship metadata and clears the signature on edit', async () => {
-  const client = fakeClient();
-  client.auth = { step: 'authenticated', verified: true };
-  client.signTx.mockResolvedValue({ status: 'signed', signedXdr: 'SIGNED', submissionToken: 'TOKEN' });
-  const view = await renderAsync(
-    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
-      <SignTransactionForm />
-    </PollarProvider>,
-  );
-  fireEvent.changeText(view.getByLabelText('Unsigned Stellar XDR'), 'UNSIGNED');
-  await act(async () => fireEvent.press(view.getByText('1. signTx(xdr)')));
-  await act(async () => fireEvent.press(view.getByText('2. submitTx(signedXdr)')));
-  expect(client.submitTx).toHaveBeenCalledWith('SIGNED', { submissionToken: 'TOKEN' });
-  fireEvent.changeText(view.getByLabelText('Unsigned Stellar XDR'), 'CHANGED');
-  expect(view.queryByText('2. submitTx(signedXdr)')).toBeNull();
-});
 test('web-equivalent ReceiveModal uses native QR/address and supports Android Back', async () => {
   const client = fakeClient();
-  client.auth = { step: 'authenticated', verified: true };
+  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
   const close = jest.fn();
   const view = await renderAsync(
     <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
@@ -680,14 +564,14 @@ test('Strict Mode creates one owned client and destroys it on unmount', async ()
   );
   await waitFor(() => expect(view.getByTestId('auth')).toBeTruthy());
   expect(PollarClient).toHaveBeenCalledTimes(1);
-  expect(client.listenerCount()).toBe(9);
+  expect(client.listenerCount()).toBe(11);
   await view.unmountAsync();
   expect(client.destroy).toHaveBeenCalledTimes(1);
   expect(client.listenerCount()).toBe(0);
 });
 test('restored sessions remain unverified until core confirms and logout clears them', async () => {
   const client = fakeClient();
-  client.auth = { step: 'authenticated', verified: false };
+  client.auth = { step: 'authenticated', verified: false, session: { clientSessionId: 's1' } };
   const view = render(
     <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
       <Probe />
@@ -696,7 +580,7 @@ test('restored sessions remain unverified until core confirms and logout clears 
   await waitFor(() => expect(view.getByTestId('address').props.children).toBe('GTEST'));
   expect(view.getByTestId('auth').props.children).toBe('false');
   act(() => {
-    client.auth = { step: 'authenticated', verified: true };
+    client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
     client.emit('Auth');
   });
   expect(view.getByTestId('auth').props.children).toBe('true');
@@ -734,7 +618,7 @@ test('failed remote configuration can be retried', async () => {
 });
 test('unavailable balances are not rendered as zero; clipboard failures are visible', async () => {
   const client = fakeClient();
-  client.auth = { step: 'authenticated', verified: true };
+  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
   client.balance = {
     step: 'loaded',
     data: {
@@ -792,10 +676,10 @@ test('action lock blocks duplicate presses before rerender and allows retry afte
   expect(request).toHaveBeenCalledTimes(2);
   await act(async () => reject(new Error('Done')));
 });
-test('KYC preview has no approval action', async () => {
+test('the kyc feature panel has no approval action', async () => {
   const view = render(
     <PollarProvider config={(fakeClient(), { apiKey: 'test' })} appConfig={config}>
-      <KycPreview />
+      <FeaturePanel feature="kyc" />
     </PollarProvider>,
   );
   await waitFor(() => expect(view.getByText('Identity verification · Preview')).toBeTruthy());
@@ -819,7 +703,7 @@ test('email code remains actionable after the core enters entering_code', async 
 });
 test('split signing forwards sponsorship token and pending is not success', async () => {
   const client = fakeClient();
-  client.auth = { step: 'authenticated', verified: true };
+  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
   client.signTx.mockResolvedValue({ status: 'signed', signedXdr: 'SIGNED', submissionToken: 'TOKEN' });
   client.submitTx.mockResolvedValue({ status: 'pending', hash: 'hash' });
   const view = await renderAsync(
@@ -890,7 +774,7 @@ test('the native widget signs a leg only when the user presses Authorize, once',
   client.signRampLeg.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
   await act(async () => fireEvent.press(view.getByText('Authorize')));
   // While the wallet is asked, the request cannot be sent again.
-  await act(async () => fireEvent.press(view.getByText('Waiting for your wallet…')));
+  await act(async () => fireEvent.press(view.getByText('Waiting for your wallet...')));
   expect(client.signRampLeg).toHaveBeenCalledTimes(1);
   expect(client.signRampLeg).toHaveBeenCalledWith('ramp-1', 'sign');
   await act(async () => finish(order(null, { state: 'processing' })));
@@ -904,7 +788,7 @@ test('provider replaces configuration and platform/Privy adapters and cleans up 
       <Probe />
     </PollarProvider>,
   );
-  expect(first.listenerCount()).toBe(9);
+  expect(first.listenerCount()).toBe(11);
   const second = fakeClient();
   const storage = { get: jest.fn(), set: jest.fn(), remove: jest.fn() };
   const adapter = { type: 'privy', chains: ['STELLAR'] };
@@ -916,7 +800,7 @@ test('provider replaces configuration and platform/Privy adapters and cleans up 
   expect(first.cancelLogin).toHaveBeenCalledTimes(1);
   expect(first.destroy).toHaveBeenCalledTimes(1);
   expect(first.listenerCount()).toBe(0);
-  expect(second.listenerCount()).toBe(9);
+  expect(second.listenerCount()).toBe(11);
   expect(PollarClient).toHaveBeenLastCalledWith(
     expect.objectContaining({ apiKey: 'second', storage, walletAdapters: [adapter] }),
   );
@@ -1010,9 +894,426 @@ test('cosign prompt verifies a request once and enables Approve while the pendin
     client.emit('Cosign');
   });
   for (let i = 0; i < 12; i++) await act(() => new Promise((resolve) => setTimeout(resolve, 15)));
-  expect(view.getByText('Verified: this is exactly what will be signed.')).toBeTruthy();
+  await act(async () => fireEvent.press(view.getByText('Checked')));
+  expect(view.getByText("We checked this is exactly what you're approving.")).toBeTruthy();
+  expect(view.getByText('Approve')).toBeEnabled();
   expect(client.cosign.verify).toHaveBeenCalledTimes(1);
   expect(client.cosign.pending).toHaveBeenCalledTimes(1);
   expect(client.cosign.inspectQuorum).toHaveBeenCalledTimes(1);
   await view.unmountAsync();
+});
+
+test('a copied secret leaves the clipboard only while the clipboard still holds it, and a refusing clipboard throws nothing', async () => {
+  const write = jest.fn(async () => {});
+  await clearCopied('4111', { write, read: async () => '4111', lastWritten: () => null });
+  expect(write).toHaveBeenCalledWith('');
+  write.mockClear();
+  await clearCopied('4111', { write, read: async () => 'something the user copied since', lastWritten: () => '4111' });
+  expect(write).not.toHaveBeenCalled();
+  // No way to read: the last value the SDK wrote decides.
+  await clearCopied('4111', { write, lastWritten: () => 'GADDRESS' });
+  expect(write).not.toHaveBeenCalled();
+  await clearCopied('4111', { write, lastWritten: () => '4111' });
+  expect(write).toHaveBeenCalledTimes(1);
+  const refuses = async () => {
+    throw new Error('denied');
+  };
+  await expect(clearCopied('4111', { write: refuses, read: refuses, lastWritten: () => '4111' })).resolves.toBeUndefined();
+});
+
+test('copyText rejects without a clipboard adapter, and clears a secret after its time through the adapter', async () => {
+  fakeClient();
+  let pollar;
+  function Grab() {
+    pollar = usePollar();
+    return null;
+  }
+  const bare = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <Grab />
+    </PollarProvider>,
+  );
+  await expect(pollar.copyText('x')).rejects.toThrow('platform.copyText');
+  await bare.unmountAsync();
+
+  let held = '';
+  const platform = {
+    copyText: jest.fn(async (text) => {
+      held = text;
+    }),
+    readText: jest.fn(async () => held),
+  };
+  fakeClient();
+  const view = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config} platform={platform}>
+      <Grab />
+    </PollarProvider>,
+  );
+  await pollar.copyText('4111111111111111', { clearAfterMs: 20 });
+  expect(held).toBe('4111111111111111');
+  await act(() => new Promise((resolve) => setTimeout(resolve, 60)));
+  expect(held).toBe('');
+  // The user copied something else in between: it stays.
+  await pollar.copyText('123', { clearAfterMs: 20 });
+  held = 'an address copied in another app';
+  await act(() => new Promise((resolve) => setTimeout(resolve, 60)));
+  expect(held).toBe('an address copied in another app');
+  await view.unmountAsync();
+});
+
+test('a link that is not https never reaches the OS', async () => {
+  const { Linking } = require('react-native');
+  const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  await expect(openHttpsUrl('javascript:alert(1)')).rejects.toThrow();
+  await expect(openHttpsUrl('intent://pay#Intent;end')).rejects.toThrow();
+  await expect(openHttpsUrl('http://example.test/terms')).rejects.toThrow();
+  expect(open).not.toHaveBeenCalled();
+  await openHttpsUrl('https://example.test/terms');
+  expect(open).toHaveBeenCalledWith('https://example.test/terms');
+  open.mockRestore();
+});
+
+test('the explorer follows the chain of the hash', () => {
+  const stellar = 'ab'.repeat(32);
+  const solana = '5'.repeat(87);
+  expect(chainOfTxHash(stellar)).toBe('STELLAR');
+  expect(chainOfTxHash('0x' + stellar)).toBe('POLYGON');
+  expect(chainOfTxHash(solana)).toBe('SOLANA');
+  expect(chainOfTxHash('0.0.1234@1700000000.123456789')).toBe('HEDERA');
+  expect(explorerTxUrl(chainOfTxHash(solana), solana, 'testnet')).toBe(
+    `https://explorer.solana.com/tx/${solana}?cluster=devnet`,
+  );
+  expect(explorerTxUrl(chainOfTxHash('0x' + stellar), '0x' + stellar, 'mainnet')).toBe(
+    `https://polygonscan.com/tx/0x${stellar}`,
+  );
+  expect(explorerTxUrl(chainOfTxHash(stellar), stellar, 'testnet')).toBe(
+    `https://stellar.expert/explorer/testnet/tx/${stellar}`,
+  );
+});
+
+test('an accent that is not a hex color takes no alpha suffix', () => {
+  expect(hexWithAlpha('#005DB4', '1F')).toBe('#005DB41F');
+  expect(hexWithAlpha('#05B', '1F')).toBe('#0055BB1F');
+  expect(hexWithAlpha('rgb(0, 93, 180)', '1F')).toBeNull();
+  expect(hexWithAlpha('rebeccapurple', '1F')).toBeNull();
+});
+
+test('send takes a decimal off Stellar and converts it with the decimals it knows; without them it asks for base units', async () => {
+  const client = fakeClient();
+  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
+  client.getWallets = () => [{ chain: 'SOLANA', address: 'So1anaFixture', custody: 'internal', provider: 'email' }];
+  client.getWallet = () => client.getWallets()[0];
+  client.getEnabledAssetsState = () => ({
+    step: 'loaded',
+    data: {
+      assets: [
+        { chain: 'SOLANA', code: 'USDC', issuer: 'MintWithDecimals', decimals: 6 },
+        { chain: 'SOLANA', code: 'ODD', issuer: 'MintWithoutDecimals' },
+      ],
+    },
+  });
+  client.resetTransactionState = jest.fn();
+  client.sendPayment.mockResolvedValue({ status: 'success', hash: 'h' });
+  const view = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <SendPanel />
+    </PollarProvider>,
+  );
+  const send = async (amount) => {
+    fireEvent.changeText(view.getByLabelText('Destination address'), 'DestinationFixture');
+    fireEvent.changeText(view.getByLabelText(/^Amount/), amount);
+    await act(async () => fireEvent.press(view.getByText('Review payment')));
+    await act(async () => fireEvent.press(view.getByText('Confirm payment')));
+  };
+  // Native SOL: 9 decimals.
+  expect(view.getByLabelText('Amount')).toBeTruthy();
+  await send('1.5');
+  expect(client.sendPayment).toHaveBeenLastCalledWith({
+    chain: 'SOLANA',
+    destination: 'DestinationFixture',
+    amount: '1500000000',
+  });
+  await act(async () => fireEvent.press(view.getByLabelText(/USDC/)));
+  await send('2.25');
+  expect(client.sendPayment).toHaveBeenLastCalledWith({
+    chain: 'SOLANA',
+    destination: 'DestinationFixture',
+    amount: '2250000',
+    mint: 'MintWithDecimals',
+  });
+  // More decimals than the token has is refused, not rounded.
+  client.sendPayment.mockClear();
+  await send('0.0000001');
+  expect(client.sendPayment).not.toHaveBeenCalled();
+  await act(async () => fireEvent.press(view.getByLabelText(/ODD/)));
+  expect(view.getByLabelText('Amount in base units')).toBeTruthy();
+  await send('1.5');
+  expect(client.sendPayment).not.toHaveBeenCalled();
+  expect(view.getByText('Use integer base units for this chain.')).toBeTruthy();
+  await send('1500');
+  expect(client.sendPayment).toHaveBeenLastCalledWith({
+    chain: 'SOLANA',
+    destination: 'DestinationFixture',
+    amount: '1500',
+    mint: 'MintWithoutDecimals',
+  });
+  await view.unmountAsync();
+});
+
+test('the co-sign prompt says a failed read failed, stays open, and reads again on Retry', async () => {
+  const client = fakeClient();
+  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
+  let fail = true;
+  client.cosign = {
+    ...client.cosign,
+    pending: jest.fn(async () => {
+      if (fail) throw new Error('offline');
+      return [];
+    }),
+    inspectQuorum: jest.fn(async () => ({ ok: true })),
+  };
+  client.getCosignState = () => ({ pending: [] });
+  const onClose = jest.fn();
+  const view = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <CosignModal onClose={onClose} />
+    </PollarProvider>,
+  );
+  await waitFor(() => expect(view.getByText(/We could not check what waits for your approval/)).toBeTruthy());
+  expect(view.queryByText('Nothing waits for your approval.')).toBeNull();
+  expect(onClose).not.toHaveBeenCalled();
+  fail = false;
+  await act(async () => fireEvent.press(view.getByText('Retry')));
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(client.cosign.pending).toHaveBeenCalledTimes(2);
+  await view.unmountAsync();
+});
+
+test('the co-sign prompt does not close on an older outcome before its first read', async () => {
+  const client = fakeClient();
+  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
+  let answer;
+  const older = { id: 'old', status: 'APPROVED', kind: 'TX', operation: 'payment', details: {}, network: 'STELLAR' };
+  client.cosign = {
+    ...client.cosign,
+    pending: jest.fn(() => new Promise((resolve) => (answer = resolve))),
+    inspectQuorum: jest.fn(async () => ({ ok: true })),
+  };
+  client.getCosignState = () => ({ pending: [], lastResolved: older });
+  const onClose = jest.fn();
+  const view = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <CosignModal onClose={onClose} />
+    </PollarProvider>,
+  );
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(onClose).not.toHaveBeenCalled();
+  await act(async () => answer([]));
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  await view.unmountAsync();
+});
+
+test('a signed transaction waiting to be sent shows no spinner', () => {
+  const view = render(
+    <TxStatusBody
+      transaction={{ step: 'signed', signedXdr: 'SIGNED' }}
+      theme="light"
+      accentColor="#005DB4"
+      explorerUrl={null}
+      language="en"
+    />,
+  );
+  expect(view.getByText(/Signed/)).toBeTruthy();
+  expect(view.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(0);
+  view.rerender(
+    <TxStatusBody
+      transaction={{ step: 'submitting', signedXdr: 'SIGNED' }}
+      theme="light"
+      accentColor="#005DB4"
+      explorerUrl={null}
+      language="en"
+    />,
+  );
+  expect(view.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(1);
+});
+
+test('balances of the same code on two chains are two rows, each naming its chain', () => {
+  const errors = jest.spyOn(console, 'error').mockImplementation(() => {});
+  const view = render(
+    <WalletBalanceModalTemplate
+      theme="light"
+      accentColor="#005DB4"
+      appName="Fixture"
+      language="en"
+      onClose={() => {}}
+      onRefresh={() => {}}
+      walletBalance={{
+        step: 'loaded',
+        data: {
+          balances: [
+            {
+              chain: 'STELLAR',
+              code: 'USDC',
+              issuer: 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN',
+              balance: '1',
+            },
+            { chain: 'SOLANA', code: 'USDC', issuer: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', balance: null },
+          ],
+        },
+      }}
+    />,
+  );
+  expect(view.getByText(/Stellar - /)).toBeTruthy();
+  expect(view.getByText(/Solana - /)).toBeTruthy();
+  expect(view.getByText('-')).toBeTruthy();
+  expect(errors.mock.calls.filter(([message]) => /same key|unique "key"/.test(String(message)))).toHaveLength(0);
+  errors.mockRestore();
+});
+test('a copy the device refuses says so in the review, where a copy says Copied', async () => {
+  let refuse = true;
+  const copyText = jest.fn(async () => {
+    if (refuse) throw new Error('Clipboard unavailable');
+  });
+  const view = render(
+    <TxReview
+      data={{ kind: 'send', title: 'Send', rows: [{ label: 'To', value: 'GDEST', copyValue: 'GDEST' }] }}
+      theme="light"
+      accentColor="#005DB4"
+      open
+      copyText={copyText}
+      language="en"
+    />,
+  );
+  await act(async () => fireEvent.press(view.getByText('Copy')));
+  expect(copyText).toHaveBeenCalledWith('GDEST');
+  expect(view.getByText('Could not copy')).toBeTruthy();
+  expect(view.queryByText('Copied')).toBeNull();
+  refuse = false;
+  await act(async () => fireEvent.press(view.getByText('Could not copy')));
+  expect(view.getByText('Copied')).toBeTruthy();
+});
+test("the app's KYC shows its card while it reads which step comes first", async () => {
+  const client = fakeClient();
+  let answer;
+  client.getAppRequirements = jest.fn(() => new Promise((resolve) => (answer = resolve)));
+  const onClose = jest.fn();
+  const view = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <AppKycFlow onClose={onClose} />
+    </PollarProvider>,
+  );
+  expect(view.getByText('Identity verification')).toBeTruthy();
+  expect(view.UNSAFE_queryAllByType(ActivityIndicator).length).toBeGreaterThan(0);
+  fireEvent(view.UNSAFE_getByType(Modal), 'requestClose');
+  expect(onClose).toHaveBeenCalledTimes(1);
+  await act(async () => answer({ total: 0, steps: [], next: null }));
+  expect(client.getAppRequirements).toHaveBeenCalledTimes(1);
+  await view.unmountAsync();
+});
+test('the kyc modal lists without a country and asks the user for one when an option needs it', async () => {
+  const { PollarApiError } = jest.requireActual('@pollar/core');
+  const client = fakeClient();
+  client.getKycProviders = jest.fn(async () => ({ providers: [{ id: 'option-a', name: 'Identity check', flow: 'redirect' }] }));
+  const refusals = ['country_required', 'country_not_supported'];
+  client.resolveKyc = jest.fn(async () => {
+    const reason = refusals.shift();
+    if (reason) throw new PollarApiError('VALIDATION_ERROR', { code: 'VALIDATION_ERROR', reason });
+    return { alreadyApproved: false, sessionId: 's', kycUrl: 'https://kyc.example' };
+  });
+  const view = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <KycModal onClose={() => {}} />
+    </PollarProvider>,
+  );
+  expect(client.getKycProviders).toHaveBeenCalledWith(undefined, undefined, undefined);
+  await act(async () => fireEvent.press(view.getByText('Identity check')));
+  expect(client.resolveKyc.mock.calls[0][2]).toBeUndefined();
+  expect(view.getByText('Choose your country')).toBeTruthy();
+  expect(view.queryByRole('alert')).toBeNull();
+
+  fireEvent.changeText(view.getByLabelText('Search for a country'), 'boliv');
+  expect(view.queryByText('Mexico')).toBeNull();
+  await act(async () => fireEvent.press(view.getByText('Bolivia')));
+  await act(async () => fireEvent.press(view.getByText('Continue')));
+  expect(client.resolveKyc.mock.calls[1][2]).toBe('BO');
+  expect(client.resolveKyc.mock.calls[1][4]).not.toBe(client.resolveKyc.mock.calls[0][4]);
+  expect(view.getByText(/country you chose/)).toBeTruthy();
+
+  fireEvent.changeText(view.getByLabelText('Search for a country'), 'mexico');
+  await act(async () => fireEvent.press(view.getByText('Mexico')));
+  await act(async () => fireEvent.press(view.getByText('Continue')));
+  expect(client.resolveKyc.mock.calls[2][2]).toBe('MX');
+  expect(view.getByText('Open verification')).toBeTruthy();
+  await view.unmountAsync();
+});
+test("registering with a route's provider states the fields the user was shown, and a changed list is consented to again", async () => {
+  const { PollarApiError } = jest.requireActual('@pollar/core');
+  const client = fakeClient();
+  const lists = [
+    ['full_name', 'email'],
+    ['full_name', 'email', 'phone'],
+  ];
+  client.getProviderRegistration = jest.fn(async () => ({ status: 'none', ready: true, fields: lists.shift() }));
+  let refuse = true;
+  client.submitProviderRegistration = jest.fn(async () => {
+    if (!refuse) return { status: 'registered' };
+    refuse = false;
+    throw new PollarApiError('KYC_REGISTRATION_CONSENT_INVALID', {
+      code: 'KYC_REGISTRATION_CONSENT_INVALID',
+      reason: 'fields_mismatch',
+    });
+  });
+  const onRegistered = jest.fn();
+  const view = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <ProviderRegistrationModal corridorId="corridor-a" onClose={() => {}} onRegistered={onRegistered} />
+    </PollarProvider>,
+  );
+  await act(async () => fireEvent.press(view.getByText('I agree to share these details with the provider.')));
+  await act(async () => fireEvent.press(view.getByText('Register')));
+  expect(client.submitProviderRegistration).toHaveBeenLastCalledWith('corridor-a', ['full_name', 'email']);
+  expect(onRegistered).not.toHaveBeenCalled();
+  expect(view.getByText(/shares changed/)).toBeTruthy();
+  expect(client.getProviderRegistration).toHaveBeenCalledTimes(2);
+
+  // The earlier consent does not carry over to the new list.
+  await act(async () => fireEvent.press(view.getByText('Register')));
+  expect(client.submitProviderRegistration).toHaveBeenCalledTimes(1);
+  await act(async () => fireEvent.press(view.getByText('I agree to share these details with the provider.')));
+  await act(async () => fireEvent.press(view.getByText('Register')));
+  expect(client.submitProviderRegistration).toHaveBeenLastCalledWith('corridor-a', ['full_name', 'email', 'phone']);
+  expect(onRegistered).toHaveBeenCalledTimes(1);
+  await view.unmountAsync();
+});
+test('a wallet that waits for its app to fund it says so, and a Stellar payment is not offered', async () => {
+  const client = fakeClient();
+  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
+  const stellar = { chain: 'STELLAR', address: 'GUNFUNDED', custody: 'internal', provider: 'email', provisioning: 'FAILED' };
+  const solana = { chain: 'SOLANA', address: 'So1anaFixture', custody: 'internal', provider: 'email' };
+  client.getWallets = () => [{ ...stellar, unfunded: true }, solana];
+  client.getWallet = () => client.getWallets()[0];
+  client.refreshWalletState = jest.fn(async () => 'FAILED');
+  const view = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <SendPanel />
+    </PollarProvider>,
+  );
+  expect(view.getByText('Your wallet is waiting for the app to activate it on the network.')).toBeTruthy();
+  expect(client.refreshWalletState).toHaveBeenCalledTimes(1);
+  fireEvent.changeText(view.getByLabelText('Destination address'), 'GDEST');
+  fireEvent.changeText(view.getByLabelText(/^Amount/), '1');
+  await act(async () => fireEvent.press(view.getByText('Review payment')));
+  expect(view.queryByText('Confirm payment')).toBeNull();
+  expect(client.sendPayment).not.toHaveBeenCalled();
+  await view.unmountAsync();
+
+  // A wallet that failed for another reason, or one that is ready, shows no such notice.
+  client.getWallets = () => [stellar, solana];
+  const plain = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <SendPanel />
+    </PollarProvider>,
+  );
+  expect(plain.queryByText(/waiting for the app/)).toBeNull();
+  await plain.unmountAsync();
 });

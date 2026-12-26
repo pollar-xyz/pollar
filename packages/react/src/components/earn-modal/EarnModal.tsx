@@ -8,14 +8,16 @@ import {
   SolanaEarnPosition,
   startBackoffPoll,
 } from '@pollar/core';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
+import { useInheritedLanguage } from '../../language-context';
+import { failureText } from '../../lib/error-text';
 import { useWalletAvailable } from '../../useWalletAvailable';
 import { AmountField } from '../AmountField';
-import { PollarModalFooter } from '../commons';
+import { explorerTxUrl, PollarModalFooter } from '../commons';
 import { buildModalCssVars, modalChrome } from '../modal-theme';
-import { TxStatusHeading, TxStatusView, txStatusReview } from '../transaction-modal/TxStatusView';
+import { TxStatusHeading, TxStatusView, txHoldsModal, txInProgress, txStatusReview } from '../transaction-modal/TxStatusView';
 import { AssetLogo } from '../tx-review/TxReview';
 import { TX_REVIEW_COPY } from '../tx-review/tx-review-copy';
 import { earnOutcome, reviewForEarn } from '../tx-review/tx-review-model';
@@ -30,6 +32,7 @@ import { PollarOverlay } from '../PollarOverlay';
 import { PollarSelect } from '../PollarSelect';
 import { useDeclineOnClose, useInlineConfirmation } from '../../useInlineConfirmation';
 import { NetworkPill } from '../ChainSelect';
+import { dialogProps } from '../dialog-props';
 
 /** Where the earn modal opens: a starting point the user can change. An option the app does not offer is left out. */
 export interface EarnModalOptions {
@@ -52,7 +55,6 @@ interface EarnModalProps {
 /** The networks Earn runs on; the modal shows a selector when the app offers both. */
 export type EarnNetwork = 'STELLAR' | 'SOLANA';
 
-/** Poll interval (ms) for the live position + APY. */
 const POSITION_POLL_MS = 10000;
 
 const PROVIDER_LABELS: Record<EarnProviderId, string> = {
@@ -60,18 +62,9 @@ const PROVIDER_LABELS: Record<EarnProviderId, string> = {
   defindex: 'DeFindex',
 };
 
-const IN_FLIGHT_STEPS = [
-  'building',
-  'signing',
-  'submitting',
-  'submitted',
-  'signing-submitting',
-  'building-signing-submitting',
-] as const;
-
-function formatAmount(value: string): string {
+function formatAmount(value: string, language: string): string {
   const n = parseFloat(value);
-  return isNaN(n) ? value : n.toLocaleString(undefined, { maximumFractionDigits: 7 });
+  return isNaN(n) ? value : n.toLocaleString(language, { maximumFractionDigits: 7 });
 }
 
 /** The deposit or withdrawal the user sent, kept for the result once the form clears. */
@@ -80,6 +73,8 @@ interface EarnSubmission {
   chain: EarnNetwork;
   amount: string;
   asset: string;
+  /** The asset on its chain: the issuer (`native` for XLM) or the mint, from the opportunity. */
+  assetId: string | undefined;
   name: string | undefined;
   apy: number | undefined;
 }
@@ -104,17 +99,22 @@ function PositionCard({
   rows: Array<{ label: string; value: string | null | undefined }>;
   stale?: boolean | undefined;
 }) {
+  const language = useInheritedLanguage();
   return (
     <div className="pollar-swap-quote pollar-earn-card">
       <div className="pollar-earn-card-head">
         {assetCode && <AssetLogo asset={assetCode} small />}
         <strong className="pollar-earn-card-name">{name}</strong>
-        {typeof apy === 'number' && <span className="pollar-earn-live">{apy.toFixed(2)}% APY</span>}
+        {typeof apy === 'number' && (
+          <span className="pollar-earn-live">
+            {apy.toFixed(2)}% {apyLabel}
+          </span>
+        )}
       </div>
       {rows.map((row) => (
         <div key={row.label} className="pollar-swap-quote-row">
           <span className="pollar-send-hint">{row.label}</span>
-          <span>{row.value == null ? '...' : `${formatAmount(row.value)} ${assetCode}`.trim()}</span>
+          <span>{row.value == null ? '...' : `${formatAmount(row.value, language)} ${assetCode}`.trim()}</span>
         </div>
       ))}
       {typeof apy === 'number' && (
@@ -185,8 +185,6 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
   const [refreshing, setRefreshing] = useState(false);
   const [showXdr, setShowXdr] = useState(false);
   const [submission, setSubmission] = useState<EarnSubmission | null>(null);
-  const [copied, setCopied] = useState(false);
-  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // --- Providers ------------------------------------------------------------
   const loadProviders = useCallback(() => {
@@ -300,13 +298,6 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
     return startBackoffPoll(async () => refreshPosition(), POSITION_POLL_MS);
   }, [step, onSolana, provider, opportunityId, refreshPosition]);
 
-  useEffect(
-    () => () => {
-      if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
-    },
-    [],
-  );
-
   // --- Derived ----------------------------------------------------------------
   const providersLoading = networksLoading;
   const earnUnavailable = !networksLoading && networks.length === 0;
@@ -331,8 +322,8 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
   // needed, the deposit runs as two signatures: trustline, then deposit.
   const depositAssetRecord = (() => {
     if (!selectedOpportunity?.asset.issuer || enabledAssets.step !== 'loaded') return undefined;
-    // Stellar-only: the catalog is multichain now, and Earn (DeFindex/Blend)
-    // settles on Stellar. Chain is undefined on the v1 shape, so absent = Stellar.
+    // Stellar rows only: the catalog is multichain, and this deposit settles on
+    // Stellar. A record without a chain is a Stellar one.
     return enabledAssets.data.assets.find(
       (a) =>
         (a.chain === undefined || a.chain === 'STELLAR') &&
@@ -357,19 +348,15 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
       : network === 'testnet'
         ? 'testnet'
         : 'public';
-  const explorerUrl = !hash
-    ? null
-    : onSolana
-      ? `https://solscan.io/tx/${hash}${network === 'testnet' ? '?cluster=devnet' : ''}`
-      : `https://stellar.expert/explorer/${explorerNetwork}/tx/${hash}`;
+  const explorerUrl = hash
+    ? explorerTxUrl(onSolana ? 'SOLANA' : 'STELLAR', hash, explorerNetwork === 'testnet' ? 'testnet' : 'mainnet')
+    : null;
 
-  // A transaction past its confirmation window is read on in the background: the modal can close meanwhile.
-  const isInProgress =
-    (IN_FLIGHT_STEPS as readonly string[]).includes(transaction.step) &&
-    !(transaction.step === 'submitted' && transaction.slow);
+  const isInProgress = txHoldsModal(transaction);
+  const inFlight = txInProgress(transaction);
   const showBack = step === 'tx' && (transaction.step === 'error' || transaction.step === 'success') && !isInProgress;
 
-  const txTitle = isInProgress
+  const txTitle = inFlight
     ? tab === 'deposit'
       ? copy.depositing
       : copy.withdrawing
@@ -384,8 +371,9 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
         : copy.confirm;
 
   // Over-spend guard: deposit can't exceed the wallet's available balance;
-  // withdraw can't exceed the position. Skipped while the relevant figure is
-  // still unknown (`null`) so a slow balance read doesn't block a valid amount.
+  // withdraw can't exceed the position. A balance not read yet (`undefined`) blocks nothing. One that could not
+  // be read (`null`) blocks the deposit: an amount nobody could check does not go through.
+  const balanceUnreadable = tab === 'deposit' && walletAvailable === null;
   const parsedAmount = parseFloat(amount);
   const exceedsAvailable =
     tab === 'deposit'
@@ -400,6 +388,7 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
     !!amount &&
     parsedAmount > 0 &&
     !exceedsAvailable &&
+    !balanceUnreadable &&
     !providersLoading &&
     !loadingOpps;
 
@@ -425,6 +414,10 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
       setFormError(copy.invalidAmount);
       return;
     }
+    if (balanceUnreadable) {
+      setFormError(copy.balanceUnavailable);
+      return;
+    }
     if (tab === 'deposit' && walletAvailable != null && parsed > parseFloat(walletAvailable)) {
       setFormError(copy.exceedsWallet);
       return;
@@ -440,6 +433,11 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
       amount,
       // A DeFindex withdrawal is counted in shares, not in the asset.
       asset: tab === 'withdraw' && withdrawUnit === 'shares' ? copy.shares : assetCode,
+      assetId: onSolana
+        ? selectedSolana?.asset.address
+        : selectedOpportunity
+          ? (selectedOpportunity.asset.issuer ?? 'native')
+          : undefined,
       name: chosen?.name,
       apy: onSolana ? (solanaPosition?.apy ?? selectedSolana?.apy ?? undefined) : selectedOpportunity?.apy,
     });
@@ -448,10 +446,16 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
     // Deposit of an issued asset needs its trustline first (native never does).
     // Establish it, then deposit - two signatures, like swap.
     if (tab === 'deposit' && depositNeedsTrustline && selectedOpportunity?.asset.issuer) {
-      // Sponsorship is derived automatically from the app config now - no flag.
+      // No sponsorship flag: the server decides it from the app config.
       const tl = await track(setTrustline({ code: assetCode, issuer: selectedOpportunity.asset.issuer }));
       if (tl.status === 'error') {
-        setFormError(copy.trustlineFailed(assetCode, tl.details ?? copy.unknownError));
+        setFormError(copy.trustlineFailed(assetCode, failureText(tl, language, copy.unknownError)));
+        setStep('form');
+        return;
+      }
+      // The trustline waits for the user's vote: the deposit would reach the network before it exists.
+      if (tl.status === 'cosign_pending') {
+        setFormError(copy.approveTrustline(assetCode));
         setStep('form');
         return;
       }
@@ -488,22 +492,9 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
     await runEarn();
   }
 
-  function handleCopyHash() {
-    if (!hash) return;
-    navigator.clipboard.writeText(hash).then(() => {
-      setCopied(true);
-      if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => {
-        copyTimerRef.current = null;
-        setCopied(false);
-      }, 2000);
-    });
-  }
-
   function handleBack() {
     setStep('form');
     setShowXdr(false);
-    setCopied(false);
     refreshPosition();
   }
 
@@ -543,6 +534,7 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
           network,
           amount: submission.amount,
           asset: submission.asset,
+          assetId: submission.assetId,
           name: submission.name,
           apy: submission.apy,
           wallet: wallets.find((w) => (w.chain ?? 'STELLAR') === submission.chain)?.address,
@@ -571,7 +563,7 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
         assetCode={assetCode}
         name={copy.positionNow}
         apy={selectedOpportunity.apy}
-        apyLabel="APY"
+        apyLabel={copy.apy}
         rows={[{ label: copy.yourPosition, value: position.balance }]}
       />
     ) : null;
@@ -580,6 +572,7 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
     <PollarOverlay style={overlayStyle} onClick={step !== 'tx' && !isInProgress ? handleClose : undefined}>
       <div
         className="pollar-modal-card pollar-send-modal"
+        {...dialogProps(title)}
         data-theme={theme}
         style={cssVars}
         onClick={(e) => e.stopPropagation()}
@@ -723,7 +716,7 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
                   onChange={setOpportunityId}
                   options={(onSolana ? solanaOpportunities : opportunities).map((o) => ({
                     value: o.id,
-                    label: `${o.name} · ${o.apy.toFixed(2)}% APY`,
+                    label: `${o.name} · ${o.apy.toFixed(2)}% ${copy.apy}`,
                   }))}
                 />
               )}
@@ -753,7 +746,7 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
                 assetCode={assetCode}
                 name={selectedOpportunity.name}
                 apy={selectedOpportunity.apy}
-                apyLabel="APY"
+                apyLabel={copy.apy}
                 rows={[{ label: copy.yourPosition, value: position?.balance }]}
               />
             )}
@@ -770,6 +763,7 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
             />
 
             {formError && <div className="pollar-modal-error">{formError}</div>}
+            {balanceUnreadable && !formError && <div className="pollar-modal-error">{copy.balanceUnavailable}</div>}
 
             {depositNeedsTrustline && selectedOpportunity && (
               <div className="pollar-swap-trustline-notice">{copy.trustlineNotice(assetCode)}</div>
@@ -787,12 +781,10 @@ export function EarnModal({ onClose, initial }: EarnModalProps) {
           <TxStatusView
             transaction={transaction}
             showXdr={showXdr}
-            copied={copied}
             explorerUrl={explorerUrl}
             walletType={walletType}
             onSignAndSend={() => {}}
             onToggleXdr={() => setShowXdr((v) => !v)}
-            onCopyHash={handleCopyHash}
             onRetry={() => void handleRetry()}
             onDone={onClose}
             language={language}

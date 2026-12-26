@@ -1,7 +1,6 @@
 import { AUTH_ERROR_CODES, AuthProviderContext } from '../../types';
 import { authErrorMessage, extractErrorCode, resolveAuthError } from './errorMessages';
 import { logApiError } from './logging';
-import { stringField } from '../../api/error-fields';
 
 /**
  * Mint an auth session and move to the email-entry step. Returns the
@@ -92,47 +91,22 @@ export async function verifyAndAuthenticate(
     return;
   }
 
-  // Extract error code from either the 4xx error body or the 200 body
-  const errCode = stringField(error, 'error') ?? stringField(data, 'code');
-
-  if (errCode === 'SDK_EMAIL_CODE_EXPIRED') {
-    if (!error) logApiError(logger, 'POST /auth/email/verify-code', { body, data });
-    setAuthState({
-      step: 'error',
-      previousStep: 'verifying_email_code',
-      message: 'Code expired — request a new one',
-      errorCode: AUTH_ERROR_CODES.EMAIL_CODE_EXPIRED,
-      clientSessionId,
-      email,
-    });
-    return;
-  }
-
-  if (errCode === 'INVALID_EMAIL_CODE' || errCode === 'SDK_EMAIL_CODE_INVALID') {
-    if (!error) logApiError(logger, 'POST /auth/email/verify-code', { body, data });
-    setAuthState({
-      step: 'error',
-      previousStep: 'verifying_email_code',
-      message: 'Invalid code — try again',
-      errorCode: AUTH_ERROR_CODES.EMAIL_CODE_INVALID,
-      clientSessionId,
-      email,
-    });
-    return;
-  }
-
   if (!error) logApiError(logger, 'POST /auth/email/verify-code', { body, data });
-  // Carry `clientSessionId`/`email` so this generic failure (transient 5xx,
-  // contract drift) stays RETRYABLE - the message says "try again" and the
-  // session is usually still alive, so `verifyEmailCode()` must be able to
-  // re-submit without restarting the whole flow.
+  // The server answers a wrong, expired or locked code with a 4xx
+  // `{ code, success: false }`; the catalog has each one's text and bucket, and
+  // the modals re-translate the message from `code`. Anything else (a 5xx,
+  // contract drift) is the generic failure. Every one carries
+  // `clientSessionId`/`email`: the login session is usually still alive, so
+  // `verifyEmailCode()` can submit again without restarting the flow.
   const serverCode = extractErrorCode(error, data);
-  const known = authErrorMessage(serverCode, 'en');
+  const known = authErrorMessage(serverCode, 'en')
+    ? resolveAuthError(serverCode, 'Failed to verify code — try again', 'en', AUTH_ERROR_CODES.EMAIL_VERIFY_FAILED)
+    : null;
   setAuthState({
     step: 'error',
     previousStep: 'verifying_email_code',
-    message: known ?? 'Failed to verify code — try again',
-    errorCode: AUTH_ERROR_CODES.EMAIL_VERIFY_FAILED,
+    message: known?.message ?? 'Failed to verify code — try again',
+    errorCode: known?.errorCode ?? AUTH_ERROR_CODES.EMAIL_VERIFY_FAILED,
     ...(known && serverCode ? { code: serverCode } : {}),
     clientSessionId,
     email,

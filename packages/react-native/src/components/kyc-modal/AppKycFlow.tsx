@@ -1,8 +1,9 @@
 import type { AppRequirementStep } from '@pollar/core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { usePollar } from '../../context';
+import { RegistryCheckModal } from '../registry-check-modal/RegistryCheckModal';
 import { RequirementFormModal } from '../requirement-form-modal/RequirementFormModal';
-import { KycModal } from './KycModal';
+import { KycLoadingModal, KycModal } from './KycModal';
 
 interface AppKycFlowProps {
   onClose: () => void;
@@ -14,7 +15,7 @@ interface AppKycFlowProps {
 
 type FlowState =
   | { kind: 'loading' }
-  /** The app has no steps: the KYC modal lists its enabled options, as it always did. */
+  /** The app has no steps: the KYC modal lists its enabled options. */
   | { kind: 'options' }
   | { kind: 'step'; step: AppRequirementStep }
   /** Every step was already complete on open; the KYC modal shows the verified state on the option the user passed. */
@@ -23,7 +24,8 @@ type FlowState =
 /**
  * The app's own KYC, step by step: the user completes every step the app configured,
  * in order, and only the pending one is shown. A KYC step opens the KYC modal on its
- * option; a form step opens the form. After each one the steps are read again.
+ * option, a form step the form, and a registry check its own screen. After each one the
+ * steps are read again.
  */
 export function AppKycFlow({ onClose, country, level, onApproved }: AppKycFlowProps) {
   const { getClient } = usePollar();
@@ -71,6 +73,9 @@ export function AppKycFlow({ onClose, country, level, onApproved }: AppKycFlowPr
       if (!requirements.total) return setState({ kind: 'options' });
       const first = firstRead.current;
       firstRead.current = false;
+      // A registration is with a route's or a card's provider, and the app's own steps name neither: the
+      // enabled options are listed instead of opening a verification on an id that is not one.
+      if (requirements.next?.type === 'PROVIDER_REGISTRATION') return setState({ kind: 'options' });
       if (requirements.next) return setState({ kind: 'step', step: requirements.next });
       onApproved?.();
       const providerId = first ? await approvedOption(requirements.steps) : null;
@@ -78,7 +83,7 @@ export function AppKycFlow({ onClose, country, level, onApproved }: AppKycFlowPr
       if (providerId) setState({ kind: 'done', providerId });
       else onClose();
     } catch {
-      // Without the steps the modal still works as it did: it lists the enabled options.
+      // A failed read of the steps falls back to the list of enabled options.
       if (mounted.current) setState({ kind: 'options' });
     } finally {
       loading.current = false;
@@ -91,7 +96,7 @@ export function AppKycFlow({ onClose, country, level, onApproved }: AppKycFlowPr
     void load();
   }, [load]);
 
-  if (state.kind === 'loading') return null;
+  if (state.kind === 'loading') return <KycLoadingModal onClose={onClose} />;
 
   if (state.kind === 'options') {
     return (
@@ -118,6 +123,17 @@ export function AppKycFlow({ onClose, country, level, onApproved }: AppKycFlowPr
         progress={progress}
         onClose={onClose}
         onSubmitted={() => void load()}
+      />
+    );
+  }
+  if (step.type === 'REGISTRY_CHECK') {
+    return (
+      <RegistryCheckModal
+        key={step.optionId}
+        optionId={step.optionId}
+        progress={progress}
+        onClose={onClose}
+        onApproved={() => void load()}
       />
     );
   }

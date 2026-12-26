@@ -1,6 +1,6 @@
 {
   "name": "@pollar/solana-wallet-standard-adapter",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -30,6 +30,7 @@
   "sideEffects": false,
   "scripts": {
     "build": "tsup",
+    "prepublishOnly": "npm run build",
     "dev": "tsup --watch",
     "lint": "tsc --noEmit && eslint src",
     "clean": "rm -rf dist"
@@ -38,7 +39,7 @@
     "node": ">=20"
   },
   "peerDependencies": {
-    "@pollar/core": "^0.11.2 || ^0.12.0"
+    "@pollar/core": "^0.12.1"
   },
   "dependencies": {
     "@solana/wallet-standard-features": "^1.4.0",
@@ -48,7 +49,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@pollar/core": "^0.12.0",
+    "@pollar/core": "^0.12.1",
     "eslint": "^10.5.0",
     "tsup": "^8.5.1",
     "typescript": "^6.0.3",

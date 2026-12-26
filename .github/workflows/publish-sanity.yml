@@ -2,7 +2,7 @@ name: Publish sanity
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, '0.*']
     paths:
       - 'packages/**'
       - '.github/workflows/publish-sanity.yml'
@@ -10,6 +10,9 @@ on:
 concurrency:
   group: publish-sanity-${{ github.ref }}
   cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   check:
@@ -23,15 +26,15 @@ jobs:
           - packages/core
           - packages/react
           - packages/react-native
-          - packages/privy-adapter
           - packages/stellar-wallets-kit-adapter
+          - packages/solana-wallet-standard-adapter
           - packages/migrate
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 20
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install
@@ -43,8 +46,5 @@ jobs:
       - name: publint
         run: npx -y publint ${{ matrix.package }}
 
-      # @arethetypeswrong/cli was previously run here but is currently broken
-      # across all tested versions (0.12 → 0.18) due to an upstream tarball
-      # extraction bug in createPackage.js — `data[0].filename` throws because
-      # fflate's streaming gunzip callback overwrites instead of concatenating.
-      # Re-enable when upstream ships a fix.
+      # @arethetypeswrong/cli is not run here: its tarball extraction fails on every
+      # release tried (0.12 to 0.18). Add it back once upstream fixes it.

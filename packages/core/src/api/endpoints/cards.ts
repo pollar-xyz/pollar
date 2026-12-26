@@ -29,8 +29,13 @@ export interface EncryptedCardSecrets {
   encryptedCvc: { iv: string; data: string };
 }
 
-/** Registering runs the provider's sign-up and KYC in one call; longer than the default client timeout. */
-const REGISTRATION_TIMEOUT_MS = 30_000;
+/**
+ * Registering runs the provider's sign-up and KYC in one call: two provider
+ * requests the server waits on for up to 20 s each, plus its own reads. A
+ * budget under that cuts a registration the server goes on to finish; sending
+ * it again is safe, it answers `registered`.
+ */
+const REGISTRATION_TIMEOUT_MS = 60_000;
 
 function cardsApiError(error: unknown, fallback: string): PollarApiError {
   const body = isRecord(error) ? error : {};
@@ -207,12 +212,22 @@ export async function getCardFundingRoutes(
   );
 }
 
+/**
+ * Starting a funding reads the wallet and the provider's deposit address, builds the transfer and, for a wallet
+ * the platform signs for, signs and sends it before it answers; from another chain it also runs the first pass of
+ * the bridge. Well over the 10s default.
+ */
+const FUNDING_TIMEOUT_MS = 30_000;
+
 /** POST /cards/funding */
 export async function createCardFunding(
   api: PollarApiClient,
   body: { cardProviderId?: string; amount: string; chain?: CardFundingChain; idempotencyKey?: string },
 ): Promise<{ funding: CardFunding; pendingSignature?: CardFundingPendingSignature }> {
-  return content(await api.POST('/cards/funding', { body }), 'Failed to start card funding');
+  return content(
+    await api.POST('/cards/funding', { body, headers: { 'x-pollar-timeout-ms': String(FUNDING_TIMEOUT_MS) } }),
+    'Failed to start card funding',
+  );
 }
 
 /** POST /cards/funding/:id/signature */
@@ -245,10 +260,13 @@ export async function listCardFundings(api: PollarApiClient, cardProviderId?: st
 
 /** GET /cards/requirements */
 export async function getCardRequirements(api: PollarApiClient, cardProviderId?: string): Promise<CardRequirements> {
-  return content(
-    await api.GET('/cards/requirements', { params: { query: byProvider(cardProviderId) } }),
-    'Failed to load the card requirements',
-  );
+  const res = await api.GET('/cards/requirements', { params: { query: byProvider(cardProviderId) } });
+  if (res.error || res.data?.content === undefined) {
+    // The status tells a server without this route (a 404 that names no code) from a read that failed.
+    const failure = cardsApiError(res.error, 'Failed to load the card requirements');
+    throw new PollarApiError(failure.code, { ...failure.body, httpStatus: res.response.status });
+  }
+  return res.data.content;
 }
 
 /** GET /requirements/card-registration/:cardProviderId */

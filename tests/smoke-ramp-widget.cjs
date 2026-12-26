@@ -825,8 +825,39 @@ async function findRoutes(ui, calls) {
     const ui = await mount(client);
     assert.deepEqual(listQueries[0], { open: 'true', limit: 5 }, 'resume lists every order not final yet');
     await ui.click(ui.button('Resume purchase'));
-    assert.match(ui.container.textContent, /Pay before/);
+    assert.match(ui.container.textContent, /Time left to pay: (10|09) min \d\d s/);
     assert.match(ui.container.textContent, /100 BOB → ~14\.2 USDC/);
+    await ui.unmount();
+    client.destroy();
+  }
+
+  // --- Back on the page while the payment is awaited: the payment is asked about once, now ---
+  {
+    const paying = order({ ...qrAction, expiresAt: later(600) });
+    const checks = [];
+    const { client } = fixtureClient({
+      listRampOrders: async () => ({ orders: [paying], nextCursor: null }),
+      getRampOrder: async () => paying,
+      checkRampOrder: async (id) => {
+        checks.push(id);
+        return paying;
+      },
+    });
+    const ui = await mount(client);
+    await ui.click(ui.button('Resume purchase'));
+    assert.deepEqual(checks, [], 'nothing is checked before the user leaves and comes back');
+    // jsdom reports 'prerender' unless told the page is shown.
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    try {
+      await act(async () => {
+        window.dispatchEvent(new window.Event('focus'));
+        document.dispatchEvent(new window.Event('visibilitychange'));
+        await new Promise((r) => setTimeout(r, 10));
+      });
+    } finally {
+      delete document.visibilityState;
+    }
+    assert.deepEqual(checks, ['order-0001'], 'one check on coming back, none for a second return within 10 seconds');
     await ui.unmount();
     client.destroy();
   }
@@ -915,6 +946,158 @@ async function findRoutes(ui, calls) {
     second.client.destroy();
   }
 
+  // --- An order that failed on a refused form answer opens the form, then starts again from the amount ---
+  {
+    const failure = {
+      legIndex: 0,
+      code: 'PROVIDER_VERIFICATION_REQUIRED',
+      retryable: false,
+      resolutionOwner: 'END_USER',
+      resolutionAction: 'complete_verification',
+      detail: '409 EMAIL_TAKEN',
+      requirement: {
+        corridorId: 'corridor-ars',
+        position: 1,
+        completed: 0,
+        total: 1,
+        type: 'FORM',
+        optionId: 'form-ars',
+        status: 'none',
+      },
+    };
+    const failed = order(null, {
+      state: 'failed',
+      failure,
+      nextPollAfter: null,
+      legs: [{ ...order(null).legs[0], status: 'FAILED', failure }],
+    });
+    const { client, calls } = fixtureClient({
+      listRampOrders: async () => ({ orders: [failed], nextCursor: null }),
+      getRampOrder: async () => failed,
+      getRequirementForm: async (formId) => ({
+        id: formId,
+        formId,
+        name: 'Datos',
+        description: null,
+        fields: [{ key: 'email', type: 'email', label: { en: 'Email' }, required: true }],
+        answers: { email: 'taken@example.com' },
+        corrections: { keys: ['email'], codes: { email: 'in_use' }, note: null },
+      }),
+      submitRequirementForm: async (formId, answers) => {
+        calls.push(['submitRequirementForm', formId, answers]);
+        return { ok: true };
+      },
+    });
+    const ui = await mount(client);
+    await ui.click(ui.button('Resume purchase'));
+    assert.match(ui.container.textContent, /Some of your details were not accepted\. Correct them and try again\./);
+    await ui.click(ui.button('Correct my details'));
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    const form = document.body.querySelector('.pollar-form-modal');
+    assert.ok(form, 'the form opens');
+    assert.match(form.textContent, /already in use/, 'the refused answer is marked');
+    const input = form.querySelector('#pollar-form-email');
+    await ui.type(input, 'other+pollar@example.com');
+    await ui.click(ui.button('Continue'));
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    assert.deepEqual(calls.find(([name]) => name === 'submitRequirementForm')?.[2], { email: 'other+pollar@example.com' });
+    assert.equal(document.body.querySelector('.pollar-form-modal'), null, 'the form closes');
+    assert.ok(ui.container.querySelector('#pollar-ramp-amount'), 'and the user starts again from the amount');
+    await ui.unmount();
+    client.destroy();
+  }
+
+  // --- An order that failed on a changed price is quoted again from the order itself; a held one never is ---
+  {
+    const failure = {
+      legIndex: 0,
+      code: 'PROVIDER_QUOTE_CHANGED',
+      retryable: false,
+      resolutionOwner: 'END_USER',
+      resolutionAction: 'accept_new_quote',
+    };
+    const failed = order(null, {
+      state: 'failed',
+      failure,
+      nextPollAfter: null,
+      legs: [{ ...order(null).legs[0], status: 'FAILED', amountInPlanned: '250', failure }],
+    });
+    let quoteAnswer = async () => ({ quotes: [quote], rejected: [] });
+    const { client, calls } = fixtureClient({
+      listRampOrders: async () => ({ orders: [failed], nextCursor: null }),
+      getRampOrder: async () => failed,
+      quoteRamp: async (body) => {
+        calls.push(['quoteRamp', body]);
+        return quoteAnswer();
+      },
+    });
+    // The widget opens on an empty form: the new quote can only come from the order.
+    let ui = await mount(client);
+    await ui.click(ui.button('Resume purchase'));
+    assert.match(ui.container.textContent, /The price changed\. Get a new quote to continue\./);
+    assert.equal(calls.filter(([name]) => name === 'quoteRamp').length, 0);
+
+    // A quote that does not answer leaves the order on screen with the reason, never a blank widget.
+    quoteAnswer = async () => {
+      throw new PollarApiError('GATEWAY_ERROR', {});
+    };
+    await ui.click(ui.button('Get a new quote'));
+    assert.match(ui.container.textContent, /Could not find a route\. Please try again\./);
+    assert.ok(ui.button('Get a new quote'), 'the failed order is still shown, with its button');
+
+    quoteAnswer = async () => ({ quotes: [quote], rejected: [] });
+    await ui.click(ui.button('Get a new quote'));
+    assert.deepEqual(calls.filter(([name]) => name === 'quoteRamp').at(-1)[1], {
+      direction: 'ONRAMP',
+      fiat: { currency: 'BOB', rail: 'QR', country: 'BO' },
+      asset: { code: 'USDC', identifier: 'GA5Z', chain: 'STELLAR' },
+      amount: { value: '250', denomination: 'in' },
+    });
+    assert.ok(ui.container.querySelector('.pollar-ramp-route-card'), 'the routes of the new quote are listed');
+    assert.equal(ui.button('Get a new quote'), undefined);
+    await ui.unmount();
+    client.destroy();
+
+    // Funds already moved: the leg is held, the order is not final, and a second order would spend twice.
+    const held = order(null, {
+      state: 'processing',
+      failure,
+      nextPollAfter: null,
+      legs: [{ ...order(null).legs[0], status: 'HELD', failure }],
+    });
+    const second = fixtureClient({
+      listRampOrders: async () => ({ orders: [held], nextCursor: null }),
+      getRampOrder: async () => held,
+    });
+    ui = await mount(second.client);
+    await ui.click(ui.button('Resume purchase'));
+    assert.equal(ui.button('Get a new quote'), undefined, 'a held order offers no new quote');
+    assert.equal(ui.button('Try again'), undefined, 'and no retry into the old terms');
+    assert.match(ui.container.textContent, /We are looking into it\. Your funds are safe/);
+    await ui.unmount();
+    second.client.destroy();
+  }
+
+  // --- A failed load of the routes says so, with a way to load them again, instead of "no routes" ---
+  {
+    let fail = true;
+    const { client } = fixtureClient({
+      getRampRoutes: async () => {
+        if (fail) throw new PollarApiError('GATEWAY_ERROR', {});
+        return { routes: [{ fiat: bob, asset: usdc, legs: ['PROVIDER_ONRAMP'] }] };
+      },
+    });
+    const ui = await mount(client);
+    assert.match(ui.container.textContent, /Could not load the ramp routes\./);
+    assert.doesNotMatch(ui.container.textContent, /No ramp routes/);
+    fail = false;
+    await ui.click([...ui.container.querySelectorAll('.pollar-btn-secondary')].find((b) => b.textContent.trim() === 'Refresh'));
+    assert.ok(ui.container.querySelector('#pollar-ramp-amount'), 'the routes load and the amount screen shows');
+    assert.doesNotMatch(ui.container.textContent, /Could not load the ramp routes\./);
+    await ui.unmount();
+    client.destroy();
+  }
+
   // --- A QR payment whose code did not arrive rendered says so; a provider JPEG is drawn as a JPEG ---
   {
     const jpeg = '/9j/4AAQSkZJRgABAgAAAQABAAD';
@@ -962,6 +1145,21 @@ async function findRoutes(ui, calls) {
         { stepId: 'abroad-kyc', status: 'required', url: null, instructions: 'Complete verification directly with Abroad.' },
       ],
     };
+    // A second check of one document: the provider's reason shows beside the link, or the user cannot tell why.
+    const dniKyc = {
+      kind: 'KYC',
+      actionId: 'kyc-dni',
+      legIndex: 0,
+      url: 'https://verify.example/dni',
+      steps: [
+        {
+          stepId: 'ramp-verification',
+          status: 'required',
+          url: 'https://verify.example/dni',
+          instructions: 'Verify your Argentine DNI to continue.',
+        },
+      ],
+    };
     const closedQr = { ...qrAction, expiresAt: later(-60) };
     const hosted = {
       kind: 'FIAT_PAYMENT',
@@ -970,7 +1168,7 @@ async function findRoutes(ui, calls) {
       expiresAt: later(600),
       instructions: { kind: 'hosted', url: 'https://pay.example/o/1', amount: '18', currency: 'BOB' },
     };
-    for (const action of [abroadKyc, closedQr, hosted]) {
+    for (const action of [abroadKyc, dniKyc, closedQr, hosted]) {
       const { client } = fixtureClient({
         listRampOrders: async () => ({ orders: [order(action)], nextCursor: null }),
         getRampOrder: async () => order(action),
@@ -981,6 +1179,11 @@ async function findRoutes(ui, calls) {
       if (action === abroadKyc) {
         assert.match(text, /Complete verification directly with Abroad\./);
         assert.doesNotMatch(text, /reviewing your details/);
+      } else if (action === dniKyc) {
+        assert.match(text, /Verify your Argentine DNI to continue\./);
+        const link = ui.container.querySelector('a.pollar-ramp-hosted-link');
+        assert.equal(link?.getAttribute('href'), 'https://verify.example/dni');
+        assert.equal(link?.textContent.trim(), 'Complete verification');
       } else if (action === closedQr) {
         assert.match(text, /payment window has closed/);
         assert.equal(ui.container.querySelector('#fixture-qr'), null, 'a closed window shows no QR');
@@ -1016,6 +1219,32 @@ async function findRoutes(ui, calls) {
     client.destroy();
   }
 
+  // --- A fixed fee taken out of the amount shows apart: the rate is the price, not the amount after the fee ---
+  {
+    const fee = {
+      beneficiary: 'PROVIDER',
+      payer: 'END_USER',
+      settlement: 'INLINE',
+      basis: 'CRYPTO_OUT',
+      basisAmount: '13.75',
+      basisCurrency: 'USDC',
+      amount: '0.45',
+      currency: 'USDC',
+      usdValue: '0.45',
+    };
+    const charged = { ...quote, amountOut: '13.75', legs: [{ ...quote.legs[0], amountOut: '13.75', providerFees: [fee] }] };
+    const { client } = fixtureClient({ quoteRamp: async () => ({ quotes: [charged], rejected: [] }) });
+    const ui = await mount(client);
+    await ui.type(ui.container.querySelector('#pollar-ramp-amount'), '100');
+    await act(async () => new Promise((r) => setTimeout(r, 700)));
+    // 100 BOB for 13.75 + 0.45 USDC: 7.04 BOB a USDC, not the 7.27 of 100 / 13.75.
+    assert.match(ui.container.querySelector('.pollar-swap-rate').textContent, /1 USDC ≈ 7\.04 BOB · Fee 0\.45 USDC/);
+    await ui.click(ui.button('Show details'));
+    assert.match(ui.container.querySelector('.pollar-swap-quote').textContent, /Fee0\.45 USDC/);
+    await ui.unmount();
+    client.destroy();
+  }
+
   // --- An app out of credits: the user is pointed to the app, never told about credits ---
   {
     const { client } = fixtureClient({
@@ -1028,6 +1257,96 @@ async function findRoutes(ui, calls) {
     await findRoutes(ui, typeof calls === 'undefined' ? undefined : calls);
     assert.match(ui.container.textContent, /contact this app's support/);
     assert.doesNotMatch(ui.container.textContent, /credit/i);
+    await ui.unmount();
+    client.destroy();
+  }
+
+  // --- The error step offers Try again; the modal's header closes it, with no Close button repeating it ---
+  {
+    const held = {
+      legs: [{ index: 0, kind: 'PROVIDER_ONRAMP', from: bob, to: usdc }],
+      failure: {
+        code: 'PROVIDER_UNAVAILABLE',
+        legIndex: 0,
+        retryable: true,
+        resolutionOwner: 'PROVIDER',
+        resolutionAction: 'automatic_retry',
+      },
+    };
+    let quotes = 0;
+    const { client } = fixtureClient({
+      quoteRamp: async () => {
+        quotes++;
+        // The live quote holds the route back; asking for every route then fails outright.
+        if (quotes === 1) throw new PollarApiError('SDK_RAMPS_NO_ROUTE', { code: 'SDK_RAMPS_NO_ROUTE', rejected: [held] });
+        throw new PollarApiError('SDK_CREDITS_INSUFFICIENT', { code: 'SDK_CREDITS_INSUFFICIENT' });
+      },
+    });
+    const ui = await mount(client);
+    await ui.type(ui.container.querySelector('#pollar-ramp-amount'), '100');
+    await act(async () => new Promise((r) => setTimeout(r, 700)));
+    await ui.click(ui.button('See every route'));
+    assert.ok(ui.container.querySelector('.pollar-modal-error'), 'the error step');
+    assert.ok(ui.button('Try again'));
+    assert.equal(ui.button('Close'), undefined, 'no Close button beside the header close');
+    await ui.click(ui.button('Try again'));
+    assert.ok(ui.container.querySelector('#pollar-ramp-amount'), 'Try again goes back to the amount');
+    await ui.unmount();
+    client.destroy();
+  }
+
+  // --- The user answers the order's approval: the order is read now; onSuccess hears it complete, once ---
+  {
+    const approval = order(
+      { kind: 'COSIGN_APPROVAL', actionId: 'approve-1', legIndex: 0, cosignRequestId: 'req-9', summary: 'Swap' },
+      { state: 'processing' },
+    );
+    let polls = 0;
+    let update = null;
+    const succeeded = [];
+    const { client } = fixtureClient({
+      listRampOrders: async () => ({ orders: [approval], nextCursor: null }),
+      getRampOrder: async () => approval,
+      pollRampOrder: async (_id, opts) => {
+        polls++;
+        update = opts.onUpdate;
+        return new Promise(() => {});
+      },
+    });
+    const listeners = new Set();
+    let cosignState = { pending: [] };
+    client.getCosignState = () => cosignState;
+    client.onCosignStateChange = (cb) => {
+      listeners.add(cb);
+      cb(cosignState);
+      return () => listeners.delete(cb);
+    };
+    const emit = async (next) => {
+      await act(async () => {
+        cosignState = next;
+        listeners.forEach((cb) => cb(next));
+        await new Promise((r) => setTimeout(r, 30));
+      });
+    };
+    client.cosign.pending = async () => [];
+    const ui = await mount(client, {}, { initial: { onSuccess: (o) => succeeded.push(o.id) } });
+    await ui.click(ui.button('Resume purchase'));
+    const following = polls;
+    assert.ok(following > 0, 'the resumed order is followed');
+    await emit({ pending: [], lastResolved: { id: 'other-request', status: 'APPROVED' } });
+    assert.equal(polls, following, 'another request does not touch the order');
+    await emit({ pending: [], lastResolved: { id: 'req-9', status: 'APPROVED' } });
+    assert.equal(polls, following + 1, 'the answered approval reads the order now');
+    const completed = order(null, { state: 'completed', nextPollAfter: null });
+    await act(async () => {
+      update(completed);
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    await act(async () => {
+      update({ ...completed });
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    assert.deepEqual(succeeded, ['order-0001'], 'heard once, with the order');
     await ui.unmount();
     client.destroy();
   }
@@ -1177,11 +1496,13 @@ async function findRoutes(ui, calls) {
   {
     const brl = { kind: 'fiat', currency: 'BRL', rail: 'PIX', country: 'BR' };
     const xlm = { kind: 'asset', code: 'XLM', identifier: null, chain: 'STELLAR' };
+    const usdcPolygon = { kind: 'asset', code: 'USDC', identifier: '0xpolygon', chain: 'POLYGON' };
     const routesFor = {
       ONRAMP: [
         { fiat: bob, asset: usdc, legs: ['PROVIDER_ONRAMP'] },
         { fiat: brl, asset: xlm, legs: ['PROVIDER_ONRAMP'] },
         { fiat: brl, asset: usdc, legs: ['PROVIDER_ONRAMP'] },
+        { fiat: brl, asset: usdcPolygon, legs: ['PROVIDER_ONRAMP'] },
       ],
       // Brazil does not sell.
       OFFRAMP: [{ fiat: bob, asset: usdc, legs: ['PROVIDER_OFFRAMP'] }],
@@ -1207,7 +1528,10 @@ async function findRoutes(ui, calls) {
       root.render(
         h(
           PollarProvider,
-          { client, appConfig: { application: { name: 'Fixture', network: 'mainnet', chains: ['STELLAR'] }, styles: {} } },
+          {
+            client,
+            appConfig: { application: { name: 'Fixture', network: 'mainnet', chains: ['STELLAR', 'POLYGON'] }, styles: {} },
+          },
           h(Host),
         ),
       );
@@ -1229,6 +1553,14 @@ async function findRoutes(ui, calls) {
     assert.equal(value('#pollar-ramp-asset'), 'USDC:STELLAR:GA5Z', 'the seeded asset, not the country first one');
     assert.equal(value('#pollar-ramp-amount'), '50');
     assert.deepEqual(calls.at(-1), ['getRampRoutes', 'ONRAMP']);
+
+    // `chain` picks the asset's network; one the country does not offer it on falls back to its first.
+    await open({ country: 'BR', asset: 'USDC', chain: 'polygon' });
+    assert.equal(value('#pollar-ramp-asset'), 'USDC:POLYGON:0xpolygon', 'the seeded network');
+    await open({ country: 'BR', asset: 'USDC', chain: 'SOLANA' });
+    assert.equal(value('#pollar-ramp-asset'), 'USDC:STELLAR:GA5Z', 'a network not offered: the asset on its first one');
+    await open({ country: 'BR', chain: 'POLYGON' });
+    assert.equal(value('#pollar-ramp-asset'), 'USDC:POLYGON:0xpolygon', 'the network alone picks its asset');
 
     await open({ country: 'BR', direction: 'sell' });
     assert.deepEqual(calls.at(-1), ['getRampRoutes', 'OFFRAMP'], 'the reopen keeps the requested direction');
@@ -1334,7 +1666,7 @@ async function findRoutes(ui, calls) {
   }
 
   console.log(
-    'Ramp widget v3: route, quote, details, order, QR, Stellar and Solana wallet signing, verification step, a held route picked on the amount screen, trustline, wallet creation, no chains, resume, open orders, QR window, receive amount, approvals, retry, account approval resume, lapsed quotes, missing payment code, JPEG QR, provider KYC note, closed QR, hosted payment, 402, openRampModal seeds, country names and a runtime language passed.',
+    'Ramp widget v3: route, quote, details, order, QR, Stellar and Solana wallet signing, verification step, a held route picked on the amount screen, trustline, wallet creation, no chains, resume, open orders, QR window, receive amount, approvals, retry, a new quote from a failed order, a failed load of the routes, account approval resume, lapsed quotes, missing payment code, JPEG QR, provider KYC note, closed QR, hosted payment, 402, openRampModal seeds, country names and a runtime language passed.',
   );
 })().catch((error) => {
   console.error(error);

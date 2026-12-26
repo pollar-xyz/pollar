@@ -18,10 +18,12 @@ This project is governed by our [Code of Conduct](CODE_OF_CONDUCT.md). By partic
 
 ## What is Pollar?
 
-Pollar is authentication and transaction infrastructure for Stellar and Solana applications. This monorepo holds the published packages:
+Pollar is authentication and transaction infrastructure for Stellar, Solana and Polygon applications. This monorepo holds the published packages:
 
 - **@pollar/core**: the framework-agnostic client (auth, wallets, transactions, ramps).
 - **@pollar/react**: provider, hooks and prebuilt modals on top of `@pollar/core`.
+- **@pollar/react-native**: the same provider, hooks and modals for React Native.
+- **@pollar/migrate**: the CLI that reports and fixes what an upgrade needs.
 - **@pollar/privy-adapter**, **@pollar/privy-server-adapter**: sign through a Privy wallet, client- or server-side.
 - **@pollar/stellar-wallets-kit-adapter**, **@pollar/accesly-adapter**, **@pollar/solana-wallet-standard-adapter**: connect external wallets.
 
@@ -40,7 +42,7 @@ Before submitting a significant Pull Request, we recommend discussing your propo
 Requirements:
 
 - **Node.js** >= 20 (see `engines` in `package.json`)
-- **npm** 10.x (recommended to use the version specified in `packageManager`)
+- **npm** 10.9.4 (the version pinned in `packageManager` of the root `package.json`)
 
 Steps:
 

@@ -26,6 +26,8 @@ export interface ApiClientOptions {
    * never has to carry a body across.
    */
   resignRetry?: ((request: Request) => Promise<Request | null>) | undefined;
+  /** The fetch every request goes out through. Defaults to the global `fetch`, looked up on each call. */
+  fetch?: typeof fetch | undefined;
 }
 
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -42,6 +44,19 @@ export function isRetryableTransportError(err: unknown): boolean {
   if (err instanceof Error && err.name === 'AbortError') return true;
   if (err instanceof TypeError) return true;
   return false;
+}
+
+const isReactNative = typeof navigator !== 'undefined' && (navigator as { product?: string }).product === 'ReactNative';
+
+/**
+ * Keeps a browser's HTTP cache out of a read: an answer it stored (a session
+ * check, a balance, an error page with an old `DPoP-Nonce`) is not the server's
+ * answer now. Not on React Native, whose fetch does not take the option as a
+ * cache mode: it adds a `_=<timestamp>` parameter to the URL instead.
+ */
+function uncached(request: Request): RequestInit {
+  const method = request.method.toUpperCase();
+  return !isReactNative && (method === 'GET' || method === 'HEAD') ? { cache: 'no-store' } : {};
 }
 
 function backoffDelay(attempt: number, baseDelayMs: number): number {
@@ -61,14 +76,18 @@ function backoffDelay(attempt: number, baseDelayMs: number): number {
  * and calls `fetch` directly, bypassing openapi-fetch's configured fetch) gets
  * the same timeout protection.
  */
-export async function fetchWithTimeout(request: Request, timeoutMs: number): Promise<Response> {
-  if (!timeoutMs || timeoutMs <= 0) return fetch(request);
+export async function fetchWithTimeout(
+  request: Request,
+  timeoutMs: number,
+  fetchImpl: typeof fetch = (input, init) => fetch(input, init),
+): Promise<Response> {
+  if (!timeoutMs || timeoutMs <= 0) return fetchImpl(request, uncached(request));
 
   const timeout = timeoutController(timeoutMs);
   // Abort the underlying fetch when the timeout (or the caller) fires so a
   // well-behaved runtime frees the socket instead of leaking it.
   const combined = anySignal([request.signal, timeout.signal]);
-  const fetchPromise = fetch(request, { signal: combined.signal });
+  const fetchPromise = fetchImpl(request, { signal: combined.signal, ...uncached(request) });
 
   try {
     // Race the fetch against the timeout. The abort above is the clean path, but
@@ -125,6 +144,7 @@ function makeRetryingFetch(
   timeoutMs: number,
   retry: Required<PollarRetryConfig>,
   resignRetry?: ApiClientOptions['resignRetry'],
+  fetchImpl?: typeof fetch,
 ) {
   const attempts = Math.max(1, retry.attempts);
   return async function retryingFetch(request: Request): Promise<Response> {
@@ -162,7 +182,7 @@ function makeRetryingFetch(
         attemptReq = resigned;
       }
       try {
-        return await fetchWithTimeout(attemptReq, effectiveTimeoutMs);
+        return await fetchWithTimeout(attemptReq, effectiveTimeoutMs, fetchImpl);
       } catch (err) {
         lastErr = err;
         // The CALLER aborted (cancellation / destroy) - never retry, propagate.
@@ -183,5 +203,5 @@ export function createApiClient(baseUrl: string, options: ApiClientOptions = {})
     attempts: options.retry?.attempts ?? DEFAULT_ATTEMPTS,
     baseDelayMs: options.retry?.baseDelayMs ?? DEFAULT_BASE_DELAY_MS,
   };
-  return createClient<paths>({ baseUrl, fetch: makeRetryingFetch(timeoutMs, retry, options.resignRetry) });
+  return createClient<paths>({ baseUrl, fetch: makeRetryingFetch(timeoutMs, retry, options.resignRetry, options.fetch) });
 }

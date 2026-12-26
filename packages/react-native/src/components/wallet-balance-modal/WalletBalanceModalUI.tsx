@@ -3,6 +3,7 @@ import { PollarLanguage, WalletBalanceState } from '@pollar/core';
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, FlatList } from 'react-native';
 import { ModalStatusBanner, PollarModalFooter, PollarOverlay } from '../commons';
+import { TX_REVIEW_COPY } from '../tx-review/tx-review-copy';
 import { WALLET_BALANCE_COPY } from './wallet-balance-copy';
 
 export interface WalletBalanceModalTemplateProps {
@@ -48,6 +49,9 @@ export function WalletBalanceModalTemplate({
   const isLoaded = walletBalance.step === 'loaded';
 
   const balances = walletBalance.step === 'loaded' ? walletBalance.data.balances : [];
+  // The list carries every chain at once: with more than one, each row names its own.
+  const chainNames = TX_REVIEW_COPY[language].chains;
+  const multichain = new Set(balances.map((b) => b.chain ?? 'STELLAR')).size > 1;
 
   return (
     <PollarOverlay onCancel={onClose}>
@@ -72,17 +76,19 @@ export function WalletBalanceModalTemplate({
         {isLoaded && balances.length > 0 && (
           <FlatList
             data={balances}
-            keyExtractor={(item) => item.code}
+            keyExtractor={(item) => `${item.chain ?? 'STELLAR'}:${item.code}:${item.issuer ?? ''}`}
             style={styles.list}
             renderItem={({ item }) => (
               <View style={[styles.assetRow, { backgroundColor: colors.itemBg, borderColor: colors.border }]}>
                 <View>
                   <Text style={[styles.assetCode, { color: colors.text }]}>{item.code}</Text>
                   <Text style={{ color: colors.muted, fontSize: 12 }}>
+                    {multichain ? `${chainNames[item.chain ?? 'STELLAR']} - ` : ''}
                     {item.issuer ? copy.issuer.replace('{issuer}', `${item.issuer.slice(0, 6)}...`) : copy.native}
                   </Text>
                 </View>
-                <Text style={[styles.assetBalance, { color: colors.text }]}>{item.balance}</Text>
+                {/* A null balance is a chain that could not be read: a dash, never a zero. */}
+                <Text style={[styles.assetBalance, { color: colors.text }]}>{item.balance ?? '-'}</Text>
               </View>
             )}
           />

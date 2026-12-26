@@ -24,7 +24,7 @@ interface ProviderRegistrationModalProps {
   corridorId?: string;
   /** Or the card provider. One of the two. */
   cardProviderId?: string;
-  /** Position of this step over the route's steps, when known. */
+  /** Position of this step among the steps of the flow that opened it, when known. */
   progress?: { position: number; total: number };
   onClose: () => void;
   /** Called once the user is registered with the provider. */
@@ -38,7 +38,7 @@ interface ProviderRegistrationModalProps {
 }
 
 /**
- * One PROVIDER_REGISTRATION step: what the ramp provider receives, listed before the
+ * One PROVIDER_REGISTRATION step: what the ramp or card provider receives, listed before the
  * user consents. Registering is the consent; nothing is sent until then.
  */
 export function ProviderRegistrationModal({
@@ -81,6 +81,11 @@ export function ProviderRegistrationModal({
   }, []);
 
   useEffect(() => {
+    // Without a route or a card provider there is nothing to register with: no request goes out.
+    if (!cardProviderId && !corridorId) {
+      setError(copy.loadError);
+      return;
+    }
     const load = cardProviderId
       ? client.getCardProviderRegistration(cardProviderId).then((loaded) => {
           setTermsUrl(loaded.termsUrl);
@@ -104,7 +109,7 @@ export function ProviderRegistrationModal({
     setFixForm(null);
     try {
       if (cardProviderId) await client.submitCardProviderRegistration(cardProviderId);
-      else await client.submitProviderRegistration(corridorId ?? '');
+      else await client.submitProviderRegistration(corridorId ?? '', registration?.fields);
       if (mounted.current) onRegistered();
     } catch (e) {
       if (!mounted.current) return;
@@ -122,6 +127,14 @@ export function ProviderRegistrationModal({
             .join(' '),
         );
         setFixForm(fix.forms[0]?.formId ?? null);
+      } else if (code === 'KYC_REGISTRATION_CONSENT_INVALID' && corridorId) {
+        // The registration shares another list than the one on screen: the user agrees to the current one.
+        setConsent(false);
+        setError(copy.consentChanged);
+        await client.getProviderRegistration(corridorId).then(
+          (loaded) => mounted.current && setRegistration(loaded),
+          () => undefined,
+        );
       } else if (code === 'KYC_REGISTRATION_STEPS_PENDING') setError(copy.notReady);
       else if (code === 'SDK_CARDS_PROVIDER_ERROR') setError(copy.providerDown);
       else if (code === 'SDK_CARDS_IP_NOT_SUPPORTED') setError(copy.ipNotSupported);
@@ -148,7 +161,7 @@ export function ProviderRegistrationModal({
   }
 
   return (
-    <ModalFrame inline={inline} overlayStyle={overlayStyle} onClose={onClose}>
+    <ModalFrame inline={inline} overlayStyle={overlayStyle} {...(!submitting && { onClose })}>
       <div
         className={`pollar-modal-card pollar-form-modal ${inline ? 'pollar-modal-card--inline' : ''}`}
         role={inline ? 'region' : 'dialog'}

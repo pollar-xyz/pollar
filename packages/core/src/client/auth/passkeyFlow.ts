@@ -35,7 +35,7 @@ export async function smartWalletFlow(deps: FlowDeps, mode: PasskeyMode): Promis
   if (!clientSessionId) return;
 
   try {
-    // 1. Server challenge.
+    // 2. Server challenge.
     const challengeBody = { clientSessionId };
     const { data: challengeData, error: challengeError } = await api.POST('/auth/passkey/challenge', {
       body: challengeBody,
@@ -49,14 +49,14 @@ export async function smartWalletFlow(deps: FlowDeps, mode: PasskeyMode): Promis
       return failPasskey(setAuthState, extractErrorCode(challengeError, challengeData), 'Failed to start passkey');
     }
 
-    // 2. Device ceremony (Touch ID / biometric) - runtime-injected.
+    // 3. Device ceremony (Touch ID / biometric) - runtime-injected.
     setAuthState({ step: 'creating_passkey' });
     const ceremony = await passkey({ challenge, mode });
     // openapi-fetch types the WebAuthn payload as a loose object; the browser
     // PublicKeyCredential JSON satisfies it.
     const response = ceremony.response as { [key: string]: unknown };
 
-    // 3. New user -> register (deploys the C-address); returning -> login.
+    // 4. New user -> register (deploys the C-address); returning -> login.
     if (ceremony.kind === 'register') {
       setAuthState({ step: 'deploying_smart_account' });
       const body = { clientSessionId, response };
@@ -85,11 +85,11 @@ export async function smartWalletFlow(deps: FlowDeps, mode: PasskeyMode): Promis
     return failPasskey(setAuthState, undefined, 'Passkey login failed');
   }
 
-  // 4. Session is READY -> exchange for DPoP-bound tokens.
+  // 5. Session is READY -> exchange for DPoP-bound tokens.
   await authenticate(clientSessionId, deps);
 }
 
 function failPasskey(setAuthState: FlowDeps['setAuthState'], code: string | undefined, fallbackMessage: string): void {
   const { message, errorCode } = resolveAuthError(code, fallbackMessage);
-  setAuthState({ step: 'error', previousStep: 'creating_passkey', message, errorCode });
+  setAuthState({ step: 'error', previousStep: 'creating_passkey', message, errorCode, ...(code ? { code } : {}) });
 }

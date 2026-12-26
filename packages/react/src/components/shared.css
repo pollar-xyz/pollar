@@ -34,6 +34,11 @@
   pointer-events: auto;
 }
 
+/* The backdrop takes focus when a modal opens with no field asking for it; it is not a control. */
+.pollar-overlay:focus {
+  outline: none;
+}
+
 /* --- Modal card base (all modals extend this) ---------------------------------- */
 .pollar-modal-card {
   position: relative;
@@ -270,8 +275,8 @@
   border: none;
   border-radius: var(--pollar-buttons-border-radius, 0.5rem);
   background-color: var(--pollar-accent);
-  /* Falls back to white - the hardcoded value this replaced - so a consumer
-   * mounting a template without the button vars keeps the original look. */
+  /* Falls back to white, so a template mounted without the button vars still
+   * shows a readable label on the accent. */
   color: var(--pollar-btn-primary-fg, #fff);
   font-size: 0.9375rem;
   font-weight: 700;
@@ -540,23 +545,9 @@
   border: none;
 }
 
-/* --- Chain tag + on-chain address, shared by the balance and asset lists ----
-   Both modals list per-chain assets, so the network tag and the cropped
-   issuer/contract address live here rather than in either modal's own CSS. The
-   tag's accent is passed in per chain via --pollar-chain-color. */
-.pollar-chain-tag {
-  font-size: 0.625rem;
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  padding: 0.1875rem 0.375rem;
-  border-radius: 4px;
-  color: var(--pollar-chain-color, var(--pollar-muted));
-  background: color-mix(in srgb, var(--pollar-chain-color, #6b7280) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--pollar-chain-color, #6b7280) 34%, transparent);
-}
-
+/* --- On-chain address, shared by the balance and asset lists ----------------
+   Both modals list per-chain assets, so the cropped issuer/contract address
+   lives here rather than in either modal's own CSS. */
 .pollar-issuer {
   display: inline-flex;
   align-items: center;
@@ -597,8 +588,7 @@
 }
 
 /* --- On/off switch ----------------------------------------------------------
-   One control for a binary state (currently trustlines), replacing the old
-   status-pill-plus-button pair. */
+   One control for a binary state (trustlines). */
 .pollar-switch {
   flex: none;
   width: 38px;
@@ -649,9 +639,9 @@
   color: var(--pollar-muted);
 }
 
-/* --- Network picker, shared by the send / balance / assets modals -----------
-   Sits directly above the address chip and drives what the rest of the modal
-   shows, so it hugs the chip instead of keeping the full field gap. */
+/* --- Network picker as a form field (`ChainSelect`) -------------------------
+   Drives what the fields under it show, so it hugs them instead of keeping the
+   full field gap. */
 .pollar-chain-field {
   margin-bottom: 0.75rem;
 }

@@ -6,9 +6,9 @@ construction, refresh singleton, session lifecycle, KeyManager initialization,
 signing, ramps, KYC, cards and the modals around them).
 
 Most files import the **built** packages (`packages/*/dist`), not `src/`. A few
-(`smoke-card-stage`, `smoke-registration-fix`, `smoke-form-fields`,
+(`smoke-card-stage`, `smoke-registration-fix`, `smoke-provider-registration`, `smoke-form-fields`,
 `smoke-email-code-input`, `smoke-kyc-modal`, `smoke-cosign-modal`, `smoke-earn-review`,
-`smoke-rn-kyc`, `smoke-rn-ramp`, `smoke-rn-bridge-modal`, `smoke-rn-modal-options`) transpile the component sources on
+`smoke-rn-kyc`, `smoke-rn-ramp`, `smoke-rn-bridge-modal`, `smoke-rn-modal-options`, `smoke-clipboard-explorer`) transpile the component sources on
 the fly with `typescript`.
 
 ## How to run
@@ -20,6 +20,20 @@ From the repo root:
 npm run test:smoke
 ```
 
+The other suites, also part of CI:
+
+```bash
+# The unit tests of @pollar/core in packages/core/tests (node:test, no build needed).
+npm run test:unit
+# The jest suite of @pollar/react-native (reads the built @pollar/core).
+npm run test:native
+# The type check of the example apps (reads the built packages).
+npm run test:examples
+```
+
+`packages/privy-adapter` and `packages/privy-server-adapter` have suites of their
+own (`npm test --workspace <name>`); CI does not run them.
+
 To run an individual file (build first with `npm run build` when it reads `dist/`):
 
 ```bash
@@ -29,17 +43,20 @@ node tests/smoke-providers.cjs
 node tests/smoke-session-races.cjs
 ```
 
-`npm run test:smoke` runs, in order: `smoke-keys`, `smoke-client`, `smoke-api-v3`,
+`npm run test:smoke` is `tests/run-smoke.cjs`, which holds the list and stops at the
+first file that fails. It runs, in order: `smoke-keys`, `smoke-client`, `smoke-api-v3`,
 `smoke-wallet-less`, `smoke-rail-wallets`, `smoke-send-payment`, `smoke-solana-swap`, `smoke-solana-earn-swap`,
 `smoke-earn-review`, `smoke-card-funding-solana`, `smoke-bridge`, `smoke-bridge-modal`,
 `smoke-rn-bridge-modal`, `smoke-send-create-account`, `smoke-cosign`,
 `smoke-cosign-third-party`, `smoke-cosign-modal`, `smoke-providers`, `smoke-session-races`, `smoke-resume`,
 `smoke-lifecycle` (with `--expose-gc`), `smoke-invariants`, `smoke-cross-document`,
-`smoke-react`, `smoke-card-secrets`, `smoke-card-stage`, `smoke-registration-fix`,
-`smoke-form-fields`, `smoke-kyc`, `smoke-kyc-modal`, `smoke-email-code-input`,
-`smoke-rn-kyc`, `smoke-rn-ramp`, `smoke-rn-modal-options`, `smoke-ramp-chain-types`,
+`smoke-react`, `smoke-card-secrets`, `smoke-card-stage`, `smoke-registration-fix`, `smoke-provider-registration`,
+`smoke-form-fields`, `smoke-kyc`, `smoke-kyc-modal`, `smoke-email-code-input`, `smoke-login-modal`,
+`smoke-rn-kyc`, `smoke-rn-adapters`, `smoke-wallet-adapters`, `smoke-rn-ramp`, `smoke-rn-modal-options`, `smoke-ramp-chain-types`,
 `smoke-ramp-client`, `smoke-ramp-stellar-signing`, `smoke-ramp-widget`,
-`smoke-modal-options`, `smoke-host-modal-portal`, `smoke-custom-ramp`, the
+`smoke-modal-options`, `smoke-host-modal-portal`, `smoke-modal-keyboard`, `smoke-modal-details`,
+`smoke-clipboard-explorer`,
+`smoke-custom-ramp`, the
 `test:custom-ramp-example` type check, `smoke-migrate` and `check-comment-ascii`.
 
 ## What each file covers
@@ -73,7 +90,7 @@ node tests/smoke-session-races.cjs
   request (race-safe singleton)
 - The persisted session does NOT contain `data.*` PII fields
 - Storage keys are namespaced by `apiKeyHash`
-- `client.logout()` clears storage and resets the keypair
+- `client.logout()` clears storage and rotates the keypair when it dropped its own session row
 - A wallet restored mid-provisioning is polled until its account lands:
   `onWalletStateChange` replays `CREATING` on subscribe, reports `READY` when
   the account reaches the ledger, updates `getWallet()`, and stops polling
@@ -150,7 +167,8 @@ survives across client instances:
 - A fresh `PollarClient` over the same Storage + IndexedDB resumes: the resume
   proof's thumbprint equals the token's `cnf.jkt`, and concurrent resume
   triggers (visibility flaps) coalesce into a single request
-- A genuinely revoked session (403 on resume) clears to `idle`
+- A 403 on resume keeps the session, unverified; a genuinely revoked one (401
+  on resume and on the refresh behind it) clears to `idle`
 - With IndexedDB unavailable, login warns that the keypair cannot persist, and
   the next load clears the doomed session locally via the persisted `dpopJkt`
   check - no resume round trip, no phantom `authenticated` emission
@@ -283,7 +301,8 @@ atomic route gets carries the chain's own asset field.
 Solana swaps. The venues and the quote are asked for with `chain: 'SOLANA'`; an
 external wallet's swap is built by the backend (`/swap/build`), signed in the
 connected wallet and submitted under the same idempotency key (`/tx/submit`); a
-co-signed wallet's build answers with a co-sign request instead.
+refused build signs nothing, and a user with no Solana wallet never reaches the
+backend. The co-signed build (a 202) is not run here.
 
 #### `smoke-solana-earn-swap.cjs`
 
@@ -299,11 +318,11 @@ provider is reviewing.
 
 #### `smoke-send-create-account.cjs`
 
-The Send modal's step for a Stellar destination with no account. The modal looks
-the destination up first and, when it does not exist, asks instead of sending:
-create it with the XLM being sent, or wait for another wallet to fund it. A
-non-XLM asset cannot create an account, so it only gets the explanation and the
-way back.
+The Send modal's step for a Stellar destination with no account, rendered from
+the template with `step: 'create-account'`: it offers to create the account with
+the XLM being sent, or to wait for another wallet to fund it, and a non-XLM
+asset, which cannot create an account, only gets the explanation and the way
+back. The lookup that leads the modal to this step is not run here.
 
 #### `smoke-cosign.cjs`
 
@@ -313,7 +332,8 @@ signature; the Stellar transaction hash is recomputed from the envelope without
 a parser; under `cosignManual` a 202 `SDK_COSIGN_PENDING` becomes a
 `cosign_pending` outcome and an `awaiting_cosign` tx state, approve verifies the
 payload and proposes the co-signing request, reject closes it; by default the client
-settles the vote itself, approves recognized setup at login and rejects a
+settles the vote itself (a transaction and an auth entry, each voted on the hash
+the device computed), leaves wallet setup listed at login for the user and rejects a
 mismatching payload; card funding from a co-signed wallet; `confirmation: 'prompt'`
 asks before any signature.
 
@@ -415,11 +435,40 @@ The React Native KycModal with `react-native` mocked as plain components: the
 hosted KYC page goes to the system browser and the status is checked on return
 to the app.
 
+#### `smoke-rn-adapters.cjs`
+
+The React Native storage and visibility adapters as built (`dist`, CJS and ESM),
+loaded next to fake `expo-secure-store`, `react-native-keychain` and
+`react-native` packages: each imports its peer statically, never through
+`import()`, which Metro bundles apart with a second copy of React Native; the
+web and main entries reach none of them; storage reads, writes, key
+sanitizing, size limits and the device-only default; AppState transitions; and
+a missing peer fails naming it.
+
+#### `smoke-wallet-adapters.cjs`
+
+The two wallet adapters as built. `@pollar/stellar-wallets-kit-adapter` with
+the kit replaced by a recorder: every signature names the network the kit was
+initialised with, a wallet reports the address it connected and never another
+module's, and a second factory call with another `modules` list warns and
+builds adapters for the modules the kit holds. `@pollar/solana-wallet-standard-adapter`
+with fake wallets in the real Wallet Standard registry: only Solana wallets
+become adapters, `onSolanaWalletsChange` hands out a new list when one
+registers or goes away, and a signature uses the account the wallet lists after
+the user switched.
+
 #### `smoke-registration-fix.cjs`
 
 `registrationFixOf` and `REGISTRATION_COPY` in both React packages: a
 `KYC_REGISTRATION_MISSING_DATA` error maps to the fields and forms the user has
 to fix.
+
+#### `smoke-provider-registration.cjs`
+
+The web `ProviderRegistrationModal` against a mocked client: registering with a
+route's provider states the fields the consent screen listed, a
+`KYC_REGISTRATION_CONSENT_INVALID` reads the list again and asks for the
+consent again, and a card provider's registration takes no list.
 
 #### `smoke-form-fields.cjs`
 
@@ -431,7 +480,20 @@ value and a pattern the engine cannot compile are left to the server.
 
 The 6-box email code input. OTP autofill on iOS and Android writes the whole
 code into the focused box through an input event, not a paste event, and the
-whole code must survive and be submitted.
+whole code must survive and be submitted. The pure helpers cover the code landing before,
+after or over a digit already in the box; the mounted input drives real
+`beforeinput` and `input` events, so a code that replaces the selected digit,
+one typed beside it, and an autofill over six filled boxes each submit what
+the user sees.
+
+#### `smoke-login-modal.cjs`
+
+The login modal of `@pollar/react` over a real client, with sdk-api's answers to
+a refused email code (a 4xx `{ code, success: false }`): for a wrong code, an
+expired one and an address locked after too many wrong codes, the boxes are
+emptied and the reason is shown in English, Spanish and Portuguese. A failure
+with no backend code (a wallet challenge the server did not issue) reads in
+the modal's language too.
 
 ### Ramps
 
@@ -480,6 +542,28 @@ body marked `data-react-aria-top-layer`, is neither inert nor aria-hidden,
 keeps focus, and confirms on a press, and the press does not dismiss the host
 modal. Needs `react-aria` and `react-stately` (root dev dependencies).
 
+#### `smoke-modal-keyboard.cjs`
+
+A Pollar modal for the keyboard, on the overlay every modal shares: opening one
+moves focus into it and closing it puts focus back where it was; Tab and
+Shift+Tab stay inside; the page behind does not scroll and gets its own
+`overflow` back; Escape closes the top modal when its backdrop would, and
+with a signature prompt over a modal it closes neither. Also the modal error
+boundary of `@pollar/react` and `@pollar/react-native`: a modal that throws is
+closed once, after the render.
+
+#### `smoke-modal-details.cjs`
+
+The built templates of `@pollar/react`, mounted in jsdom: a card is a dialog
+with a name (a region when it is shown in the page), a sent transaction links
+to its explorer with the details folded, the swap shows no rate while a quote
+loads and tells two assets with one code apart by their issuer, the send asset
+list answers the arrow keys, Home, End and Escape (which closes the list and
+not the modal), the history with no network says there is nothing to show, and
+a failed Create account says so in the wallet menu. From source: the sentence
+a failure is shown as (`lib/error-text.ts`) and the one reading of a typed send
+amount. From the bundle: the wallet button's rules keep their order.
+
 #### `smoke-rn-ramp.cjs`
 
 The React Native RampWidget with `react-native` mocked as plain components:
@@ -503,15 +587,30 @@ cannot use falls back to the default, and `onSuccess` hears the outcome once.
 to the Pollar backend. The `test:custom-ramp-example` script type-checks
 [`examples/custom-ramp`](../examples/custom-ramp) under strict settings.
 
+#### `smoke-clipboard-explorer.cjs`
+
+Two helpers of `@pollar/react`, transpiled from source. The clipboard write of
+the card modal: a card number or CVC is taken off after its time only while
+the clipboard still holds it (read only when the browser already granted the
+read, else while it is the last value the SDK wrote), a plain copy is never
+cleared, and a browser that refuses the clear rejects nothing. And
+`chainOfTxHash`: the explorer `<TransactionModal>` opens follows the shape of
+the hash (Stellar, Polygon, Solana, Hedera).
+
 ### Tooling
 
 #### `smoke-migrate.cjs`
 
-`@pollar/migrate` on a fixture app on 0.5.3: the list of 0.12 exports the CLI
-checks matches the build (`generate-exports.cjs --check`), the release is read
-from `package.json`, a report without `--fix` writes nothing, `--fix` rewrites
-the code and the `@pollar/*` ranges idempotently, and unrelated code is left
-untouched.
+`@pollar/migrate` on fixture apps (also `npm test -w @pollar/migrate`). The
+release it targets is the one this checkout builds, and the list of exports the
+CLI checks matches the build (`generate-exports.cjs --check`). On an app on
+0.5.3: the release is read from `package.json`, a report without `--fix` writes
+nothing, `--fix` rewrites the code and the `@pollar/*` ranges idempotently, and
+unrelated code is left untouched. On smaller fixtures: `wallet.publicKey` is
+renamed on a session and left alone on another library's wallet, a range that
+already accepts the target is not touched and a peer range is never rewritten,
+a package left behind is reported once core moved, and the command line's exit
+codes (`--check`, a missing directory, a directory without `package.json`).
 
 #### `check-comment-ascii.cjs`
 

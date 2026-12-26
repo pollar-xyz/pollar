@@ -1,5 +1,4 @@
 /* ---- Unauthenticated: login button ---- */
-/* flex items-center gap-3 rounded-xl px-6 py-3.5 text-base font-bold shadow-lg transition-all */
 .pollar-wallet-login-btn {
   display: flex;
   align-items: center;
@@ -19,7 +18,6 @@
   transition: all 0.15s;
 }
 
-/* hover:opacity-90 hover:shadow-xl */
 .pollar-wallet-login-btn:hover {
   opacity: 0.9;
   box-shadow:
@@ -27,7 +25,6 @@
     0 10px 10px -5px rgba(0, 0, 0, 0.04);
 }
 
-/* active:scale-[0.98] */
 .pollar-wallet-login-btn:active {
   transform: scale(0.98);
 }
@@ -43,6 +40,40 @@
   position: relative;
   display: inline-block;
   font-family: var(--pollar-font-family, inherit);
+}
+
+/* The button's base; the wrapper rules below set its look over it. */
+.pollar-wallet-btn {
+  display: flex;
+  width: 100%;
+  height: var(--pollar-buttons-height, 44px);
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  border-radius: var(--pollar-buttons-border-radius, 0.5rem);
+  border: 1px solid var(--pollar-border);
+  background-color: var(--pollar-btn-secondary-bg, var(--pollar-input-bg));
+  color: var(--pollar-btn-secondary-fg, var(--pollar-text));
+  padding: 0 1rem;
+  font-size: 1rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s;
+  box-sizing: border-box;
+}
+
+.pollar-wallet-btn:hover:not(:disabled) {
+  transform: scale(1.01);
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+}
+
+.pollar-wallet-btn:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.pollar-wallet-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .pollar-wallet-wrapper > .pollar-wallet-btn {
@@ -116,10 +147,10 @@
   background: var(--pollar-error-bg);
 }
 
-/* ---- Dropdown divider ---- */
-/* Not an item: the account is being prepared, there is nothing to click. Reads
-   as an aside, at 0.8 opacity, so it informs without competing with the actions
-   below it. */
+/* ---- Dropdown notice and divider ---- */
+/* Not an item: a note about the wallet or its account, with nothing to click.
+   Reads as an aside, at 0.8 opacity, so it informs without competing with the
+   actions below it. */
 .pollar-wallet-dropdown-notice {
   padding: 8px 12px;
   font-size: 12px;

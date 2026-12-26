@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import type { ProviderRegistration } from '@pollar/core';
 import { usePollar } from '../../context';
+import { openHttpsUrl } from '../../open-url';
 import { PollarModalFooter } from '../commons';
 import { useModalLanguage } from '../../language';
 import {
@@ -18,17 +19,16 @@ export interface ProviderRegistrationModalProps {
   corridorId?: string | undefined;
   /** Or the card provider. One of the two. */
   cardProviderId?: string | undefined;
-  /** Position of this step over the route's steps, when known. */
+  /** Position of this step over the flow's steps (a route's, a card provider's or the app's own), when known. */
   progress?: { position: number; total: number } | undefined;
   onClose: () => void;
-  /** Called once the user is registered with the provider. */
   onRegistered: () => void;
   /** Language of the modal, as a BCP 47 tag. A language pinned in the dashboard wins over it. */
   language?: string | undefined;
 }
 
 /**
- * One PROVIDER_REGISTRATION step: what the ramp provider receives, listed before the
+ * One PROVIDER_REGISTRATION step: what the ramp or card provider receives, listed before the
  * user consents. Registering is the consent; nothing is sent until then.
  */
 export function ProviderRegistrationModal({
@@ -73,6 +73,11 @@ export function ProviderRegistrationModal({
   }, []);
 
   useEffect(() => {
+    // Without a route or a card provider there is nothing to register with: no request goes out.
+    if (!cardProviderId && !corridorId) {
+      setError(copy.loadError);
+      return;
+    }
     const load = cardProviderId
       ? client.getCardProviderRegistration(cardProviderId).then((loaded) => {
           setTermsUrl(loaded.termsUrl);
@@ -98,7 +103,7 @@ export function ProviderRegistrationModal({
     setFixForm(null);
     try {
       if (cardProviderId) await client.submitCardProviderRegistration(cardProviderId);
-      else await client.submitProviderRegistration(corridorId ?? '');
+      else await client.submitProviderRegistration(corridorId ?? '', registration?.fields);
       if (mounted.current) onRegistered();
     } catch (e) {
       if (!mounted.current) return;
@@ -116,6 +121,14 @@ export function ProviderRegistrationModal({
             .join(' '),
         );
         setFixForm(fix.forms[0]?.formId ?? null);
+      } else if (code === 'KYC_REGISTRATION_CONSENT_INVALID' && corridorId) {
+        // The registration shares another list than the one on screen: the user agrees to the current one.
+        setConsent(false);
+        setError(copy.consentChanged);
+        await client.getProviderRegistration(corridorId).then(
+          (loaded) => mounted.current && setRegistration(loaded),
+          () => undefined,
+        );
       } else if (code === 'KYC_REGISTRATION_STEPS_PENDING') setError(copy.notReady);
       else if (code === 'SDK_CARDS_PROVIDER_ERROR') setError(copy.providerDown);
       else if (code === 'SDK_CARDS_IP_NOT_SUPPORTED') setError(copy.ipNotSupported);
@@ -201,7 +214,7 @@ export function ProviderRegistrationModal({
                 </Text>
               ))}
               {termsUrl && (
-                <TouchableOpacity onPress={() => void Linking.openURL(termsUrl)}>
+                <TouchableOpacity onPress={() => void openHttpsUrl(termsUrl).catch(() => undefined)}>
                   <Text style={{ color: accentColor, fontSize: 14, marginTop: 8, textDecorationLine: 'underline' }}>
                     {copy.terms}
                   </Text>

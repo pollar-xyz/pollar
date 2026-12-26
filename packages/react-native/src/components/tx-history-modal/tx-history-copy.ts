@@ -57,8 +57,16 @@ export const TX_HISTORY_COPY: Record<
     next: 'Next →',
     transaction: 'Transaction',
     status: { PENDING: 'Pending', SUCCESS: 'Success', FAILED: 'Failed' },
-    // Empty: English shows the operation id as the API returns it.
-    operations: {},
+    operations: {
+      payment: 'payment',
+      path_payment_strict_send: 'swap',
+      change_trust: 'trustline',
+      create_account: 'create account',
+      invoke_contract: 'contract call',
+      manage_data: 'manage data',
+      onramp: 'buy',
+      offramp: 'sell',
+    },
   },
   es: {
     title: 'Historial de transacciones',

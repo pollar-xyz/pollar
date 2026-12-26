@@ -12,15 +12,16 @@ import type {
   RecoveryState,
 } from '../types';
 import { PollarApiError } from '../types';
-import { bytesToHex, encodeStamp, hexToBytes } from './encoding';
+import { apiError, content } from './api-content';
+import { bytesToHex, encodeStamp } from './encoding';
 
 /**
- * The ways back into a Turnkey wallet without this device, and the export of
+ * The ways back into a co-signed or self-custody wallet without this device, and the export of
  * its key. A wallet signs nothing but its own setup until one exists (sdk-api
  * answers SDK_WALLET_RECOVERY_REQUIRED). Three methods count: a passkey, a
  * second device, and an email confirmed with an OTP code.
  *
- * OTP codes go through Turnkey's Auth Proxy, straight from the device: Pollar
+ * OTP codes go through the signing provider's auth proxy, straight from the device: Pollar
  * never sees the code. A passkey ceremony is injected by the runtime layer
  * (`@pollar/react` uses the browser's), since core never touches
  * `navigator.credentials` itself.
@@ -28,21 +29,21 @@ import { bytesToHex, encodeStamp, hexToBytes } from './encoding';
 
 const AUTH_PROXY_URL = 'https://authproxy.turnkey.com';
 /**
- * The wait between two codes to the same address. Turnkey caps the codes it
+ * The wait between two codes to the same address. The signing provider caps the codes it
  * sends per address and answers 400 past that, for a window it does not state;
  * spacing the sends keeps a user who taps "send" again from reaching the cap.
  */
 export const RECOVERY_CODE_COOLDOWN_MS = 60_000;
 const OTP_CAP_MESSAGE = /max number of otps/i;
+const OTP_INVALID_MESSAGE = /invalid otp code/i;
 const API_KEY_CURVE = 'API_KEY_CURVE_P256';
 const SCHEME = 'SIGNATURE_SCHEME_TK_API_P256';
 
 export interface CosignRecoveryDeps {
   api: PollarApiClient;
-  /** This device's enrolled key: its public half and an `X-Stamp` over a body. */
+  /** The public half of this device's enrolled key. */
   publicKeyHex: () => Promise<string>;
-  stamp: (body: string) => Promise<string>;
-  /** Forward a Turnkey request this device stamps, through sdk-api. */
+  /** Forward a signing request this device stamps, through sdk-api. */
   relay: (path: CosignRelayPath, body: Record<string, unknown>) => Promise<CosignRelayContent>;
   /** Forward a body already stamped by another credential (a passkey, an OTP session), byte for byte. */
   relayStamped: (
@@ -53,13 +54,15 @@ export interface CosignRecoveryDeps {
   ) => Promise<CosignRelayContent>;
   devices: () => Promise<CosignDevicesContent>;
   passkey?: RecoveryPasskeyCeremony;
-  /** Overridable for tests. */
+  /** PollarClientConfig.fetch; the global `fetch` when unset. */
   fetch?: typeof fetch;
-  /** Turnkey's crypto helpers, loaded on first use; overridable for tests. */
-  turnkeyCrypto?: () => Promise<TurnkeyCrypto>;
+  /** The signing provider's crypto helpers, loaded on first use; overridable for tests. */
+  signerCrypto?: () => Promise<SignerCrypto>;
+  /** Asks the user before the recovery phrase is revealed; rejects when they decline. */
+  confirmExport?: () => Promise<void>;
 }
 
-interface TurnkeyCrypto {
+interface SignerCrypto {
   encryptOtpCodeToBundle: (code: string, targetBundle: string, publicKey: string) => Promise<string>;
   decryptExportBundle: (params: {
     exportBundle: string;
@@ -69,11 +72,14 @@ interface TurnkeyCrypto {
   }) => Promise<string>;
 }
 
-const loadTurnkeyCrypto = async (): Promise<TurnkeyCrypto> => (await import('@turnkey/crypto')) as unknown as TurnkeyCrypto;
+const loadSignerCrypto = async (): Promise<SignerCrypto> => (await import('@turnkey/crypto')) as unknown as SignerCrypto;
 
-/** A throwaway P-256 key: the session an OTP login opens, or the target an export is encrypted to. */
+/**
+ * A throwaway P-256 key: the session an OTP login opens, or the target an export is encrypted to. The private half
+ * stays in bytes so {@link discard} can overwrite it; a string would stay in memory until collected.
+ */
 interface EphemeralKey {
-  privateKeyHex: string;
+  privateKey: Uint8Array;
   publicKeyHex: string;
   publicKeyUncompressedHex: string;
 }
@@ -81,18 +87,22 @@ interface EphemeralKey {
 function ephemeralKey(): EphemeralKey {
   const privateKey = p256.utils.randomPrivateKey();
   return {
-    privateKeyHex: bytesToHex(privateKey),
+    privateKey,
     publicKeyHex: bytesToHex(p256.getPublicKey(privateKey, true)),
     publicKeyUncompressedHex: bytesToHex(p256.getPublicKey(privateKey, false)),
   };
 }
 
+function discard(key: EphemeralKey): void {
+  key.privateKey.fill(0);
+}
+
 /** ECDSA P-256 over SHA-256 of the UTF-8 message: `r || s` hex, or the `X-Stamp` an API key makes. */
 function signRaw(key: EphemeralKey, message: string): string {
-  return p256.sign(sha256(new TextEncoder().encode(message)), hexToBytes(key.privateKeyHex)).toCompactHex();
+  return p256.sign(sha256(new TextEncoder().encode(message)), key.privateKey).toCompactHex();
 }
 function stampWith(key: EphemeralKey, body: string): string {
-  const der = p256.sign(sha256(new TextEncoder().encode(body)), hexToBytes(key.privateKeyHex)).toDERHex();
+  const der = p256.sign(sha256(new TextEncoder().encode(body)), key.privateKey).toDERHex();
   return encodeStamp({ publicKey: key.publicKeyHex, scheme: SCHEME, signature: der });
 }
 
@@ -121,7 +131,7 @@ const TRANSPORTS: Record<string, string> = {
   hybrid: 'AUTHENTICATOR_TRANSPORT_HYBRID',
 };
 
-/** The challenge a passkey signs for a Turnkey request: the hex SHA-256 of the body, as bytes. */
+/** The challenge a passkey signs for a signing request: the hex SHA-256 of the body, as bytes. */
 function webauthnChallenge(body: string): Uint8Array {
   return new TextEncoder().encode(bytesToHex(sha256(new TextEncoder().encode(body))));
 }
@@ -157,19 +167,13 @@ export class CosignRecovery {
 
   /** Whether the wallet can be recovered without this device, and the methods it has. */
   async status(): Promise<RecoveryState> {
-    const res = await this.deps.api.GET('/cosign/recovery');
-    if (res.error || !res.data?.content)
-      throw new PollarApiError('SDK_COSIGN_UPSTREAM_ERROR', {
-        ...(isRecord(res.error) ? res.error : {}),
-        httpStatus: res.response?.status,
-      });
-    return res.data.content;
+    return content(await this.deps.api.GET('/cosign/recovery'), 'SDK_COSIGN_UPSTREAM_ERROR');
   }
 
   private async requireWallet(): Promise<RecoveryState & { subOrgId: string; endUserId: string }> {
     const state = await this.status();
     if (!state.required || !state.subOrgId || !state.endUserId) {
-      throw new PollarApiError('SDK_COSIGN_REQUEST_NOT_FOUND', { reason: 'this user has no Turnkey wallet' });
+      throw new PollarApiError('SDK_COSIGN_REQUEST_NOT_FOUND', { reason: 'this user has no co-signed wallet' });
     }
     return state as RecoveryState & { subOrgId: string; endUserId: string };
   }
@@ -230,7 +234,7 @@ export class CosignRecovery {
 
   /**
    * On a device that lost access: one of the user's passkeys adds this device's
-   * key to their Turnkey user. The user is signed in to the app here, but this
+   * key to their identity at the signing provider. The user is signed in to the app here, but this
    * device is not one of their credentials yet.
    */
   async recoverWithPasskey(): Promise<RecoveryState> {
@@ -252,7 +256,7 @@ export class CosignRecovery {
     return this.status();
   }
 
-  // --- Email OTP (Turnkey Auth Proxy) ---------------------------------------
+  // --- Email OTP (the signing provider's auth proxy) ---------------------------------------
 
   private async authProxy<T>(configId: string, path: string, body: Record<string, unknown>): Promise<T> {
     const doFetch = this.deps.fetch ?? fetch;
@@ -263,13 +267,15 @@ export class CosignRecovery {
     });
     const json = (await res.json().catch(() => null)) as Record<string, unknown> | null;
     if (!res.ok || !json) {
-      const message = stringField(json, 'message') ?? `Turnkey's Auth Proxy answered ${res.status}`;
+      const message = stringField(json, 'message') ?? `The signing provider answered ${res.status}`;
       const code = OTP_CAP_MESSAGE.test(message)
         ? 'SDK_COSIGN_OTP_RATE_LIMITED'
-        : res.status === 429
-          ? 'RATE_LIMITED'
-          : 'SDK_COSIGN_TURNKEY_REJECTED';
-      throw new PollarApiError(code, { turnkeyStatus: res.status, message });
+        : OTP_INVALID_MESSAGE.test(message)
+          ? 'SDK_COSIGN_OTP_INVALID'
+          : res.status === 429
+            ? 'RATE_LIMITED'
+            : 'SDK_COSIGN_SIGNER_REJECTED';
+      throw new PollarApiError(code, { signerStatus: res.status, message });
     }
     return json as T;
   }
@@ -301,13 +307,13 @@ export class CosignRecovery {
     }
   }
 
-  /** Verify the code Turnkey emailed; the token is bound to `key`, which the caller holds. */
+  /** Verify the code the signing provider emailed; the token is bound to `key`, which the caller holds. */
   private async verifyCode(code: string, key: EphemeralKey, purpose: 'confirm' | 'recover'): Promise<string> {
     const otp = this.otp;
     if (!otp || otp.purpose !== purpose)
       throw new PollarApiError('SDK_COSIGN_REQUEST_NOT_FOUND', { reason: 'no code was sent' });
     const { authProxyConfigId } = await this.requireWallet();
-    const { encryptOtpCodeToBundle } = await (this.deps.turnkeyCrypto ?? loadTurnkeyCrypto)();
+    const { encryptOtpCodeToBundle } = await (this.deps.signerCrypto ?? loadSignerCrypto)();
     const encryptedOtpBundle = await encryptOtpCodeToBundle(code, otp.targetBundle, key.publicKeyHex);
     const { verificationToken } = await this.authProxy<{ verificationToken: string }>(authProxyConfigId!, '/v1/otp_verify_v2', {
       otpId: otp.otpId,
@@ -322,11 +328,17 @@ export class CosignRecovery {
     await this.sendCode(email, 'confirm');
   }
 
-  /** Confirm the email with the code Turnkey sent; it counts as a recovery method from now on. */
+  /** Confirm the email with the code the signing provider sent; it counts as a recovery method from now on. */
   async confirmEmail(code: string): Promise<RecoveryState> {
     const email = this.otp?.email;
     const { subOrgId, endUserId, email: current } = await this.requireWallet();
-    const verificationToken = await this.verifyCode(code, ephemeralKey(), 'confirm');
+    const bound = ephemeralKey();
+    let verificationToken: string;
+    try {
+      verificationToken = await this.verifyCode(code, bound, 'confirm');
+    } finally {
+      discard(bound);
+    }
     const same = !!email && !!current.address && current.address.toLowerCase() === email.toLowerCase();
     if (same && current.verified) return this.status();
     const updateEmail = (parameters: Record<string, unknown>) =>
@@ -339,10 +351,17 @@ export class CosignRecovery {
         })
         .then(relayActivity);
     // The wallet may already carry this address unconfirmed (the sign-in email it was
-    // created with), and Turnkey refuses to set an email it already holds: it is
+    // created with), and the signing provider refuses to set an email it already holds: it is
     // cleared first, then set with the code's token, which is what confirms it.
     if (same) await updateEmail({ userEmail: '' });
-    await updateEmail({ userEmail: email, verificationToken });
+    try {
+      await updateEmail({ userEmail: email, verificationToken });
+    } catch (err) {
+      // Cleared and not set: the wallet would be left with no address at all. The one it had goes back,
+      // unconfirmed as it was, and the failure is the caller's to show.
+      if (same) await updateEmail({ userEmail: current.address }).catch(() => undefined);
+      throw err;
+    }
     return this.status();
   }
 
@@ -356,32 +375,36 @@ export class CosignRecovery {
   }
 
   /**
-   * Finish an email recovery: the code logs a short Turnkey session in, and
-   * that session adds this device's key to the user's Turnkey user.
+   * Finish an email recovery: the code logs a short session at the signing provider in, and
+   * that session adds this device's key to the user's identity at the signing provider.
    */
   async recoverWithEmailCode(code: string): Promise<RecoveryState> {
     const { subOrgId, endUserId, authProxyConfigId } = await this.requireWallet();
     const session = ephemeralKey();
-    const verificationToken = await this.verifyCode(code, session, 'recover');
-    const claims = verificationClaims(verificationToken);
-    const message = JSON.stringify({
-      login: { publicKey: session.publicKeyHex },
-      tokenId: claims.id,
-      type: 'USAGE_TYPE_LOGIN',
-    });
-    await this.authProxy(authProxyConfigId!, '/v1/otp_login_v2', {
-      verificationToken,
-      publicKey: session.publicKeyHex,
-      organizationId: subOrgId,
-      clientSignature: {
-        publicKey: claims.publicKey,
-        scheme: 'CLIENT_SIGNATURE_SCHEME_API_P256',
-        message,
-        signature: signRaw(session, message),
-      },
-    });
-    const body = JSON.stringify(await this.addThisDeviceBody(subOrgId, endUserId, 'Recovered by email'));
-    await this.relayStamped('/public/v1/submit/create_api_keys', body, stampWith(session, body), 'X-Stamp');
+    try {
+      const verificationToken = await this.verifyCode(code, session, 'recover');
+      const claims = verificationClaims(verificationToken);
+      const message = JSON.stringify({
+        login: { publicKey: session.publicKeyHex },
+        tokenId: claims.id,
+        type: 'USAGE_TYPE_LOGIN',
+      });
+      await this.authProxy(authProxyConfigId!, '/v1/otp_login_v2', {
+        verificationToken,
+        publicKey: session.publicKeyHex,
+        organizationId: subOrgId,
+        clientSignature: {
+          publicKey: claims.publicKey,
+          scheme: 'CLIENT_SIGNATURE_SCHEME_API_P256',
+          message,
+          signature: signRaw(session, message),
+        },
+      });
+      const body = JSON.stringify(await this.addThisDeviceBody(subOrgId, endUserId, 'Recovered by email'));
+      await this.relayStamped('/public/v1/submit/create_api_keys', body, stampWith(session, body), 'X-Stamp');
+    } finally {
+      discard(session);
+    }
     return this.status();
   }
 
@@ -389,12 +412,12 @@ export class CosignRecovery {
 
   /** On the new device: ask one of the user's enrolled devices to add this one. */
   async requestDeviceEnrollment(label?: string): Promise<{ id: string; expiresAt: string }> {
-    const res = await this.deps.api.POST('/cosign/devices/enrollments', {
-      body: { publicKey: await this.deps.publicKeyHex(), ...(label ? { label } : {}) },
-    });
-    if (res.error || !res.data?.content)
-      throw new PollarApiError('SDK_COSIGN_UPSTREAM_ERROR', isRecord(res.error) ? res.error : {});
-    return res.data.content as { id: string; expiresAt: string };
+    return content(
+      await this.deps.api.POST('/cosign/devices/enrollments', {
+        body: { publicKey: await this.deps.publicKeyHex(), ...(label ? { label } : {}) },
+      }),
+      'SDK_COSIGN_UPSTREAM_ERROR',
+    );
   }
 
   /** On an enrolled device: add the device that asked to join, by its request id. */
@@ -422,39 +445,51 @@ export class CosignRecovery {
 
   async rejectDevice(enrollmentId: string): Promise<void> {
     const res = await this.deps.api.POST('/cosign/devices/enrollments/{id}/reject', { params: { path: { id: enrollmentId } } });
-    if (res.error) throw new PollarApiError('SDK_COSIGN_REQUEST_NOT_FOUND', isRecord(res.error) ? res.error : {});
+    if (res.error) throw apiError(res.error, 'SDK_COSIGN_REQUEST_NOT_FOUND', res.response?.status);
   }
 
   // --- Export ---------------------------------------------------------------
 
   /**
-   * The wallet's recovery phrase, decrypted on this device. Turnkey encrypts it
+   * The wallet's recovery phrase, decrypted on this device. The signing provider encrypts it
    * to a key that exists only here for this call; nothing readable crosses
-   * sdk-api. Whoever holds the phrase controls every account of the wallet.
+   * sdk-api. Whoever holds the phrase controls every account of the wallet, so
+   * the user is asked first, whatever the confirmation policy: a decline throws
+   * `SDK_CONFIRMATION_DECLINED`, and with nothing to show the prompt the call
+   * throws `SDK_CONFIRMATION_UNAVAILABLE`.
    */
   async exportWallet(): Promise<string> {
     const { subOrgId, walletId } = await this.requireWallet();
     if (!walletId) throw new PollarApiError('SDK_COSIGN_REQUEST_NOT_FOUND', { reason: 'no wallet to export' });
+    if (!this.deps.confirmExport) {
+      throw new PollarApiError('SDK_CONFIRMATION_UNAVAILABLE', { details: 'nothing asks the user before the export' });
+    }
+    await this.deps.confirmExport();
     const target = ephemeralKey();
-    const result = await this.deps.relay('/public/v1/submit/export_wallet', {
-      type: 'ACTIVITY_TYPE_EXPORT_WALLET',
-      timestampMs: String(Date.now()),
-      organizationId: subOrgId,
-      parameters: { walletId, targetPublicKey: target.publicKeyUncompressedHex },
-    });
-    const activity = relayActivity(result);
-    const exportBundle = stringField(
-      isRecord(activity.result) ? activity.result.exportWalletResult : undefined,
-      'exportBundle',
-    );
-    if (!exportBundle) throw new PollarApiError('SDK_COSIGN_UPSTREAM_ERROR', { reason: 'the export carried no bundle' });
-    const { decryptExportBundle } = await (this.deps.turnkeyCrypto ?? loadTurnkeyCrypto)();
-    return decryptExportBundle({
-      exportBundle,
-      embeddedKey: target.privateKeyHex,
-      organizationId: subOrgId,
-      returnMnemonic: true,
-    });
+    try {
+      const result = await this.deps.relay('/public/v1/submit/export_wallet', {
+        type: 'ACTIVITY_TYPE_EXPORT_WALLET',
+        timestampMs: String(Date.now()),
+        organizationId: subOrgId,
+        parameters: { walletId, targetPublicKey: target.publicKeyUncompressedHex },
+      });
+      const activity = relayActivity(result);
+      const exportBundle = stringField(
+        isRecord(activity.result) ? activity.result.exportWalletResult : undefined,
+        'exportBundle',
+      );
+      if (!exportBundle) throw new PollarApiError('SDK_COSIGN_UPSTREAM_ERROR', { reason: 'the export carried no bundle' });
+      const { decryptExportBundle } = await (this.deps.signerCrypto ?? loadSignerCrypto)();
+      return await decryptExportBundle({
+        exportBundle,
+        // The provider's helper takes the key as hex: it is a string only for this call.
+        embeddedKey: bytesToHex(target.privateKey),
+        organizationId: subOrgId,
+        returnMnemonic: true,
+      });
+    } finally {
+      discard(target);
+    }
   }
 
   // --- Helpers --------------------------------------------------------------

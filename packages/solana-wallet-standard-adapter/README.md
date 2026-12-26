@@ -21,7 +21,7 @@ Pollar runs on Solana end to end for wallets and payments:
   fees** and token accounts created for the recipient.
 - **Fiat on/off-ramps to Solana**: Bolivia (BOB, via CCTP) and Brazil (BRL via Pix).
 
-> **Compatibility:** `@pollar/core@^0.11.2 || ^0.12.0`. The adapter declares
+> **Compatibility:** `@pollar/core@^0.12.1`. The adapter declares
 > `chain: 'SOLANA'`, which routes `login({ provider })` through the SIWS flow
 > instead of Stellar's SEP-10 challenge. A session restored after a reload signs
 > without reconnecting, and a wallet without `solana:signIn` logs in through
@@ -53,6 +53,35 @@ const client = new PollarClient({
 adapter each. It is SSR-safe (returns `[]` when `window` is undefined), so build
 the `PollarClient` on the client. Each adapter's `type` is `solana:<wallet name>` (for example `solana:Phantom`,
 as in `login({ provider: 'solana:Phantom' })`); `wallets` and `labels` take the plain wallet name.
+
+### Wallets that register late
+
+`solanaWalletStandardAdapters()` returns the wallets registered when it is called.
+An extension can inject after the app's bundle ran, and a `PollarClient` reads
+`walletAdapters` once, when it is built. `onSolanaWalletsChange(listener, options?)`
+calls `listener` with a fresh list each time a Solana wallet registers or
+unregisters, and returns the function that stops listening. Build the client (or
+mount the provider) again with that list:
+
+```tsx
+import { PollarProvider } from '@pollar/react';
+import { onSolanaWalletsChange, solanaWalletStandardAdapters } from '@pollar/solana-wallet-standard-adapter';
+
+function Root() {
+  const [adapters, setAdapters] = useState(() => solanaWalletStandardAdapters());
+  useEffect(() => onSolanaWalletsChange(setAdapters), []);
+  return (
+    <PollarProvider key={adapters.map((a) => a.type).join()} client={{ apiKey: '...', walletAdapters: adapters }}>
+      <App />
+    </PollarProvider>
+  );
+}
+```
+
+A session survives that: the new client restores it from storage.
+
+An adapter follows the wallet's account: when the user switches account in the
+wallet, the next signature and `getPublicKey()` use the account the wallet lists.
 
 ### Alongside Stellar wallets
 

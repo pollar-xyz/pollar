@@ -22,7 +22,7 @@ type RampPaths = Pick<pollarPaths, Extract<keyof pollarPaths, `/ramps/${string}`
 
 // Any OpenAPI regeneration that widens even one ramp chain field fails this check.
 export type AllRampApiChainsAreClosed = Assert<Equal<Chains<RampPaths>, RampChain>>;
-export type ExactCatalog = Assert<Equal<RampChain, 'STELLAR' | 'POLYGON' | 'SOLANA'>>;
+export type ExactCatalog = Assert<Equal<RampChain, 'STELLAR' | 'POLYGON' | 'SOLANA' | 'HEDERA'>>;
 export type NativeCatalog = Assert<Equal<typeof NativeRampChain, typeof RampChain>>;
 export type RouteChain = Assert<Equal<RampRoute['asset']['chain'], RampChain>>;
 export type QuoteAmounts = Assert<Equal<RampQuote['amountIn'] | RampQuote['amountOut'], string>>;
@@ -31,7 +31,7 @@ export type LegAmounts = Assert<Equal<RampOrder['legs'][number]['amountOutPlanne
 declare const client: PollarClient;
 declare const request: RampQuoteRequest;
 declare const route: RampRoute;
-for (const chain of [RampChain.STELLAR, RampChain.POLYGON, RampChain.SOLANA]) {
+for (const chain of [RampChain.STELLAR, RampChain.POLYGON, RampChain.SOLANA, RampChain.HEDERA]) {
   client.quoteRamp({ ...request, asset: { ...request.asset, chain } });
   client.registerRampSigningHandler(chain, 'custom-encoding', async () => 'signed');
 }

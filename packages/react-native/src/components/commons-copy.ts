@@ -13,6 +13,7 @@ export const COMMONS_COPY: Record<
     protectedBy: string;
     copy: string;
     copied: string;
+    copyFailed: string;
     cancel: string;
     retry: string;
     loading: string;
@@ -28,6 +29,7 @@ export const COMMONS_COPY: Record<
     protectedBy: 'Protected by',
     copy: 'Copy',
     copied: 'Copied',
+    copyFailed: 'Could not copy',
     cancel: 'Cancel',
     retry: 'Retry',
     loading: 'Loading…',
@@ -42,6 +44,7 @@ export const COMMONS_COPY: Record<
     protectedBy: 'Protegido por',
     copy: 'Copiar',
     copied: 'Copiado',
+    copyFailed: 'No se pudo copiar',
     cancel: 'Cancelar',
     retry: 'Reintentar',
     loading: 'Cargando…',
@@ -56,6 +59,7 @@ export const COMMONS_COPY: Record<
     protectedBy: 'Protegido por',
     copy: 'Copiar',
     copied: 'Copiado',
+    copyFailed: 'Não foi possível copiar',
     cancel: 'Cancelar',
     retry: 'Tentar de novo',
     loading: 'Carregando…',

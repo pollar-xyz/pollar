@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import type { WalletChain } from '@pollar/core';
+import { useState } from 'react';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
 import '../shared.css';
 import './TransactionModal.css';
 import { TransactionModalTemplate } from './TransactionModalTemplate';
+import { chainOfTxHash, explorerTxUrl } from '../commons';
 import { modalChrome } from '../modal-theme';
 import { PollarOverlay } from '../PollarOverlay';
 import { useInlineConfirmation } from '../../useInlineConfirmation';
@@ -25,15 +27,6 @@ export function TransactionModal({ onClose }: TransactionModalProps) {
   // The signature's yes is asked here, under the review, not in a prompt over the modal.
   const confirmation = useInlineConfirmation(true);
   const [showXdr, setShowXdr] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(
-    () => () => {
-      if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
-    },
-    [],
-  );
 
   const hash = transaction.step === 'success' ? transaction.hash : null;
   const buildData = 'buildData' in transaction ? transaction.buildData : null;
@@ -44,24 +37,16 @@ export function TransactionModal({ onClose }: TransactionModalProps) {
       : network === 'testnet'
         ? 'testnet'
         : 'public';
-  const explorerUrl = hash ? `https://stellar.expert/explorer/${explorerNetwork}/tx/${hash}` : null;
+  // A transaction that ran without a build (a send on another chain) carries only its hash: the chain is read from it.
+  const builtChain = (buildData as { chain?: WalletChain } | null)?.chain;
+  const explorerUrl = hash
+    ? explorerTxUrl(builtChain ?? chainOfTxHash(hash), hash, explorerNetwork === 'testnet' ? 'testnet' : 'mainnet')
+    : null;
 
   function handleSignAndSend() {
     if (transaction.step === 'built') {
       void getClient().signAndSubmitTx(transaction.buildData.unsignedXdr);
     }
-  }
-
-  function handleCopyHash() {
-    if (!hash) return;
-    navigator.clipboard.writeText(hash).then(() => {
-      setCopied(true);
-      if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => {
-        copyTimerRef.current = null;
-        setCopied(false);
-      }, 2000);
-    });
   }
 
   async function handleRetry() {
@@ -80,13 +65,11 @@ export function TransactionModal({ onClose }: TransactionModalProps) {
         network={network}
         transaction={transaction}
         showXdr={showXdr}
-        copied={copied}
         explorerUrl={explorerUrl}
         walletType={walletType}
         onClose={onClose}
         onSignAndSend={handleSignAndSend}
         onToggleXdr={() => setShowXdr((v) => !v)}
-        onCopyHash={handleCopyHash}
         onRetry={handleRetry}
         language={language}
       />

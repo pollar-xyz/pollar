@@ -67,6 +67,9 @@ export class StellarWalletsKitAdapter implements WalletAdapter {
   async getPublicKey(): Promise<string | null> {
     if (this._address) return this._address;
     try {
+      // The kit keeps one active address for whichever module connected last, so
+      // it is this wallet's only while this wallet is the selected module.
+      if (StellarWalletsKit.selectedModule.productId !== String(this.type)) return null;
       const { address } = await StellarWalletsKit.getAddress();
       this._address = address ?? null;
       return this._address;
@@ -83,14 +86,13 @@ export class StellarWalletsKitAdapter implements WalletAdapter {
     }
     StellarWalletsKit.setWallet(String(this.type));
     const result = await StellarWalletsKit.signTransaction(xdr, {
+      networkPassphrase: getInitNetwork(),
       ...(options?.accountToSign !== undefined && { address: options.accountToSign }),
     });
     return { signedTxXdr: result.signedTxXdr };
   }
 
   async signAuthEntry(entryXdr: string, options?: SignAuthEntryOptions): Promise<SignAuthEntryResponse> {
-    // Mirror signTransaction's guard: the kit is a global singleton bound to one
-    // network at init, so reject a per-call network override that doesn't match.
     if (options?.networkPassphrase !== undefined && options.networkPassphrase !== getInitNetwork()) {
       throw new Error(
         `[StellarWalletsKit] networkPassphrase override "${options.networkPassphrase}" does not match the network configured at init ("${getInitNetwork()}"). The kit is a global singleton — configure one network at \`stellarWalletsKitAdapters({ network })\` and use that for every call.`,
@@ -98,13 +100,13 @@ export class StellarWalletsKitAdapter implements WalletAdapter {
     }
     StellarWalletsKit.setWallet(String(this.type));
     const result = await StellarWalletsKit.signAuthEntry(entryXdr, {
+      networkPassphrase: getInitNetwork(),
       ...(options?.accountToSign !== undefined && { address: options.accountToSign }),
     });
     return { signedAuthEntry: result.signedAuthEntry };
   }
 
   async signStellarMessage(message: string, options?: SignMessageOptions): Promise<SignMessageResponse> {
-    // Same singleton network guard as the other signing paths.
     if (options?.networkPassphrase !== undefined && options.networkPassphrase !== getInitNetwork()) {
       throw new Error(
         `[StellarWalletsKit] networkPassphrase override "${options.networkPassphrase}" does not match the network configured at init ("${getInitNetwork()}"). The kit is a global singleton — configure one network at \`stellarWalletsKitAdapters({ network })\` and use that for every call.`,
@@ -114,6 +116,7 @@ export class StellarWalletsKitAdapter implements WalletAdapter {
     // The kit produces the SEP-53 signature natively and returns it as a base64
     // `signedMessage` plus the signer address.
     const result = await StellarWalletsKit.signMessage(message, {
+      networkPassphrase: getInitNetwork(),
       ...(options?.accountToSign !== undefined && { address: options.accountToSign }),
     });
     return {

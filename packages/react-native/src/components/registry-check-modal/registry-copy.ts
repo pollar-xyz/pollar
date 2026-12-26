@@ -142,6 +142,7 @@ type RegistrationCopy = Record<
   | 'emailTaken'
   | 'loadError'
   | 'submitError'
+  | 'consentChanged'
   | 'step'
   | 'terms',
   string
@@ -166,6 +167,7 @@ export const REGISTRATION_COPY: Record<FormLanguage, RegistrationCopy> = {
       'This email is already registered with the provider through another app. Use a different email to register here.',
     loadError: 'Could not load the registration. Please try again.',
     submitError: 'Could not register you. Please try again.',
+    consentChanged: 'What this registration shares changed. Review the list and accept again.',
     step: 'Step {n} of {total}',
     terms: "Read the provider's terms of service",
   },
@@ -186,6 +188,7 @@ export const REGISTRATION_COPY: Record<FormLanguage, RegistrationCopy> = {
     emailTaken: 'Este email ya está registrado con el proveedor desde otra app. Usa otro email para registrarte aquí.',
     loadError: 'No se pudo cargar el registro. Intenta de nuevo.',
     submitError: 'No se pudo completar el registro. Intenta de nuevo.',
+    consentChanged: 'Los datos que comparte este registro cambiaron. Revisa la lista y acepta de nuevo.',
     step: 'Paso {n} de {total}',
     terms: 'Leer los términos de servicio del proveedor',
   },
@@ -206,6 +209,7 @@ export const REGISTRATION_COPY: Record<FormLanguage, RegistrationCopy> = {
     emailTaken: 'Este email já está cadastrado no provedor por outro app. Use outro email para se cadastrar aqui.',
     loadError: 'Não foi possível carregar o cadastro. Tente novamente.',
     submitError: 'Não foi possível concluir o cadastro. Tente novamente.',
+    consentChanged: 'Os dados que este cadastro compartilha mudaram. Revise a lista e aceite novamente.',
     step: 'Passo {n} de {total}',
     terms: 'Ler os termos de serviço do provedor',
   },

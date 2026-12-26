@@ -12,6 +12,7 @@ export interface KycCopy {
   title: string;
   subtitle: {
     select: string;
+    country: string;
     verifying: (provider: string) => string;
     polling: string;
     ready: string;
@@ -21,10 +22,20 @@ export interface KycCopy {
   refresh: string;
   refreshProviders: string;
   close: string;
+  back: string;
   opening: (provider: string) => string;
   verification: string;
   loadingProviders: string;
   noProviders: string;
+  /** The list was asked for one country. */
+  noProvidersInCountry: string;
+  countryPrompt: string;
+  country: string;
+  countryPlaceholder: string;
+  countrySearch: string;
+  countryNoMatch: string;
+  countryNotOffered: string;
+  continue: string;
   openingShort: string;
   continueNewTab: string;
   continueHere: string;
@@ -62,6 +73,12 @@ export const KYC_COPY: Record<PollarLanguage, KycCopy> = {
       SDK_KYC_PROVIDER_NOT_ENABLED: 'This verification option is no longer available. Refresh to see the current options.',
       SDK_RAMPS_PROVIDER_NOT_CONFIGURED: 'This route is not set up for identity verification yet.',
       VALIDATION_ERROR: 'This verification option could not be started. Please try again or choose another option.',
+      'VALIDATION_ERROR:country_required':
+        "This verification needs your country, and the app did not send it. Please contact the app's support.",
+      'VALIDATION_ERROR:country_not_supported':
+        'This verification option is not available in your country. Please choose another option.',
+      'VALIDATION_ERROR:level_not_supported':
+        "This verification option is not set up for this app yet. Please contact the app's support.",
     },
     loadFailed: 'Could not load verification options. Please refresh to try again.',
     startFailed: 'Could not start verification. Please try again.',
@@ -79,6 +96,7 @@ export const KYC_COPY: Record<PollarLanguage, KycCopy> = {
     title: 'Identity verification',
     subtitle: {
       select: 'Choose your verification provider',
+      country: 'Choose your country',
       verifying: (provider) => `Complete the steps with ${provider}`,
       polling: 'Waiting for verification result',
       ready: 'You’re ready to continue',
@@ -88,10 +106,19 @@ export const KYC_COPY: Record<PollarLanguage, KycCopy> = {
     refresh: 'Refresh',
     refreshProviders: 'Refresh providers',
     close: 'Close',
+    back: 'Back',
     opening: (provider) => `Opening ${provider}…`,
     verification: 'verification',
     loadingProviders: 'Loading providers…',
-    noProviders: 'No providers available for your country.',
+    noProviders: 'No verification options are available.',
+    noProvidersInCountry: 'No providers available for your country.',
+    countryPrompt: 'This verification depends on your country. Choose it to continue.',
+    country: 'Country',
+    countryPlaceholder: 'Select a country',
+    countrySearch: 'Search for a country',
+    countryNoMatch: 'No country matches.',
+    countryNotOffered: 'This verification option is not available in the country you chose. Choose another country or go back.',
+    continue: 'Continue',
     openingShort: 'Opening…',
     continueNewTab: 'Continue in a new tab',
     continueHere: 'Continue here',
@@ -133,6 +160,11 @@ export const KYC_COPY: Record<PollarLanguage, KycCopy> = {
         'Esta opción de verificación ya no está disponible. Actualiza para ver las opciones actuales.',
       SDK_RAMPS_PROVIDER_NOT_CONFIGURED: 'Esta ruta todavía no está configurada para la verificación de identidad.',
       VALIDATION_ERROR: 'No se pudo iniciar esta opción de verificación. Intenta de nuevo o elige otra opción.',
+      'VALIDATION_ERROR:country_required':
+        'Esta verificación necesita tu país y la app no lo envió. Contacta al soporte de la app.',
+      'VALIDATION_ERROR:country_not_supported': 'Esta opción de verificación no está disponible en tu país. Elige otra opción.',
+      'VALIDATION_ERROR:level_not_supported':
+        'Esta opción de verificación todavía no está configurada para esta app. Contacta al soporte de la app.',
     },
     loadFailed: 'No se pudieron cargar las opciones de verificación. Actualiza para intentar de nuevo.',
     startFailed: 'No se pudo iniciar la verificación. Intenta de nuevo.',
@@ -150,6 +182,7 @@ export const KYC_COPY: Record<PollarLanguage, KycCopy> = {
     title: 'Verificación de identidad',
     subtitle: {
       select: 'Elige tu proveedor de verificación',
+      country: 'Elige tu país',
       verifying: (provider) => `Completa los pasos con ${provider}`,
       polling: 'Esperando el resultado de la verificación',
       ready: 'Ya puedes continuar',
@@ -159,10 +192,20 @@ export const KYC_COPY: Record<PollarLanguage, KycCopy> = {
     refresh: 'Actualizar',
     refreshProviders: 'Actualizar proveedores',
     close: 'Cerrar',
+    back: 'Volver',
     opening: (provider) => `Abriendo ${provider}…`,
     verification: 'la verificación',
     loadingProviders: 'Cargando proveedores…',
-    noProviders: 'No hay proveedores disponibles para tu país.',
+    noProviders: 'No hay opciones de verificación disponibles.',
+    noProvidersInCountry: 'No hay proveedores disponibles para tu país.',
+    countryPrompt: 'Esta verificación depende de tu país. Elígelo para continuar.',
+    country: 'País',
+    countryPlaceholder: 'Selecciona un país',
+    countrySearch: 'Busca un país',
+    countryNoMatch: 'Ningún país coincide.',
+    countryNotOffered:
+      'Esta opción de verificación no está disponible en el país que elegiste. Elige otro país o vuelve atrás.',
+    continue: 'Continuar',
     openingShort: 'Abriendo…',
     continueNewTab: 'Continuar en una pestaña nueva',
     continueHere: 'Continuar aquí',
@@ -203,6 +246,12 @@ export const KYC_COPY: Record<PollarLanguage, KycCopy> = {
       SDK_KYC_PROVIDER_NOT_ENABLED: 'Esta opção de verificação não está mais disponível. Atualize para ver as opções atuais.',
       SDK_RAMPS_PROVIDER_NOT_CONFIGURED: 'Esta rota ainda não está configurada para a verificação de identidade.',
       VALIDATION_ERROR: 'Não foi possível iniciar esta opção de verificação. Tente de novo ou escolha outra opção.',
+      'VALIDATION_ERROR:country_required':
+        'Esta verificação precisa do seu país, e o app não o enviou. Entre em contato com o suporte do app.',
+      'VALIDATION_ERROR:country_not_supported':
+        'Esta opção de verificação não está disponível no seu país. Escolha outra opção.',
+      'VALIDATION_ERROR:level_not_supported':
+        'Esta opção de verificação ainda não está configurada para este app. Entre em contato com o suporte do app.',
     },
     loadFailed: 'Não foi possível carregar as opções de verificação. Atualize para tentar de novo.',
     startFailed: 'Não foi possível iniciar a verificação. Tente de novo.',
@@ -220,6 +269,7 @@ export const KYC_COPY: Record<PollarLanguage, KycCopy> = {
     title: 'Verificação de identidade',
     subtitle: {
       select: 'Escolha seu provedor de verificação',
+      country: 'Escolha seu país',
       verifying: (provider) => `Conclua as etapas com ${provider}`,
       polling: 'Aguardando o resultado da verificação',
       ready: 'Você já pode continuar',
@@ -229,10 +279,19 @@ export const KYC_COPY: Record<PollarLanguage, KycCopy> = {
     refresh: 'Atualizar',
     refreshProviders: 'Atualizar provedores',
     close: 'Fechar',
+    back: 'Voltar',
     opening: (provider) => `Abrindo ${provider}…`,
     verification: 'a verificação',
     loadingProviders: 'Carregando provedores…',
-    noProviders: 'Não há provedores disponíveis para o seu país.',
+    noProviders: 'Não há opções de verificação disponíveis.',
+    noProvidersInCountry: 'Não há provedores disponíveis para o seu país.',
+    countryPrompt: 'Esta verificação depende do seu país. Escolha-o para continuar.',
+    country: 'País',
+    countryPlaceholder: 'Selecione um país',
+    countrySearch: 'Busque um país',
+    countryNoMatch: 'Nenhum país corresponde.',
+    countryNotOffered: 'Esta opção de verificação não está disponível no país que você escolheu. Escolha outro país ou volte.',
+    continue: 'Continuar',
     openingShort: 'Abrindo…',
     continueNewTab: 'Continuar em uma nova aba',
     continueHere: 'Continuar aqui',

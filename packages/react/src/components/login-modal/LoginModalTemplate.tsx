@@ -1,19 +1,18 @@
 'use client';
 
 import { useInheritedLanguage } from '../../language-context';
-import { AUTH_ERROR_CODES, AuthState, authErrorMessage, type PollarLanguage, WalletId } from '@pollar/core';
-
-type StateStatus = 'NONE' | 'LOADING' | 'SUCCESS' | 'ERROR';
+import { AUTH_ERROR_CODES, AuthState, authStateErrorMessage, type PollarLanguage, WalletId } from '@pollar/core';
 import { useState } from 'react';
-import { ModalLogo, ModalStatusBanner, PollarModalFooter } from '../commons';
+import { ModalLogo, ModalStatusBanner, PollarModalFooter, type StateStatus } from '../commons';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
 import { EmailCodeInput } from './EmailCodeInput';
 import { GithubButton } from './GithubButton';
 import { GoogleButton } from './GoogleButton';
 import { LOGIN_COPY } from './login-copy';
+import { dialogProps } from '../dialog-props';
 
-// Re-exported from its old home so consumers that imported it from this module
-// (the dashboard's branding preview, among others) keep working.
+// Also exported from this module: consumers import it from here (the dashboard's
+// branding preview, among others).
 export { buildModalCssVars } from '../modal-theme';
 export type { ModalStyleOverrides } from '../modal-theme';
 
@@ -110,16 +109,16 @@ function authStateToStatus(step: AuthState['step']): StateStatus {
   return 'NONE';
 }
 
-interface LoginModalTemplateProps {
+export interface LoginModalTemplateProps {
   theme: string;
   accentColor: string;
-  /** Per-app modal chrome overrides (background, card + button radius). */
+  /** Per-app modal chrome overrides (colors, card and button radius). */
   styleOverrides?: ModalStyleOverrides;
   logoUrl: string | null;
   emailEnabled: boolean;
   embeddedWallets: boolean;
-  /** Show the "Smart Wallet" (passkey) option. Optional & defaults to off so
-   *  adding it isn't a breaking change for existing template consumers. */
+  /** Show the "Smart Wallet" (passkey) option. Optional and off by default, so a
+   *  template consumer that does not pass it keeps compiling. */
   smartWallet?: boolean;
   providers: {
     google: boolean;
@@ -213,11 +212,9 @@ export function LoginModalTemplate({
       // A rate limit or a server error on verify: the same code can go again.
       authState.errorCode === AUTH_ERROR_CODES.EMAIL_VERIFY_FAILED);
   const awaitingEmailCode = authState.step === 'entering_code' || authState.step === 'verifying_email_code' || isEmailCodeError;
-  // The catalog's text in the modal's language when the backend named the reason.
-  const statusMessage =
-    authState.step === 'error'
-      ? (authErrorMessage(authState.code, language) ?? authState.message)
-      : copy.status[authState.step];
+  // The catalog's text in the modal's language when the backend named the
+  // reason, else the text of the failure's kind.
+  const statusMessage = authState.step === 'error' ? authStateErrorMessage(authState, language) : copy.status[authState.step];
 
   const BackButton = ({ onClick }: { onClick: () => void }) => (
     <button type="button" className="pollar-back-btn" onClick={onClick} aria-label={copy.back}>
@@ -239,6 +236,7 @@ export function LoginModalTemplate({
   return (
     <div
       className={`pollar-modal-card pollar-modal ${inline ? 'pollar-modal-card--inline' : ''}`}
+      {...dialogProps(appName, inline)}
       style={cssVars}
       onClick={(e) => e.stopPropagation()}
     >
@@ -432,6 +430,7 @@ export function LoginModalStatus({
   return (
     <div
       className={`pollar-modal-card pollar-modal ${inline ? 'pollar-modal-card--inline' : ''}`}
+      {...dialogProps(appName, inline)}
       style={cssVars}
       onClick={(e) => e.stopPropagation()}
     >

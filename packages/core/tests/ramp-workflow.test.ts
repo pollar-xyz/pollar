@@ -10,16 +10,25 @@ import {
   rampLegNote,
   rampLegStatus,
   rampLegTimeLeft,
+  rampPaymentTimeLeft,
+  rampCountdown,
   rampNextApproval,
   rampStepStatusText,
   rampStepTitle,
   rampNoRouteText,
   rampOrderReceive,
+  rampOrderRequirement,
   rampOrderResolutionText,
+  rampQuoteRate,
   rampOrderStopped,
+  rampCanRequote,
+  rampRequoteRequest,
+  rampLegTitle,
   rampResolutionText,
+  rampRouteRejectionText,
   rampWalletStep,
 } from '../src/ramps/workflow';
+import { setServerClockOffset } from '../src/lib/server-clock';
 
 const usdc = { kind: 'asset' as const, code: 'USDC', identifier: 'GA5Z', chain: 'STELLAR' as const };
 const bob = { kind: 'fiat' as const, currency: 'BOB', rail: 'QR', country: 'BO' };
@@ -49,6 +58,60 @@ test('an order stops moving on its own once final, or held with no next read', (
   assert.equal(rampOrderStopped({ state: 'processing', nextPollAfter: '2026-10-23T12:00:00Z' }), false);
   assert.equal(rampOrderStopped({ state: 'processing', nextPollAfter: null }), true);
   assert.equal(rampOrderStopped({ state: 'completed', nextPollAfter: null }), true);
+  // Every leg done and the state not final yet: the server is closing it.
+  const done = [{ status: 'COMPLETED' }] as never;
+  assert.equal(rampOrderStopped({ state: 'settling_onchain', nextPollAfter: null, legs: done, failure: null }), false);
+  assert.equal(rampOrderStopped({ state: 'completed', nextPollAfter: null, legs: done, failure: null }), true);
+  assert.equal(rampOrderStopped({ state: 'processing', nextPollAfter: null, legs: [{ status: 'HELD' }] as never }), true);
+});
+
+test('a new quote is for an order that failed on a changed price, never for one held with funds on the way', () => {
+  const failure = { resolutionAction: 'accept_new_quote' } as never;
+  assert.equal(rampCanRequote({ state: 'failed', failure }), true);
+  assert.equal(rampCanRequote({ state: 'processing', failure }), false);
+  assert.equal(rampCanRequote({ state: 'failed', failure: { resolutionAction: 'start_again' } as never }), false);
+  assert.equal(rampCanRequote({ state: 'failed', failure: null }), false);
+  const held = { failure, legs: [{ status: 'HELD' }] } as never;
+  assert.match(rampOrderResolutionText(held)!, /^We are looking into it\. Your funds are safe/);
+  assert.equal(
+    rampOrderResolutionText({ failure, legs: [{ status: 'FAILED' }] } as never),
+    'The price changed. Get a new quote to continue.',
+  );
+});
+
+test("the request that quotes an order again is the order's own pair and amount, in either direction", () => {
+  const usdt = { kind: 'asset' as const, code: 'USDT', identifier: '0xc2', chain: 'POLYGON' as const };
+  const buy = {
+    direction: 'ONRAMP',
+    legs: [
+      { from: bob, to: usdt, amountInPlanned: '250' },
+      { from: usdt, to: usdc, amountInPlanned: '35.5' },
+    ],
+  } as never;
+  assert.deepEqual(rampRequoteRequest(buy), {
+    direction: 'ONRAMP',
+    fiat: { currency: 'BOB', rail: 'QR', country: 'BO' },
+    asset: { code: 'USDC', identifier: 'GA5Z', chain: 'STELLAR' },
+    amount: { value: '250', denomination: 'in' },
+  });
+  const sell = {
+    direction: 'OFFRAMP',
+    legs: [
+      { from: usdc, to: usdt, amountInPlanned: '40' },
+      { from: usdt, to: bob, amountInPlanned: '39.9' },
+    ],
+  } as never;
+  assert.deepEqual(rampRequoteRequest(sell), {
+    direction: 'OFFRAMP',
+    fiat: { currency: 'BOB', rail: 'QR', country: 'BO' },
+    asset: { code: 'USDC', identifier: 'GA5Z', chain: 'STELLAR' },
+    amount: { value: '40', denomination: 'in' },
+  });
+  assert.equal(rampRequoteRequest({ direction: 'ONRAMP', legs: [] } as never), null);
+  assert.equal(
+    rampRequoteRequest({ direction: 'ONRAMP', legs: [{ from: usdt, to: usdc, amountInPlanned: '1' }] } as never),
+    null,
+  );
 });
 
 test('a field is complete when filled and, for an email, well-formed; an optional one may stay blank', () => {
@@ -258,6 +321,32 @@ test('no route the app must fix never sends the user to support with an order id
   }
 });
 
+// The Brazil on-ramp of 2026-12-04: the provider answered 525 for weeks, and every route
+// said it was retrying on its own while nothing retried.
+test('a route dropped because its provider is down says it is unavailable, never that it retries', () => {
+  const down = { code: 'PROVIDER_UNAVAILABLE', resolutionAction: 'automatic_retry' };
+  const trustline = { code: 'WALLET_TRUSTLINE_MISSING', resolutionAction: 'add_trustline' };
+  const unavailable = 'This route is not available right now. Try again later or choose another route.';
+
+  assert.equal(rampRouteRejectionText(down), unavailable);
+  assert.equal(
+    rampRouteRejectionText(down, 'es'),
+    'Esta ruta no está disponible en este momento. Intenta más tarde o elige otra ruta.',
+  );
+  // An order that failed keeps the retry text: there, the engine does retry.
+  assert.equal(rampResolutionText(down), 'Retrying on its own. You do not need to do anything.');
+  assert.equal(rampRouteRejectionText(trustline), rampResolutionText(trustline));
+
+  assert.equal(
+    rampNoRouteText([{ failure: down }, { failure: down }] as never),
+    'Payments with this method are not available right now. Try again later.',
+  );
+  assert.equal(
+    rampNoRouteText([{ failure: down }, { failure: trustline }] as never),
+    'No route is available right now. Check what each route needs, or try again later.',
+  );
+});
+
 test('an amount out of a route limits names the bound; without one the user is only asked for another amount', () => {
   const below = {
     code: 'LIMIT_BELOW_MINIMUM',
@@ -310,6 +399,34 @@ test('the next approval is the next step the user signs, else the next leg that 
     steps: [step('burn', 'awaiting_approval'), step('attestation', 'pending', false), step('mint', 'pending', false)],
   };
   assert.equal(rampNextApproval({ legs: [provider, { ...swap, status: 'COMPLETED' }, burning] } as never), null);
+  // An off-ramp's payment to the provider is signed by the user: it is the next approval until its leg starts.
+  const payout = {
+    kind: 'PROVIDER_OFFRAMP',
+    status: 'PENDING',
+    from: usdcOnPolygon,
+    to: bob,
+    signingMode: 'COSIGNED',
+    steps: [],
+  };
+  assert.equal(rampNextApproval({ legs: [swapping, payout] } as never), rampLegTitle(payout as never));
+  assert.equal(rampNextApproval({ legs: [{ ...payout, status: 'AWAITING_ACTION' }] } as never), null);
+  assert.equal(rampNextApproval({ legs: [{ ...payout, kind: 'PROVIDER_ONRAMP' }] } as never), null);
+});
+
+test('deadlines are read on the server clock, not on a device clock that runs behind', () => {
+  const inFive = new Date(Date.now() + 5 * 60_000).toISOString();
+  const sign = { kind: 'SIGNATURE', actionId: 'a', legIndex: 0, chain: 'STELLAR', payload: {}, summary: '', expiresAt: inFive };
+  const pending = { state: 'processing', pendingAction: sign } as never;
+  assert.equal(describeRampAction(pending).canSign, true);
+  // The device runs ten minutes behind the server: by the server's clock the signature lapsed.
+  setServerClockOffset(600);
+  try {
+    assert.equal(describeRampAction(pending).canSign, false);
+    assert.equal(rampPaymentTimeLeft(inFive), 0);
+  } finally {
+    setServerClockOffset(0);
+  }
+  assert.equal(describeRampAction(pending).canSign, true);
 });
 
 test('a chain step reads in the user terms, with what it is doing now', () => {
@@ -390,4 +507,121 @@ test("the client's support contact wins whole; without one, the dashboard's, whi
     url: 'https://help.app',
   });
   assert.equal(rampSupportContact(null, undefined), null);
+});
+
+test('a failed order that waits on a step of the user offers to open it; a form reads as details to correct', () => {
+  const failure = {
+    legIndex: 0,
+    code: 'PROVIDER_VERIFICATION_REQUIRED',
+    retryable: false,
+    resolutionOwner: 'END_USER',
+    resolutionAction: 'complete_verification',
+    detail: '409 EMAIL_TAKEN',
+  };
+  const form = {
+    corridorId: 'c',
+    position: 1,
+    completed: 0,
+    total: 1,
+    type: 'FORM',
+    optionId: 'f',
+    status: 'none',
+  };
+  const order = (requirement?: unknown) =>
+    ({ failure: { ...failure, ...(requirement ? { requirement } : {}) }, legs: [] }) as never;
+
+  const fix = rampOrderRequirement(order(form), 'es');
+  assert.deepEqual([fix?.action, fix?.requirement.optionId], ['Corregir mis datos', 'f']);
+  assert.equal(
+    rampOrderResolutionText(order(form), 'es'),
+    'Algunos de tus datos no fueron aceptados. Corrígelos y vuelve a intentarlo.',
+  );
+  // A KYC reads as on a route: verify, or nothing to do while it is under review.
+  const kyc = rampOrderRequirement(order({ ...form, type: 'KYC', status: 'none' }), 'en');
+  assert.ok(kyc?.action);
+  assert.equal(rampOrderRequirement(order({ ...form, type: 'KYC', status: 'rejected' }), 'en')?.action, null);
+  // Without a step the order keeps its resolution text and offers nothing to open.
+  assert.equal(rampOrderRequirement(order(), 'en'), null);
+  assert.equal(rampOrderResolutionText(order(), 'es'), 'Completa la verificación de identidad para continuar.');
+});
+
+test('a payment deadline two days out counts down in hours, never as a bare time of day', () => {
+  // Coral's deposit window: created 2026-12-17 15:36:56 UTC, open until the 19th at the same time.
+  const now = Date.parse('2026-12-17T15:37:00Z');
+  const left = rampPaymentTimeLeft('2026-12-19T15:36:56.648+00:00', now)!;
+  assert.equal(rampCountdown(left), '47 h 59 min 57 s');
+  assert.equal(rampCountdown(rampPaymentTimeLeft('2026-12-19T15:36:56.648+00:00', now + 1000)!), '47 h 59 min 56 s');
+  assert.equal(rampCountdown(65), '01 min 05 s');
+  assert.equal(rampCountdown(9), '09 s');
+  assert.equal(rampPaymentTimeLeft('2026-12-17T15:00:00Z', now), 0);
+  assert.equal(rampPaymentTimeLeft(null, now), null);
+});
+
+test("a quote's rate leaves out the fees the user pays out of the amount, and names them apart", () => {
+  const fee = (amount: string, currency: string, payer = 'END_USER', settlement = 'INLINE') => ({
+    beneficiary: payer === 'END_USER' ? 'PROVIDER' : 'POLLAR',
+    payer,
+    settlement,
+    basis: 'CRYPTO_OUT',
+    basisAmount: '0',
+    basisCurrency: currency,
+    amount,
+    currency,
+    usdValue: null,
+  });
+  // The quote of 2026-12-21: 1,000 ARS for 0.113578 USDC, 0.45 USDT taken by the provider, 0.25 USD of Pollar's on the app.
+  const quote = {
+    amountIn: '1000',
+    amountOut: '0.113578',
+    legs: [{ providerFees: [fee('0.45', 'USDT'), fee('0.25', 'USD', 'APPLICATION', 'CREDITS')] }],
+  } as never;
+  const buy = rampQuoteRate(quote, { direction: 'ONRAMP', assetCode: 'USDC', fiatCurrency: 'ARS', language: 'en' });
+  assert.deepEqual(buy, { rate: '1 USDC ≈ 1,774.38 ARS', fees: '0.45 USDT', feeLabel: 'Fee' });
+  assert.equal(
+    rampQuoteRate(quote, { direction: 'ONRAMP', assetCode: 'USDC', fiatCurrency: 'ARS', language: 'es' }).feeLabel,
+    'Comisión',
+  );
+
+  // A sale: the crypto fee comes out of what is sent; a fee in the fiat out of what is paid.
+  const sale = { amountIn: '11.5', amountOut: '18785', legs: [{ providerFees: [fee('0.45', 'USDT')] }] } as never;
+  assert.equal(
+    rampQuoteRate(sale, { direction: 'OFFRAMP', assetCode: 'USDT', fiatCurrency: 'ARS', language: 'en' }).rate,
+    '1 USDT ≈ 1,700 ARS',
+  );
+  const pix = { amountIn: '101', amountOut: '20', legs: [{ providerFees: [fee('1', 'BRL')] }] } as never;
+  assert.equal(
+    rampQuoteRate(pix, { direction: 'ONRAMP', assetCode: 'BRLA', fiatCurrency: 'BRL', language: 'en' }).rate,
+    '1 BRLA ≈ 5 BRL',
+  );
+  // Without fees of the user's the rate is the plain ratio, and nothing is named apart.
+  const plain = rampQuoteRate({ amountIn: '100', amountOut: '20', legs: [{ providerFees: [] }] } as never, {
+    direction: 'ONRAMP',
+    assetCode: 'USDC',
+    fiatCurrency: 'BOB',
+  });
+  assert.deepEqual([plain.rate, plain.fees], ['1 USDC ≈ 5 BOB', null]);
+});
+
+test('a payout account being verified is said as such, in the user language, naming no provider', () => {
+  // A Dynerox sale waits on the user's CLABE (a 0.01 MXN test deposit); the generic "the provider is reviewing" said nothing.
+  const view = (language: 'en' | 'es') =>
+    describeRampAction(
+      {
+        state: 'created',
+        pendingAction: {
+          kind: 'KYC',
+          actionId: 'k',
+          legIndex: 0,
+          steps: [
+            { stepId: 'payout-account', purpose: 'verification', status: 'awaiting_provider', url: null, instructions: 'x' },
+          ],
+          url: null,
+        },
+      } as never,
+      language,
+    );
+  assert.equal(view('es').title, 'Verificando tu cuenta bancaria');
+  assert.match(view('es').note ?? '', /depósito de prueba/);
+  assert.equal(view('en').title, 'Verifying your bank account');
+  assert.doesNotMatch(view('es').note ?? '', /dynerox/i);
 });

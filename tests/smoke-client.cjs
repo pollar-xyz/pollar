@@ -576,24 +576,33 @@ async function waitFor(cond, timeoutMs = 1000) {
     c.destroy();
   }
 
-  // (d2) The transaction state is dispatched inside the call that signs or
-  //      submits: a subscriber that throws (an audit trail anchoring each
-  //      success) must not fail that call nor starve the subscribers after it.
+  // (d2) The transaction state is dispatched inside the call that moves it: a
+  //      subscriber that throws (an audit trail anchoring each success) must
+  //      not fail that call nor starve the subscribers after it. Subscribing
+  //      replays the current state, so a state is set first for the replay to
+  //      reach the thrower.
   {
     const st = sdk.createMemoryAdapter();
     await st.set(sessionKey, advSession('READY'));
     const c = new sdk.PollarClient({ apiKey, storage: st, baseUrl: 'https://x.test' });
     await c.ready();
+    c.resetTransactionState();
     let offBad;
     let threwOnSubscribe = false;
+    let replays = 0;
     try {
       offBad = c.onTransactionStateChange(() => {
+        replays++;
         throw new Error('listener boom');
       });
     } catch {
       threwOnSubscribe = true;
     }
-    check('a throwing tx listener does not break subscribe()', !threwOnSubscribe && typeof offBad === 'function');
+    check(
+      'a tx listener that throws on the replay does not break subscribe()',
+      replays === 1 && !threwOnSubscribe && typeof offBad === 'function',
+      { replays },
+    );
     const steps = [];
     const off = c.onTransactionStateChange((s) => steps.push(s.step));
     let threwOnDispatch = false;

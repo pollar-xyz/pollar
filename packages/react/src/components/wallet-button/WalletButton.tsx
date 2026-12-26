@@ -2,8 +2,10 @@
 
 import { type CosignCustody, isPollarApiError } from '@pollar/core';
 import { useEffect, useRef, useState } from 'react';
+import { writeClipboard } from '../../clipboard';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
+import { failureText, thrownText } from '../../lib/error-text';
 import { walletNotReadyReason } from '../../lib/wallet-provisioning';
 import { useChains } from '../../useChains';
 import { modalChrome } from '../modal-theme';
@@ -46,6 +48,7 @@ export function WalletButton() {
   const [copied, setCopied] = useState(false);
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState(false);
+  const [createAccountError, setCreateAccountError] = useState<string | null>(null);
   const [creatingWallet, setCreatingWallet] = useState(false);
   const [createWalletError, setCreateWalletError] = useState<string | null>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -89,7 +92,12 @@ export function WalletButton() {
 
   async function handleCopy() {
     if (!walletAddress) return;
-    await navigator.clipboard.writeText(walletAddress);
+    try {
+      await writeClipboard(walletAddress);
+    } catch {
+      // A refused write (no permission, an unfocused document) shows no tick.
+      return;
+    }
     setCopied(true);
     if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
     copyTimerRef.current = setTimeout(() => {
@@ -106,15 +114,19 @@ export function WalletButton() {
   async function handleCreateAccount() {
     if (creating) return;
     setCreating(true);
+    setCreateAccountError(null);
     try {
       const res = await getClient().createAccount();
       if (res.status === 'success' || res.status === 'pending') {
         setCreated(true);
         setOpen(false);
         await getClient().refreshBalance();
+      } else if (res.status === 'error') {
+        // The item stays under the reason, so the user can try again.
+        setCreateAccountError(failureText(res, language, copy.createAccountFailed));
       }
-      // On error, keep the item so the user can retry (createAccount surfaces the
-      // reason in res.details; the send/receive modals also report failures).
+    } catch (err) {
+      setCreateAccountError(thrownText(err, language, copy.createAccountFailed));
     } finally {
       setCreating(false);
     }
@@ -201,6 +213,7 @@ export function WalletButton() {
       {...(appConfig.application?.walletProvisioning === 'NONE' ? {} : { onCreateWallet: handleCreateWallet })}
       notReadyReason={notReadyReason}
       creatingAccount={creating}
+      createAccountError={createAccountError}
       onToggleOpen={() => setOpen((v) => !v)}
       onCreateAccount={handleCreateAccount}
       onCopy={handleCopy}
@@ -210,7 +223,7 @@ export function WalletButton() {
       onReceive={handleReceive}
       onSessions={handleSessions}
       recoveryLocked={recoveryLocked}
-      // Only a Turnkey wallet has recovery methods to manage.
+      // Only a co-signed or self-custody wallet has recovery methods to manage.
       {...(recovery?.required ? { onRecovery: handleRecovery } : {})}
       onKyc={handleKyc}
       onRamp={handleRamp}

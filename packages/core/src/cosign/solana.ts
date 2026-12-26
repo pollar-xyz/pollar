@@ -40,12 +40,22 @@ const WRAP_SURPLUS_LAMPORTS = 5_000_000n;
 const SYSTEM_TRANSFER = 2;
 /** SPL Token's TransferChecked, a one-byte discriminator. */
 const TOKEN_TRANSFER_CHECKED = 12;
+/** SPL Token's plain Transfer, which names no mint: a ramp provider builds its sales with it. */
+const TOKEN_TRANSFER = 3;
+/**
+ * A ramp provider's tracking program: a no-op that carries the order id the provider credits the sale by. Allowed only
+ * in a transaction the platform marks as built by the ramp provider (`details.providerBuilt`).
+ */
+const PODS_TRACKING_PROGRAM = 'G7WyTTDWEFDefk7BYcqriqSdkRmXXGapUGc7CeA4GYPN';
 /** sha256("global:deposit_for_burn")[0..8], from Circle's V2 IDL. */
 const DEPOSIT_FOR_BURN = 'd73c3d2e723780b0';
 /** sha256("global:deposit_for_burn_with_hook")[0..8]: a burn toward Stellar, paid out by Circle's forwarder. */
 const DEPOSIT_FOR_BURN_WITH_HOOK = '6ff53e83cc6cdf9b';
-/** Where the hook data starts in deposit_for_burn_with_hook: discriminator, amount, domain, recipient, caller, max fee, finality. */
-const HOOK_DATA_OFFSET = 8 + 8 + 4 + 32 + 32 + 8 + 4;
+/** Offsets in deposit_for_burn's data: discriminator, amount, domain, recipient, caller, max fee, finality. */
+const DESTINATION_CALLER_OFFSET = 8 + 8 + 4 + 32;
+const MAX_FEE_OFFSET = DESTINATION_CALLER_OFFSET + 32;
+/** Where the params end, and the hook data of deposit_for_burn_with_hook starts. */
+const HOOK_DATA_OFFSET = MAX_FEE_OFFSET + 8 + 4;
 /** Positions in deposit_for_burn's account list (the IDL's order). */
 const OWNER = 0;
 const EVENT_RENT_PAYER = 1;
@@ -300,7 +310,11 @@ const hex32 = (value: unknown) => (typeof value === 'string' ? value.replace(/^0
  * states (`details.destination`, `details.amount` in base units, `details.mint`
  * or null for SOL) out of the signing account, and nothing else. Beside the one
  * transfer it may only set compute budget, attach a memo and, for a token,
- * create the recipient's associated token account.
+ * create the recipient's associated token account. A token transfer pays the
+ * recipient's account for the mint, or the destination itself when the request
+ * names a token account (a ramp provider's inventory). A plain Transfer names no
+ * mint, so it counts only from the signer's own account for it. A transaction
+ * the ramp provider built may also carry the provider's tracking instruction.
  */
 function checkSolanaTransfer(
   tx: DecodedSolanaTransaction,
@@ -319,10 +333,13 @@ function checkSolanaTransfer(
   // recipient's account is derived under it. A mismatch with the mint fails on-chain.
   const tokenProgram =
     tx.instructions.find((ix) => ix.program === TOKEN_PROGRAM || ix.program === TOKEN_2022_PROGRAM)?.program ?? TOKEN_PROGRAM;
+  const providerBuilt = details.providerBuilt === true;
   let destinationAccount = destination;
+  let senderAccount: string | null = null;
   if (mint !== null) {
     try {
       destinationAccount = associatedTokenAddress(destination, mint, tokenProgram);
+      senderAccount = associatedTokenAddress(sender, mint, tokenProgram);
     } catch {
       return { ok: false, reason: 'the request does not state the transfer it carries' };
     }
@@ -331,11 +348,14 @@ function checkSolanaTransfer(
   let transfers = 0;
   for (const ix of tx.instructions) {
     if (ix.program === COMPUTE_BUDGET || MEMO_PROGRAMS.has(ix.program)) continue;
+    if (ix.program === PODS_TRACKING_PROGRAM && providerBuilt) continue;
     if (ix.program === ASSOCIATED_TOKEN_PROGRAM) {
       // [payer, associated account, owner, mint, system program, token program]; Create or CreateIdempotent.
+      // The rent comes from the fee payer or the sender: any other payer is an account this transfer has no say over.
       const createsRecipient =
         mint !== null &&
         (ix.data.length === 0 || (ix.data.length === 1 && ix.data[0] === 1)) &&
+        (ix.accounts[0] === tx.feePayer || ix.accounts[0] === sender) &&
         ix.accounts[1] === destinationAccount &&
         ix.accounts[2] === destination &&
         ix.accounts[3] === mint &&
@@ -354,15 +374,27 @@ function checkSolanaTransfer(
       transfers++;
       continue;
     }
+    if (ix.program === tokenProgram && mint !== null && ix.data.length === 9 && ix.data[0] === TOKEN_TRANSFER) {
+      // [source, destination, authority]; data: discriminator, u64 amount.
+      if (ix.accounts[2] !== sender) return { ok: false, reason: 'the transfer does not leave from the signing account' };
+      if (ix.accounts[0] !== senderAccount) return { ok: false, reason: 'the token is not the one the request states' };
+      if (ix.accounts[1] !== destinationAccount && ix.accounts[1] !== destination) {
+        return { ok: false, reason: 'the destination is not the one the request states' };
+      }
+      if (u64le(ix.data.subarray(1, 9)) !== amount)
+        return { ok: false, reason: 'the amount is not the one the request states' };
+      transfers++;
+      continue;
+    }
     if (ix.program === tokenProgram && mint !== null) {
       // [source, mint, destination, authority, ...a transfer hook's extra accounts];
       // data: discriminator, u64 amount, u8 decimals.
       if (ix.data.length !== 10 || ix.data[0] !== TOKEN_TRANSFER_CHECKED) {
-        return { ok: false, reason: 'a token instruction that is not a transferChecked' };
+        return { ok: false, reason: 'a token instruction that is not a transfer' };
       }
       if (ix.accounts[3] !== sender) return { ok: false, reason: 'the transfer does not leave from the signing account' };
       if (ix.accounts[1] !== mint) return { ok: false, reason: 'the token is not the one the request states' };
-      if (ix.accounts[2] !== destinationAccount) {
+      if (ix.accounts[2] !== destinationAccount && ix.accounts[2] !== destination) {
         return { ok: false, reason: 'the destination is not the one the request states' };
       }
       if (u64le(ix.data.subarray(1, 9)) !== amount)
@@ -701,14 +733,16 @@ function checkSolanaProgramCall(
  * (`operation: 'cctp_burn'`) must hold exactly one deposit_for_burn and nothing
  * but compute-budget instructions beside it, burn from the signing account,
  * have the fee and the event account's rent paid by the account the request
- * names, and burn the amount to the domain and recipient the request states.
+ * names, and burn the amount to the domain and recipient the request states,
+ * for the relayer and under the fee ceiling it states. A burn whose request
+ * states neither of those two is accepted as `partial`.
  * Any other request is a transfer: it must not call the token messenger (a burn
  * always says it is one), and it must move exactly what the request states.
  */
 export function checkSolanaRequest(
   unsignedPayload: string,
   request: { operation?: string | undefined; details?: Record<string, unknown> | undefined; signWith: string },
-): { ok: true } | { ok: false; reason: string } {
+): { ok: true; partial?: true } | { ok: false; reason: string } {
   if (request.operation === 'program_call') {
     let call: DecodedSolanaTransaction;
     try {
@@ -772,7 +806,10 @@ export function checkSolanaRequest(
   if (!fee.ok) return fee;
   const burn = burns[0]!;
   const discriminator = bytesToHex(burn.data.subarray(0, 8));
-  if (burn.data.length < 52 || (discriminator !== DEPOSIT_FOR_BURN && discriminator !== DEPOSIT_FOR_BURN_WITH_HOOK)) {
+  if (
+    burn.data.length < HOOK_DATA_OFFSET ||
+    (discriminator !== DEPOSIT_FOR_BURN && discriminator !== DEPOSIT_FOR_BURN_WITH_HOOK)
+  ) {
     return { ok: false, reason: 'not a deposit_for_burn' };
   }
   if (burn.accounts[OWNER] !== request.signWith)
@@ -791,6 +828,16 @@ export function checkSolanaRequest(
     return { ok: false, reason: 'the destination domain is not the one the request states' };
   if (recipient !== hex32(details.mintRecipient))
     return { ok: false, reason: 'the mint recipient is not the one the request states' };
+  // Who may relay the mint and the most the burn pays in fee are held to the request when it states
+  // them. A server that predates them states neither, and one that could not read the fee back from
+  // the transaction it built leaves it out: such a burn is not refused, and is reported as partly read.
+  const caller = hex32(details.destinationCaller);
+  const maxFee = details.maxFee === undefined || details.maxFee === null ? null : String(details.maxFee);
+  if (caller !== null && bytesToHex(burn.data.subarray(DESTINATION_CALLER_OFFSET, MAX_FEE_OFFSET)) !== caller)
+    return { ok: false, reason: 'the destination caller is not the one the request states' };
+  if (maxFee !== null && String(u64le(burn.data.subarray(MAX_FEE_OFFSET, MAX_FEE_OFFSET + 8))) !== maxFee)
+    return { ok: false, reason: 'the max fee is not the one the request states' };
+  const partial = caller === null || maxFee === null;
   // Toward Stellar the recipient above is Circle's forwarder; who it pays is in the hook data.
   const stated = typeof details.hookData === 'string' ? details.hookData.replace(/^0x/, '').toLowerCase() : null;
   if (discriminator === DEPOSIT_FOR_BURN_WITH_HOOK) {
@@ -799,5 +846,5 @@ export function checkSolanaRequest(
     if (length !== data.length - 4 || stated === null || bytesToHex(data.subarray(4)) !== stated)
       return { ok: false, reason: 'the hook data is not the one the request states' };
   } else if (stated !== null) return { ok: false, reason: 'the request states hook data the burn does not carry' };
-  return { ok: true };
+  return partial ? { ok: true, partial } : { ok: true };
 }

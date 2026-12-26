@@ -50,16 +50,26 @@ export function stripBase64Padding(input: string): string {
   return input.slice(0, end);
 }
 
-/** Decode a base64url string (with or without "=" padding) to raw bytes. */
+/**
+ * Decode a base64url string (with or without "=" padding) to raw bytes. Throws
+ * on a character outside the alphabet and on a final group of one character.
+ */
 export function base64urlDecode(input: string): Uint8Array {
   const clean = stripBase64Padding(input);
   const out = new Uint8Array(Math.floor((clean.length * 3) / 4));
+  // `undefined` only past the end of the input: the short final group.
+  const sextet = (index: number): number | undefined => {
+    if (index >= clean.length) return undefined;
+    const value = REVERSE.get(clean[index] as string);
+    if (value === undefined) throw new Error('[PollarClient] Invalid base64url input');
+    return value;
+  };
   let byteIdx = 0;
   for (let i = 0; i < clean.length; i += 4) {
-    const c1 = REVERSE.get(clean[i] as string);
-    const c2 = REVERSE.get(clean[i + 1] as string);
-    const c3 = i + 2 < clean.length ? REVERSE.get(clean[i + 2] as string) : undefined;
-    const c4 = i + 3 < clean.length ? REVERSE.get(clean[i + 3] as string) : undefined;
+    const c1 = sextet(i);
+    const c2 = sextet(i + 1);
+    const c3 = sextet(i + 2);
+    const c4 = sextet(i + 3);
     if (c1 === undefined || c2 === undefined) {
       throw new Error('[PollarClient] Invalid base64url input');
     }

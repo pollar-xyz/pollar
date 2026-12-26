@@ -7,7 +7,7 @@ argument-hint: '[pollar task]'
 
 # Pollar: embedded Stellar wallets and login
 
-Pollar is wallet-as-a-service for Stellar and Solana. A user signs in with Google, GitHub, email OTP, or a device
+Pollar is wallet-as-a-service for Stellar, Solana, Polygon and Hedera (testnet). A user signs in with Google, GitHub, email OTP, or a device
 passkey and comes out the other side holding a Stellar account, funded and with trustlines already set,
 without ever seeing a secret key. The same client also connects external wallets (Freighter, Albedo,
 xBull) so both kinds of user go through one code path.
@@ -50,7 +50,8 @@ modals). Server-side signing, sponsorship, and key management live behind the Po
 ## Install
 
 ```bash
-npm install @pollar/react @pollar/core   # React and React Native
+npm install @pollar/react @pollar/core          # React (web)
+npm install @pollar/react-native @pollar/core   # React Native
 npm install @pollar/core                 # anything else (Vue, Angular, Svelte, plain TS, Node)
 ```
 
@@ -60,8 +61,9 @@ Requires Node 20+ in the toolchain and React 18+ for `@pollar/react`.
 
 ## Mental model
 
-Every authenticated session carries a wallet with one of three custody types. Almost every branch in an
-integration comes down to which one the user has, so read it once and keep it:
+A wallet has one of three custody types. Almost every branch in an integration comes down to which one
+the user has, so read it once and keep it. A session holds one wallet per chain the app enabled, and none
+at all on an app that creates wallets on demand (`client.hasWallet()` is `false` until `createWallet()`):
 
 | `custody`  | What it is                                                                                                   | Address | Signing                                   |
 | ---------- | ------------------------------------------------------------------------------------------------------------ | ------- | ----------------------------------------- |
@@ -77,8 +79,11 @@ if (wallet?.custody === 'internal') {
 ```
 
 There is no `isAuthenticated()` on the core client. A session exists when `getAuthState().step` is
-`'authenticated'`, or equivalently when `getWallet()` is non-null. `@pollar/react` exposes the boolean
-as `isAuthenticated`.
+`'authenticated'`. `getWallet()` can still be `null` then: a signed-in user of an app that creates wallets
+on demand has no wallet yet. `@pollar/react` exposes the boolean as `isAuthenticated`.
+
+An `internal` wallet can also be co-signed: the user's device approves each signature before the signing
+provider signs (`client.cosign`), and no signature goes out without it.
 
 ---
 
@@ -94,8 +99,8 @@ Sign in at [dashboard.pollar.xyz](https://dashboard.pollar.xyz), create an appli
 | `pub_testnet_` / `pub_mainnet_` | Frontend. Safe to ship in the bundle |
 | `sec_testnet_` / `sec_mainnet_` | Backend only. Never in client code   |
 
-The key decides the network: a `pub_testnet_` key can only talk to testnet. Keep `stellarNetwork` in
-the client config in sync with the key prefix rather than treating it as an independent switch.
+The key decides the network: a `pub_testnet_` key can only talk to testnet, and the client reads its network
+from the key's prefix. There is no network to configure: `stellarNetwork` in the client config is deprecated.
 
 ```bash
 # .env.local (Next.js)
@@ -122,7 +127,6 @@ import { PollarClient } from '@pollar/core';
 // Module scope, a DI container, or React context. Never inside a render function.
 export const client = new PollarClient({
   apiKey: process.env.NEXT_PUBLIC_POLLAR_PUBLISHABLE_KEY!,
-  stellarNetwork: 'testnet', // default: 'testnet'
   logLevel: 'warn', // 'silent' | 'error' | 'warn' | 'info' | 'debug'
 });
 
@@ -130,7 +134,8 @@ await client.ready(); // keypair initialised and any persisted session restored
 ```
 
 On the web, storage (`localStorage` with an in-memory fallback) and the DPoP key manager
-(non-extractable WebCrypto P-256) are autodetected. React Native has to inject both.
+(non-extractable WebCrypto P-256) are autodetected. React Native has to inject the storage; its key manager
+(`NobleKeyManager`) is picked for it.
 
 ### 4. Decide the funding mode
 
@@ -152,13 +157,15 @@ real and its address is worth showing, but for the first few seconds nothing on-
 `wallet.provisioning` and subscribe once:
 
 ```ts
-// 'READY' | 'CREATING' | 'FAILED'. Absent on a session minted before 0.11.4 -
+// 'READY' | 'CREATING' | 'FAILED' | 'NONE'. Absent on a session minted before 0.11.4 -
 // undefined means "not reported", not "not ready".
 if (client.getWallet()?.provisioning === 'CREATING') showPreparing();
 
 const off = client.onWalletStateChange((provisioning) => {
   if (provisioning === 'READY') enableSending();
-  if (provisioning === 'FAILED') showSupportPath(); // a new login re-enqueues it
+  // FAILED with `unfunded`: the app funds its wallets itself (DEFERRED) and has not funded this one.
+  if (provisioning === 'FAILED' && client.getWallet()?.unfunded) showWaitingForFunding();
+  else if (provisioning === 'FAILED') showSupportPath(); // a new login re-enqueues it
 });
 ```
 
@@ -204,7 +211,7 @@ client.createSmartWallet(); // new user, WebAuthn create plus sponsored deploy
 ```ts
 const unsubscribe = client.onAuthStateChange((state) => {
   // state.step: 'idle' | 'authenticating' | ... | 'authenticated' | 'error'
-  render(state.step, state.errorCode);
+  render(state.step, state.step === 'error' ? state.errorCode : undefined);
 });
 ```
 
@@ -230,7 +237,7 @@ await client.logout(); // this device
 await client.logout({ everywhere: true }); // every session for this user
 ```
 
-Every authenticated request is signed with a DPoP proof (RFC 9449) bound to a per-session keypair, so a
+Every authenticated request is signed with a DPoP proof (RFC 9449) bound to a per-device keypair, so a
 stolen access token is useless on its own. `client.refresh()` is race safe: concurrent 401s coalesce
 into a single refresh.
 
@@ -240,7 +247,7 @@ into a single refresh.
 
 ```ts
 const wallet = client.getWallet(); // primary Stellar wallet, or null
-const all = client.getWallets(); // one per chain, [] on pre-multichain sessions
+const all = client.getWallets(); // one per chain, [] with no session
 
 await client.refreshBalance(); // pushes into WalletBalanceState
 const state = client.getWalletBalanceState();
@@ -250,12 +257,12 @@ if (state.step === 'loaded') {
 }
 ```
 
-The wallet exposes `address` only. There is no `publicKey` field, and `address` can be `null` when the
-wallet has no address yet.
+The wallet exposes `address` only, always a string. There is no `publicKey` field. A user without a wallet
+has no `WalletInfo` at all: `getWallet()` returns `null`.
 
 `WalletBalanceState` is a union on `step` with no top-level `balance` field: balances exist only in
-`data.balances` once `step === 'loaded'`. Each record is tagged by `chain` and carries `decimals`,
-`limit`, and `sponsored`. A record's `balance` and `available` are `string | null`, and **`null` means
+`data.balances` once `step === 'loaded'`. Each record is tagged by `chain` and may carry `decimals`,
+`limit` and `sponsored`. A record's `balance` and `available` are `string | null`, and **`null` means
 the chain could not be read**. Render it as unavailable, never as `0`, or the UI will tell a user their money is gone during a
 transient RPC outage.
 
@@ -290,7 +297,8 @@ These are the failures that look like SDK bugs and are not:
 9. **Expecting smart wallets to do everything.** Passkey C-address sessions have no classic trustlines,
    do not use `signTx` (they go through `signAndSubmitTx`), and are not supported yet by swaps, earn, or
    SEP-53 / SEP-10 proofs, which need a classic ed25519 key.
-10. **Mixing a mainnet key with `stellarNetwork: 'testnet'`.** The key wins. Keep them in sync.
+10. **Passing `stellarNetwork`.** It is deprecated: the client takes the network from the key's prefix. A value
+    that disagrees with the key makes the client sign and link for a network the server is not on.
 
 ## Version note
 
@@ -302,7 +310,7 @@ app's dashboard policy says otherwise, a `confirmation` set in code and the dash
 to the stricter of the two, and a ramp leg always asks. `0.11.x` added Solana alongside Stellar;
 `0.11.4` is where `wallet.provisioning`, `onWalletStateChange()` and `isWalletNotReady()` come from (on
 an older SDK the background-creation window exists but nothing in the client describes it), and
-`0.11.5` adds Turnkey co-signed wallets. Two
+`0.11.5` adds co-signed wallets. Two
 earlier breaks matter if an existing integration is being upgraded: `0.11.1` made balances nullable, and `0.10.0` replaced the
 singular `walletAdapter` resolver and `loginWallet(id)` with a `walletAdapters: WalletAdapter[]` array. Check
 [UPGRADE.md](https://github.com/pollar-xyz/pollar/blob/main/UPGRADE.md) before bumping versions.

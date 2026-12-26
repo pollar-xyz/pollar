@@ -9,6 +9,7 @@ import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
 import { ENABLED_ASSETS_COPY } from './enabled-assets-copy';
 import { InlineConfirm } from '../confirm-modal/InlineConfirm';
 import { OutcomeIcon } from '../signing-marks';
+import { dialogProps } from '../dialog-props';
 
 type EnabledAssetsCopy = (typeof ENABLED_ASSETS_COPY)['en'];
 
@@ -80,7 +81,9 @@ function AssetItem({
 
 /** Adding or removing an asset from this modal, and where that trustline change stands. */
 export interface AssetOutcome {
+  /** The asset's code, as the strip names it. */
   code: string;
+  /** The trustline is being removed; false while it is added. */
   removing: boolean;
   state: 'busy' | 'done' | 'failed';
   /** Why it failed, ready to show. */
@@ -136,7 +139,7 @@ function AssetChange({
 export interface EnabledAssetsModalTemplateProps {
   theme: string;
   accentColor: string;
-  /** Per-app modal chrome overrides (background, card + button radius). */
+  /** Per-app modal chrome overrides (colors, card and button radius). */
   styleOverrides?: ModalStyleOverrides;
   enabledAssets: EnabledAssetsState;
   /** Address of the wallet on {@link selectedChain}. */
@@ -194,6 +197,7 @@ export function EnabledAssetsModalTemplate({
   return (
     <div
       className="pollar-modal-card pollar-asset-modal"
+      {...dialogProps(copy.title)}
       data-theme={theme}
       style={cssVars}
       onClick={(e) => e.stopPropagation()}
@@ -293,7 +297,7 @@ export function EnabledAssetsModalTemplate({
 export interface CustomTrustlineModalTemplateProps {
   theme: string;
   accentColor: string;
-  /** Per-app modal chrome overrides (background, card + button radius). */
+  /** Per-app modal chrome overrides (colors, card and button radius). */
   styleOverrides?: ModalStyleOverrides;
   busy: boolean;
   outcome: AssetOutcome | null;
@@ -342,6 +346,7 @@ export function CustomTrustlineModalTemplate({
   return (
     <div
       className="pollar-modal-card pollar-asset-modal"
+      {...dialogProps(copy.customTitle)}
       data-theme={theme}
       style={cssVars}
       onClick={(e) => e.stopPropagation()}

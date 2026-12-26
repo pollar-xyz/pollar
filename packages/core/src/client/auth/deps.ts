@@ -35,6 +35,8 @@ export type FlowDeps = {
    * every other request would cut a login that is actually succeeding.
    */
   loginTimeoutMs: number;
+  /** PollarClientConfig.fetch, for the status polling that goes out without the API client. */
+  fetch?: typeof fetch | undefined;
   signal: AbortSignal;
   setAuthState: (state: AuthState) => void;
   /**
@@ -55,7 +57,7 @@ export type FlowDeps = {
    */
   passkey?: PasskeyCeremony;
   /**
-   * Returns the public JWK of the SDK's per-session DPoP keypair. Auth
+   * Returns the public JWK of the SDK's DPoP keypair. Auth
    * completion calls (`/auth/login`) pass it as `dpopJwk` so the server
    * can mint DPoP-bound tokens (`cnf.jkt`).
    */
@@ -68,7 +70,7 @@ export type FlowDeps = {
   /**
    * The co-signing device key (SEC1 compressed P-256, hex). Sent with the login
    * so a mainnet app in COSIGNED custody can register it as the user's root
-   * credential when it creates their Turnkey wallet. `undefined` when the key
+   * credential when it creates their co-signed or self-custody wallet. `undefined` when the key
    * could not be produced; the login goes on without it.
    */
   getDevicePublicKey?: () => Promise<string | undefined>;

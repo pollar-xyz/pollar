@@ -4,7 +4,14 @@
 // The vectors were serialized with viem's serializeTransaction.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkEvmRequest, decodeUnsignedEip1559, polygonChainIdFor, recognizeEvmCall } from '../src/cosign/evm';
+import {
+  checkEvmRequest,
+  decodeUnsignedEip1559,
+  EVM_MAX_FEE_WEI,
+  polygonChainIdFor,
+  recognizeEvmCall,
+} from '../src/cosign/evm';
+import { hexToBytes } from '../src/cosign/encoding';
 
 const USDC = '0x3c499c542cef5e3811e1192ce70d8cc03d5c3359';
 const TOKEN_MESSENGER = '0x28b5a0e9c621a5badaa536219b3a228c8168cf5d';
@@ -60,4 +67,52 @@ test('a request is approved only when its payload makes exactly the call it desc
   assert.equal(checkEvmRequest(APPROVE_TX, { ...details, data: APPROVE_DATA.replace('f32a0', 'f32a1') }, 137n).ok, false);
   assert.equal(checkEvmRequest(APPROVE_TX, {}, 137n).ok, false, 'a request that states no call');
   assert.equal(checkEvmRequest(APPROVE_TX, details, polygonChainIdFor('Test SDF Network ; September 2015')).ok, false);
+});
+
+/** An unsigned EIP-1559 transfer of 1000 wei on Polygon, with the gas limit and the fee cap given. */
+function nativeTransfer(gas: bigint, maxFeePerGas: bigint): string {
+  const uint = (value: bigint) => {
+    if (value === 0n) return '80';
+    const hex = value.toString(16);
+    const even = hex.length % 2 ? `0${hex}` : hex;
+    return even.length === 2 && parseInt(even, 16) < 0x80 ? even : (0x80 + even.length / 2).toString(16) + even;
+  };
+  const fields = [
+    uint(137n),
+    uint(0n),
+    uint(1n),
+    uint(maxFeePerGas),
+    uint(gas),
+    `94${'44'.repeat(20)}`,
+    uint(1000n),
+    '80',
+    'c0',
+  ].join('');
+  const length = fields.length / 2;
+  const head = length < 56 ? (0xc0 + length).toString(16) : `f8${length.toString(16).padStart(2, '0')}`;
+  return `0x02${head}${fields}`;
+}
+
+test('a fee above the device ceiling is refused, whatever the request says', () => {
+  const details = { to: `0x${'44'.repeat(20)}`, value: '1000', data: '0x' };
+  // 21000 gas at 500 gwei: 0.0105 POL.
+  assert.equal(checkEvmRequest(nativeTransfer(21_000n, 500_000_000_000n), details, 137n).ok, true);
+  // The ceiling itself passes; one wei of gas price more does not.
+  const gas = 1_000_000n;
+  assert.equal(checkEvmRequest(nativeTransfer(gas, EVM_MAX_FEE_WEI / gas), details, 137n).ok, true);
+  const above = checkEvmRequest(nativeTransfer(gas, EVM_MAX_FEE_WEI / gas + 1n), details, 137n);
+  assert.equal(above.ok, false);
+  // Custody's own cap (POLYGON_MAX_TX_FEE_WEI): 0.5 POL.
+  assert.equal(EVM_MAX_FEE_WEI, 500_000_000_000_000_000n);
+  assert.match((above as { reason: string }).reason, /above the 500000000000000000 cap/);
+  // A gas limit that would burn the whole balance at an ordinary price.
+  assert.equal(checkEvmRequest(nativeTransfer(900_000_000n, 60_000_000_000n), details, 137n).ok, false);
+});
+
+test('a string that is not hex is refused, not read as zeros', () => {
+  assert.deepEqual([...hexToBytes('00ff10')], [0, 255, 16]);
+  assert.deepEqual([...hexToBytes('')], []);
+  assert.throws(() => hexToBytes('zz01'), /not hex/);
+  assert.throws(() => hexToBytes('0x01'), /not hex/);
+  assert.throws(() => hexToBytes('abc'), /odd length/);
 });

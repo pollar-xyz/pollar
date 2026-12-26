@@ -11,3 +11,15 @@ export function explorerTxUrl(chain: WalletChain | undefined, hash: string, netw
   }
   return `https://stellar.expert/explorer/${testnet ? 'testnet' : 'public'}/tx/${hash}`;
 }
+
+/**
+ * The chain a transaction hash belongs to, read from its shape: a Hedera id is
+ * `0.0.N@seconds.nanos`, a Polygon hash `0x` and 64 hex digits, a Solana
+ * signature base58. Anything else reads as a Stellar hash.
+ */
+export function chainOfTxHash(hash: string): WalletChain {
+  if (/^\d+\.\d+\.\d+[@-]/.test(hash)) return 'HEDERA';
+  if (/^0x[0-9a-f]{64}$/i.test(hash)) return 'POLYGON';
+  if (/^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(hash)) return 'SOLANA';
+  return 'STELLAR';
+}

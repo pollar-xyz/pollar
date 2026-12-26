@@ -4,19 +4,21 @@ import { useInheritedLanguage } from '../../language-context';
 import { type CosignRequest, type CosignVerification, type PollarLanguage, type StellarNetwork } from '@pollar/core';
 import { useState } from 'react';
 import { PollarModalFooter } from '../commons';
+import { COMMONS_COPY } from '../commons-copy';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
 import { TxReview } from '../tx-review/TxReview';
 import { OutcomeIcon, TitleMark } from '../signing-marks';
 import { TX_REVIEW_COPY } from '../tx-review/tx-review-copy';
-import { headlineAsset, isSignIn, reviewFromRequest } from '../tx-review/tx-review-model';
+import { headlineAsset, headlineParty, isSignIn, reviewFromRequest } from '../tx-review/tx-review-model';
 import { COSIGN_COPY } from './cosign-copy';
+import { dialogProps } from '../dialog-props';
 
 type CosignCopy = (typeof COSIGN_COPY)[PollarLanguage];
 
 export interface CosignModalTemplateProps {
   theme: string;
   accentColor: string;
-  /** Per-app modal chrome overrides (background, card + button radius). */
+  /** Per-app modal chrome overrides (colors, card and button radius). */
   styleOverrides?: ModalStyleOverrides;
   /** Requests waiting for this device's vote, oldest first. */
   pending: CosignRequest[];
@@ -26,6 +28,12 @@ export interface CosignModalTemplateProps {
   verification: CosignVerification | null;
   busy: 'approving' | 'rejecting' | null;
   error: string | null;
+  /**
+   * Where the read of the pending requests stands. With nothing to show, `'reading'` says so and
+   * `'failed'` says the read failed and offers `onRetryLoad`, instead of an empty queue.
+   */
+  queue?: 'reading' | 'read' | 'failed';
+  onRetryLoad?: () => void;
   /** Approve stays off for a request whose approval just failed. */
   approveBlocked?: boolean;
   /** This device is not one of the wallet's devices: it cannot vote, only reject, until it is added. */
@@ -144,6 +152,8 @@ export function CosignModalTemplate({
   verification,
   busy,
   error,
+  queue = 'read',
+  onRetryLoad,
   approveBlocked = false,
   deviceNotLinked = false,
   onLinkDevice,
@@ -168,6 +178,8 @@ export function CosignModalTemplate({
   const cssVars = buildModalCssVars(theme, accentColor, styleOverrides);
   const verified = verification?.ok === true && !deviceNotLinked;
   const canVote = !!current && verified && !busy && !approveBlocked;
+  // The "checked" mark says the review is all the payload does: not said of one the device only matched to its hash.
+  const checked = verified && !(verification?.ok === true && verification.partial);
   // Keyed by request id, so the explanation folds back when another request is shown.
   const [verifiedOpenFor, setVerifiedOpenFor] = useState<string | null>(null);
   const verifiedOpen = !!current && verifiedOpenFor === current.id;
@@ -212,7 +224,7 @@ export function CosignModalTemplate({
           {copy.checking}
         </span>
       )}
-      {verified && (
+      {checked && (
         <button
           type="button"
           className="pollar-cosign-chip pollar-cosign-chip-ok"
@@ -229,6 +241,7 @@ export function CosignModalTemplate({
   return (
     <div
       className={inline ? 'pollar-cosign-modal pollar-cosign-inline' : 'pollar-modal-card pollar-cosign-modal'}
+      {...dialogProps(heading, inline)}
       data-theme={theme}
       style={cssVars}
       onClick={(e) => e.stopPropagation()}
@@ -236,7 +249,11 @@ export function CosignModalTemplate({
       <div className="pollar-modal-header">
         <h2 className="pollar-modal-title pollar-cosign-heading">
           {!confirmingClose && (
-            <TitleMark chain={shown?.network} asset={shownReview ? headlineAsset(shownReview) : undefined} />
+            <TitleMark
+              chain={shown?.network}
+              asset={shownReview ? headlineAsset(shownReview) : undefined}
+              party={(shownReview && headlineParty(shownReview)) ?? {}}
+            />
           )}
           <span>{heading}</span>
         </h2>
@@ -285,7 +302,22 @@ export function CosignModalTemplate({
               </div>
             ) : (
               <div className="pollar-cosign-empty">
-                <p className="pollar-cosign-muted">{copy.nothingWaiting}</p>
+                {queue === 'failed' ? (
+                  <>
+                    <p className="pollar-cosign-error" role="alert">
+                      {copy.loadFailed}
+                    </p>
+                    {onRetryLoad && (
+                      <button type="button" className="pollar-btn-secondary pollar-cosign-retry" onClick={onRetryLoad}>
+                        {COMMONS_COPY[language].retry}
+                      </button>
+                    )}
+                  </>
+                ) : queue === 'reading' ? (
+                  <span className="pollar-spinner pollar-spinner-sm" role="status" aria-label={copy.checking} />
+                ) : (
+                  <p className="pollar-cosign-muted">{copy.nothingWaiting}</p>
+                )}
                 {closesIn !== null && <p className="pollar-cosign-muted pollar-cosign-closing">{copy.closingIn(closesIn)}</p>}
               </div>
             ))}
@@ -300,7 +332,11 @@ export function CosignModalTemplate({
                     onClick={() => onSelect(r)}
                   >
                     <span className="pollar-cosign-heading">
-                      <TitleMark chain={r.network} asset={headlineAsset(reviewOf(r))} />
+                      <TitleMark
+                        chain={r.network}
+                        asset={headlineAsset(reviewOf(r))}
+                        party={headlineParty(reviewOf(r)) ?? {}}
+                      />
                       {reviewOf(r).title}
                     </span>
                     <span className="pollar-cosign-muted">{expiresIn(r, copy)}</span>
@@ -330,7 +366,7 @@ export function CosignModalTemplate({
                 }}
               />
 
-              {verified && verifiedOpen && (
+              {checked && verifiedOpen && (
                 <div className="pollar-cosign-verify pollar-cosign-verify-ok">{copy.checkedExact}</div>
               )}
               {/* A failed check stays spelled out: it is the only place the user learns why Approve is off. */}

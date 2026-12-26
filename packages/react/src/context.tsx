@@ -84,10 +84,16 @@ const DEFAULT_APP_CONFIG: PollarConfig = {
   styles: {},
 };
 
+/** The session's wallets as one comparable string: a wallet derived after the login changes nothing else. */
+function walletsSignature(session: PollarPersistedSession | null): string {
+  return (session?.wallets ?? [])
+    .map((w) => `${w.chain ?? ''}:${w.address ?? ''}:${w.type}:${w.provisioning ?? ''}:${w.unfunded ? 'unfunded' : ''}`)
+    .join('|');
+}
+
 /**
- * Compares the fields of a persisted session that actually drive UI re-renders.
- * Replaces a per-listener `JSON.stringify(...) !== JSON.stringify(...)` call -
- * cheaper, allocation-free, and explicit about what counts as "changed".
+ * Compares the fields of a persisted session that drive UI re-renders, so a
+ * listener that gets the same session again does not re-render the tree.
  *
  * If a field is added to `PollarPersistedSession` that consumers read through
  * context, list it here too.
@@ -107,7 +113,9 @@ function sessionsEqual(a: PollarPersistedSession | null, b: PollarPersistedSessi
     // other field changing. Leaving it out of the comparison is what would make
     // the whole provisioning UI dead: the short-circuit below would swallow the
     // one emission that says the wait is over.
-    a.wallet?.provisioning === b.wallet?.provisioning
+    a.wallet?.provisioning === b.wallet?.provisioning &&
+    !!a.wallet?.unfunded === !!b.wallet?.unfunded &&
+    walletsSignature(a) === walletsSignature(b)
   );
 }
 
@@ -122,10 +130,10 @@ interface PollarContextValue {
   wallet: WalletInfo | null;
   /**
    * Every wallet the user holds, one per chain - a superset of {@link wallet},
-   * with `chain` populated. `[]` when unauthenticated. Drives the network
-   * selector in the Send / Wallet Balance / Assets modals: each entry is a
-   * network the user can switch to, and the first one is the default. Rail
-   * wallets (`rail: true` in `getClient().getWallets()`) are left out.
+   * with `chain` populated. `[]` when unauthenticated. Rail wallets
+   * (`rail: true` in `getClient().getWallets()`) are left out. The modals'
+   * network picker offers these chains in the order of the app's own chain
+   * list (see `useChains`), not in the order of this array.
    */
   wallets: WalletInfo[];
   getClient: () => PollarClient;
@@ -155,7 +163,7 @@ interface PollarContextValue {
   sessions: SessionsState;
   /** Open the active-sessions modal. */
   openSessionsModal: () => void;
-  // cosign (Turnkey co-signed wallets)
+  // cosign (co-signed wallets)
   /** Requests waiting for this device's vote. */
   cosign: CosignState;
   /** Open the approval prompt of a co-signed wallet. Opens by itself when a request arrives. */
@@ -167,7 +175,7 @@ interface PollarContextValue {
    */
   setCosignNextStep: (next: string | null) => void;
   /**
-   * The recovery state of the user's Turnkey wallet: null until read, or for a
+   * The recovery state of the user's co-signed or self-custody wallet: null until read, or for a
    * session without one. `recoveryLocked` is true while the wallet has no way
    * to be recovered without this device: it signs nothing but its own setup.
    */
@@ -179,7 +187,7 @@ interface PollarContextValue {
   openRecoveryModal: () => void;
   /**
    * Whether the user's wallet, one Pollar custodies, has to move to this
-   * device because the app keeps its wallets in Turnkey. While `required`, the
+   * device because the app keeps its wallets co-signed or self-custody. While `required`, the
    * provider shows the move and nothing else; null until read.
    */
   custodyMigration: CustodyMigrationState | null;
@@ -219,24 +227,28 @@ interface PollarContextValue {
   ) => Promise<BuildOutcome>;
   signAndSubmitTx: (unsignedXdr?: string) => Promise<SubmitOutcome>;
   /** Sign only. Embedded sessions sign server-side, external sessions through their adapter. Smart wallets use `signAndSubmitTx`. */
-  signTx: (unsignedXdr: string) => Promise<SignOutcome>;
+  signTx: (unsignedXdr: string, options?: { skipSponsorship?: boolean }) => Promise<SignOutcome>;
   submitTx: (signedXdr: string) => Promise<SubmitOutcome>;
   /** One-shot: build -> sign -> submit. Drives the same TransactionState flow as the split calls. */
   buildAndSignAndSubmitTx: (
     operation: TxBuildBody['operation'],
     params: TxBuildBody['params'],
     options?: TxBuildBody['options'],
+    submit?: { idempotencyKey?: string },
   ) => Promise<SubmitOutcome>;
   /** Alias of `buildAndSignAndSubmitTx`. */
   runTx: (
     operation: TxBuildBody['operation'],
     params: TxBuildBody['params'],
     options?: TxBuildBody['options'],
+    submit?: { idempotencyKey?: string },
   ) => Promise<SubmitOutcome>;
   /**
    * Send a payment on any chain the user holds a wallet on. Stellar keeps the
-   * split flow (so external adapters and passkeys still work); a chain whose
-   * signature expires goes through one server-side call and is embedded-only.
+   * split flow (so external adapters and passkeys still work); any other
+   * chain goes through one server-side call, except a Solana wallet the user
+   * brings, which signs what the server built. An external Polygon wallet is
+   * refused.
    */
   sendPayment: (params: SendPaymentParams) => Promise<SubmitOutcome>;
   // network
@@ -278,7 +290,7 @@ interface PollarContextValue {
     onApproved?: () => void;
   }) => void;
   // ramps
-  /** Opens the ramp widget, on the direction, country, fiat, asset and amount given; without options, on its defaults. */
+  /** Opens the ramp widget, on the direction, country, fiat, asset and amount given; without options, on its defaults. `onSuccess` hears the order complete. */
   openRampModal: (options?: RampModalOptions) => void;
   // tx history
   txHistory: TxHistoryState;
@@ -438,8 +450,8 @@ interface PollarProviderProps {
    * to surface a UI hint that the session won't survive a reload, log to
    * telemetry, or fall back to a different storage strategy.
    *
-   * Fires at most once per provider lifetime; late mounts get the latched
-   * state replayed on subscribe.
+   * Fires at most once per client; a late subscriber gets the latched state
+   * replayed on subscribe.
    */
   onStorageDegrade?: OnStorageDegrade;
   children: ReactNode;
@@ -812,15 +824,16 @@ export function PollarProvider({
   // `pollarClient.getWallet()`, so it only recomputes when something in its
   // dependency list moves. Without this, a wallet going from CREATING to READY
   // updates the session and re-renders nothing.
-  const walletProvisioning = sessionState?.wallet?.provisioning;
+  const walletProvisioning = `${sessionState?.wallet?.provisioning ?? ''}:${sessionState?.wallet?.unfunded ? 'unfunded' : ''}`;
+  const walletsKey = walletsSignature(sessionState);
   // Signed in is having a session: a user of an app that creates wallets on
   // demand is authenticated before they have an address.
   const hasSession = sessionState !== null;
   const getClient = useCallback(() => pollarClient, [pollarClient]);
 
-  // The recovery state of a Turnkey wallet, read once a session exists and
+  // The recovery state of a co-signed or self-custody wallet, read once a session exists and
   // again when the wallet changes, so a locked wallet says so before the user
-  // tries to send. A user without a Turnkey wallet reads `required: false`.
+  // tries to send. A user without a co-signed or self-custody wallet reads `required: false`.
   const [recovery, setRecovery] = useState<RecoveryState | null>(null);
   const [recoveryTick, setRecoveryTick] = useState(0);
   const refreshRecovery = useCallback(() => setRecoveryTick((t) => t + 1), []);
@@ -849,6 +862,23 @@ export function PollarProvider({
     };
   }, [pollarClient, hasSession, walletAddress, recoveryTick]);
   const recoveryLocked = !!recovery && recovery.required && !recovery.configured;
+
+  // A wallet without a way back in is opened its recovery methods once per
+  // session, at sign-in, before it is asked to hold funds: the user adds one
+  // in the same step instead of finding out when a send is refused.
+  // Kept by session: a sign-in from another tab replaces the session with no sign-out in between.
+  const recoveryPrompted = useRef<string | null>(null);
+  const promptSession = sessionState?.clientSessionId ?? null;
+  useEffect(() => {
+    if (!promptSession) {
+      recoveryPrompted.current = null;
+      return;
+    }
+    if (recoveryLocked && recoveryPrompted.current !== promptSession) {
+      recoveryPrompted.current = promptSession;
+      setRecoveryModalOpen(true);
+    }
+  }, [promptSession, recoveryLocked]);
 
   const [custodyMigration, setCustodyMigration] = useState<CustodyMigrationState | null>(null);
   const [custodyMigrationTick, setCustodyMigrationTick] = useState(0);
@@ -933,10 +963,11 @@ export function PollarProvider({
       logout: () => pollarClient.logout(),
       buildTx: (operation, params, options) => pollarClient.buildTx(operation, params, options),
       signAndSubmitTx: (unsignedXdr?: string) => pollarClient.signAndSubmitTx(unsignedXdr),
-      signTx: (unsignedXdr: string) => pollarClient.signTx(unsignedXdr),
+      signTx: (unsignedXdr: string, options?: { skipSponsorship?: boolean }) => pollarClient.signTx(unsignedXdr, options),
       submitTx: (signedXdr: string) => pollarClient.submitTx(signedXdr),
-      buildAndSignAndSubmitTx: (operation, params, options) => pollarClient.buildAndSignAndSubmitTx(operation, params, options),
-      runTx: (operation, params, options) => pollarClient.runTx(operation, params, options),
+      buildAndSignAndSubmitTx: (operation, params, options, submit) =>
+        pollarClient.buildAndSignAndSubmitTx(operation, params, options, submit),
+      runTx: (operation, params, options, submit) => pollarClient.runTx(operation, params, options, submit),
       sendPayment: (params) => pollarClient.sendPayment(params),
       setTrustline: (asset, opts) => pollarClient.setTrustline(asset, opts),
       getSwapConfig: () => pollarClient.getSwapConfig(),
@@ -1068,11 +1099,12 @@ export function PollarProvider({
       retryConfig,
       adapters,
     } as PollarContextValue;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- walletProvisioning is an intentional recompute trigger, not read in the body
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- walletProvisioning and walletsKey are intentional recompute triggers, not read in the body
   }, [
     clientMethods,
     walletAddress,
     walletProvisioning,
+    walletsKey,
     recovery,
     recoveryLocked,
     refreshRecovery,
@@ -1200,7 +1232,8 @@ export function PollarProvider({
           </ModalErrorBoundary>
         )}
         {custodyMigration?.required && !custodyMigrationLater && (
-          <ModalErrorBoundary onClose={refreshCustodyMigration}>
+          // A gate that crashed is put aside like "later", so it comes back with the next session instead of never.
+          <ModalErrorBoundary onClose={() => setCustodyMigrationLater(true)}>
             <CustodyMigrationModal
               state={custodyMigration}
               onMoved={() => {
@@ -1228,8 +1261,8 @@ export function PollarProvider({
           </ModalErrorBoundary>
         )}
         {firstConfirmation && confirmationHosts === 0 && (
-          <ModalErrorBoundary onClose={firstConfirmation.reject}>
-            <ConfirmModal key={firstConfirmation.id} confirmation={firstConfirmation} />
+          <ModalErrorBoundary key={firstConfirmation.id} onClose={firstConfirmation.reject}>
+            <ConfirmModal confirmation={firstConfirmation} />
           </ModalErrorBoundary>
         )}
         {distributionRulesModalOpen && (

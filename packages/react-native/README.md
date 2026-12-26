@@ -14,7 +14,7 @@ npm install @pollar/react-native @pollar/core react-native-safe-area-context rea
 `react-native-safe-area-context >= 4` and `react-native-svg >= 13`. QR codes render with `react-native-qrcode-svg`, a
 regular dependency.
 
-> **0.12.1** is additive on 0.12.0: every modal in English, Spanish and Portuguese, Solana swaps in `usePollar()`,
+> **0.12.1** is mostly additive on 0.12.0: every modal in English, Spanish and Portuguese, Solana swaps in `usePollar()`,
 > card funding from Solana and copy buttons on the card details, "Change amount" and "Get a new quote" in
 > `<RampWidget>`, and adapter hooks that sign a Soroban auth entry. Coming from 0.11.x, read
 > [UPGRADE.md](https://github.com/pollar-xyz/pollar/blob/main/UPGRADE.md): on 0.12 `<RampWidget>` runs the v3 ramps API (the saved ramp in `usePollar()` is
@@ -37,8 +37,9 @@ npm i react-native-keychain react-native-get-random-values react-native-polyfill
 ### 1. Polyfills
 
 Every authenticated request carries a DPoP proof, which needs `crypto.getRandomValues`, `TextEncoder` and `URL`.
-Hermes does not ship all of them. Import these at the very top of your entry file, before anything imports
-`@pollar/core`:
+Showing a card's number and recovering a co-signed wallet also need `atob` and `btoa`. Hermes does not ship all of
+them, and the two imports below install the ones it lacks. Import these at the very top of your entry file, before
+anything imports `@pollar/core`:
 
 ```ts
 import 'react-native-get-random-values';
@@ -51,8 +52,10 @@ If one is missing, no authenticated request works. See the
 ### 2. Storage
 
 React Native has no `localStorage`. Without a storage adapter the session and the DPoP key live in memory, and the
-user is logged out every time the app restarts (the SDK warns about it in the console). The adapters load their
-native module lazily, so they are async: create the storage before you render the provider.
+user is logged out every time the app restarts (the SDK warns about it in the console). The adapter factories
+are async: create the storage before you render the provider. Each adapter imports its native module
+(`expo-secure-store`, `react-native-keychain`) statically, so that module must be installed in the app that imports
+the adapter's sub-path.
 
 ```tsx
 import { PollarClientConfig } from '@pollar/core';
@@ -80,7 +83,28 @@ export default function App() {
 
 `config` is compared key by key on every render. A changed value (another API key, a new storage or adapter object) cancels any login, destroys the client and mounts the children again with a new one; equal inline scalars do not. Keep object values stable (module scope or `useMemo`) so a re-render does not restart the client.
 
-### 3. OAuth (Google, GitHub)
+### 3. Clipboard
+
+The package has no clipboard module of its own. Pass one through `platform`, or every Copy button fails with a
+message: `usePollar().copyText` rejects, and the modals say the copy failed.
+
+```tsx
+import * as Clipboard from 'expo-clipboard';
+// Bare React Native: import Clipboard from '@react-native-clipboard/clipboard' (setString / getString)
+
+const platform = {
+  copyText: (text: string) => Clipboard.setStringAsync(text).then(() => undefined),
+  readText: () => Clipboard.getStringAsync(),
+};
+
+<PollarProvider config={config} platform={platform}>
+```
+
+Keep `platform` stable (module scope or `useMemo`). A card number or CVC copied from `<CardModal>` is taken off the
+clipboard after 60 seconds, best effort: with `readText`, only while the clipboard still holds it; without it, while
+it is the last value the SDK copied.
+
+### 4. OAuth (Google, GitHub)
 
 `window.open` does not exist on React Native, so pass an opener and your app's deep link. The SDK polls the auth
 session until the backend marks it ready, so the opener only has to show the page:
@@ -101,7 +125,7 @@ const config: PollarClientConfig = {
 
 Add the same redirect URI to your application in the Pollar dashboard.
 
-### 4. App state (optional)
+### 5. App state (optional)
 
 To refresh the session as soon as the app returns to the foreground, pass an `AppState`-backed visibility provider:
 
@@ -125,7 +149,7 @@ modals yourself.
 | `appConfig`    | `PollarConfig`           | No       | An application config to use in place of the one read from the dashboard.                                            |
 | `styles`       | `PollarStyles`           | No       | Merged over the styles configured in the dashboard.                                                                  |
 | `adapters`     | `PollarAdapters`         | No       | Custom transaction builders, used with `createPollarAdapterHook(key)`.                                               |
-| `platform`     | `NativePlatformAdapters` | No       | `storage`, `visibilityProvider`, `openAuthUrl` and `copyText` (clipboard) adapters.                                  |
+| `platform`     | `NativePlatformAdapters` | No       | `storage`, `visibilityProvider`, `openAuthUrl`, and the clipboard's `copyText` and `readText`.                       |
 | `privyAdapter` | `InteractiveAuthAdapter` | No       | An interactive login adapter. Mount its native provider above `PollarProvider`.                                      |
 
 ## `usePollar()`
@@ -227,14 +251,16 @@ openCardModal({ panel: 'fund', amount: '50' });
 
 `RampModalOptions`
 
-| Option      | Type              | Description                                                                       |
-| ----------- | ----------------- | --------------------------------------------------------------------------------- |
-| `direction` | `'buy' \| 'sell'` | Buy (on-ramp) or sell (off-ramp). Defaults to `'buy'`                             |
-| `country`   | `string`          | ISO 3166-1 alpha-2, e.g. `'BR'`                                                   |
-| `fiat`      | `string`          | Currency code, e.g. `'BRL'`. Defaults to the country's first fiat                 |
-| `rail`      | `string`          | How the fiat is paid or received, e.g. `'PIX'`. Defaults to the fiat's first rail |
-| `asset`     | `string`          | Asset code, e.g. `'USDC'`. Defaults to the first asset for that fiat              |
-| `amount`    | `string`          | A plain decimal                                                                   |
+| Option      | Type                         | Description                                                                       |
+| ----------- | ---------------------------- | --------------------------------------------------------------------------------- |
+| `direction` | `'buy' \| 'sell'`            | Buy (on-ramp) or sell (off-ramp). Defaults to `'buy'`                             |
+| `country`   | `string`                     | ISO 3166-1 alpha-2, e.g. `'BR'`                                                   |
+| `fiat`      | `string`                     | Currency code, e.g. `'BRL'`. Defaults to the country's first fiat                 |
+| `rail`      | `string`                     | How the fiat is paid or received, e.g. `'PIX'`. Defaults to the fiat's first rail |
+| `asset`     | `string`                     | Asset code, e.g. `'USDC'`. Defaults to the first asset for that fiat              |
+| `chain`     | `string`                     | The asset's network, e.g. `'POLYGON'`. Defaults to the asset's first network      |
+| `amount`    | `string`                     | A plain decimal                                                                   |
+| `onSuccess` | `(order: RampOrder) => void` | Hears an order the widget followed complete, once per order                       |
 
 A country that does not route in the requested direction opens on the default country, in that direction, without
 the fiat, asset or amount. An order the widget keeps from before wins: the widget opens on it and the options are
@@ -242,15 +268,15 @@ dropped.
 
 `SendModalOptions`
 
-| Option        | Type                                 | Description                                                                        |
-| ------------- | ------------------------------------ | ---------------------------------------------------------------------------------- |
-| `chain`       | `WalletChain`                        | A chain the user holds a wallet on                                                 |
-| `asset`       | `string`                             | Code of an asset enabled on that chain; the native asset otherwise                 |
-| `destination` | `string`                             | The address to send to                                                             |
-| `amount`      | `string`                             | A plain decimal on Stellar; an integer in base units on Solana, Polygon and Hedera |
-| `memo`        | `string`                             | Stellar only: the memo, validated against its type                                 |
-| `memoType`    | `'text' \| 'id' \| 'hash'`           | The memo's type. Defaults to `'text'`                                              |
-| `onSuccess`   | `(result: { hash: string }) => void` | Called once for each transaction the modal sends that lands                        |
+| Option        | Type                                 | Description                                                        |
+| ------------- | ------------------------------------ | ------------------------------------------------------------------ |
+| `chain`       | `WalletChain`                        | A chain the user holds a wallet on                                 |
+| `asset`       | `string`                             | Code of an asset enabled on that chain; the native asset otherwise |
+| `destination` | `string`                             | The address to send to                                             |
+| `amount`      | `string`                             | A plain decimal, in the token's own units (see below)              |
+| `memo`        | `string`                             | Stellar only: the memo, validated against its type                 |
+| `memoType`    | `'text' \| 'id' \| 'hash'`           | The memo's type. Defaults to `'text'`                              |
+| `onSuccess`   | `(result: { hash: string }) => void` | Called once for each transaction the modal sends that lands        |
 
 `ReceiveModalOptions`
 
@@ -305,7 +331,9 @@ dropped.
 | `onFunded` | `(funding: CardFunding) => void` | Called with each funding the modal creates                                          |
 
 The send modal takes a Stellar memo (text up to 28 bytes, an ID up to 2^64 - 1, or a 32-byte hash as 64 hex
-characters) and hides it on other chains. The swap modal swaps on Solana too (Jupiter and Titan, amounts in the
+characters) and hides it on other chains. Its amount is a decimal on every chain: on Solana, Polygon and Hedera the
+modal converts it to base units with the token's decimals. A token whose decimals the client does not know is the
+one exception: its field is labelled "Amount in base units" and takes an integer. The swap modal swaps on Solana too (Jupiter and Titan, amounts in the
 token's decimals, SOL as wrapped SOL), with a network picker when the app has venues on both chains. It sells what the
 wallet holds, with **Max** filling what the wallet can spend, and on Stellar buys the app's enabled assets, the curated
 catalog and a token the user adds by code and issuer, saying when the swap creates a trustline first. A route picker
@@ -325,9 +353,9 @@ login({ provider: 'email', email: 'user@example.com' });
 login({ provider: WalletType.FREIGHTER }); // import { WalletType } from '@pollar/core'
 ```
 
-The login modal also offers Freighter and Albedo when the application enables them. `@pollar/core` ships those two
-adapters for the web (browser extension and popup), so on a device they only work if you register adapters with
-the same ids through `walletAdapters` in the client config.
+The login modal offers email and the social providers. It does not offer Freighter or Albedo: `@pollar/core` ships
+those two adapters for the web (browser extension and popup). An app that registers adapters with the same ids
+through `walletAdapters` in the client config signs in with them by calling `login({ provider })` itself.
 
 ## Components
 
@@ -341,8 +369,9 @@ the same ids through `walletAdapters` in the client config.
 - `<BridgeModal>`: USDC between the user's own wallets on Stellar, Solana and Polygon by Circle CCTP (mainnet), signed
   the way the source wallet signs (an external Solana wallet signs the burn in the connected wallet), followed until the
   USDC arrives.
-- The provider opens `<RecoveryModal>` by itself when a co-signed signature fails with `SDK_WALLET_RECOVERY_REQUIRED` or
-  `SDK_COSIGN_DEVICE_NOT_ENROLLED`; `<CosignModal>` on a device that is not enrolled disables Approve and offers Link
+- The provider opens `<RecoveryModal>` by itself once per session, right after sign-in, while the co-signed wallet has
+  no recovery method (`recoveryLocked`; there is no option to turn this off), and when a co-signed signature fails with
+  `SDK_WALLET_RECOVERY_REQUIRED` or `SDK_COSIGN_DEVICE_NOT_ENROLLED`; `<CosignModal>` on a device that is not enrolled disables Approve and offers Link
   this device.
 - `<CosignModal>`, the confirmation prompt and the transaction status views share one review: the asset and chain
   logos with the sender and recipient, a fee badge when who pays is known, and "Show details" with the addresses,
@@ -353,7 +382,11 @@ the same ids through `walletAdapters` in the client config.
   balance and movements, funding from the wallet on the chains `getCardFundingRoutes()` lists (a network picker when
   there is more than one), and
   the number, decrypted on the device without WebCrypto. The number, the CVC and the expiry date each have a copy
-  button; the number is copied without spaces and the expiry as `MM/YY`.
+  button; the number is copied without spaces and the expiry as `MM/YY`, and the number and the CVC leave the
+  clipboard after 60 seconds (see [Clipboard](#3-clipboard)). Funding from Solana works for a wallet Pollar custodies
+  or co-signs. From an external Solana wallet it needs a wallet adapter that signs Solana transactions
+  (`signSolanaTransaction`), and this package ships none for React Native: register your own in `walletAdapters`, or
+  the funding fails when it asks for the signature.
 - `LoginModalTemplate`, `TransactionModalTemplate`, `KycModalTemplate`, `RampWidgetTemplate`,
   `TxHistoryModalTemplate`, `WalletBalanceModalTemplate`, `WalletButtonTemplate`, `CosignModalTemplate`,
   `RecoveryModalTemplate`, `CustodyMigrationModalTemplate`: the presentational layer of each component, to build your
@@ -368,12 +401,10 @@ methods come from the dashboard and can be overridden with the `styles` prop.
 
 ## Language
 
-Every modal, template, `FeaturePanel`, `FeatureExample`, `AppShell` and `AccountOnboarding` shows English, Spanish or
-Portuguese. The language is the one the app pins in the dashboard (Branding > Language), else the modal's `language`
+Every modal, template and `FeaturePanel` shows English, Spanish or Portuguese. The language is the one the app pins in the dashboard (Branding > Language), else the modal's `language`
 prop (`<RampWidget>`, `<KycModal>` and the requirement step modals take one), else the `language` prop of
 `<PollarProvider>`, else the client's `locale` (`{ apiKey, locale: 'pt-BR' }`, or `client.setLocale(tag)` later, any
-BCP 47 tag), else the device language; English when none of them is one of the three. `AppShell`'s language toggle
-cycles through `en`, `es` and `pt`.
+BCP 47 tag), else the device language; English when none of them is one of the three.
 
 An app whose language changes at runtime passes it as `<PollarProvider language={i18n.language}>`: open and later
 modals follow it without replacing the client, which a changed `config.locale` would do. The ramp widget names each
@@ -405,10 +436,13 @@ import { RegistryCheckModal } from '@pollar/react-native';
 
 ## Reusable native screens and ramp workflows
 
-The package also exports `AppShell`, `FeatureCatalog`, `FeaturePanel`, `FeatureExample`, `AccountOnboarding`,
-and native panels for payments, assets, history, sessions, swaps, earn, distribution and ramps (`SendPanel`,
-`AssetsPanel`, `HistoryPanel`, `SessionsPanel`, `SwapPanel`, `EarnPanel`, `DistributionPanel`, `RampPanel` and the
-rest).
+The package also exports `FeaturePanel` and native panels for payments, assets, history, sessions, swaps, earn,
+distribution and ramps (`SendPanel`, `AssetsPanel`, `HistoryPanel`, `SessionsPanel`, `SwapPanel`, `EarnPanel`,
+`DistributionPanel`, `RampPanel` and the rest).
+
+The package ships no app shell, catalog or onboarding screen: an app builds its own navigation and screens, and
+opens the SDK's modals from them with `usePollar()` (`openSendModal()`, `openSwapModal()`, `openRampModal()`,
+`openKycModal()` and the rest) or mounts a panel in a screen of its own.
 
 `RampWidget` and `RampPanel` run the v3 ramps API: they list the routes (`client.getRampRoutes(direction)`), quote
 them leg by leg, ask for the fields a quote needs, create the order and follow it at the pace the server suggests.

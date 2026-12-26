@@ -8,7 +8,8 @@
 //     the session — the resume proof's JWK thumbprint equals the `cnf.jkt` the
 //     server bound at login — and concurrent resume triggers (visibility flaps)
 //     coalesce into ONE `/auth/session/resume`.
-//  2. A genuinely revoked session (server 403 on resume) still clears.
+//  2. A genuinely revoked session (server 401 on resume, and on the refresh
+//     behind it) still clears. A 403 is about the request and keeps it.
 //  3. When the keypair cannot persist (IndexedDB unavailable), login warns
 //     loudly, and the reload clears the doomed session LOCALLY — no resume
 //     round trip, no 401 burst — via the persisted `dpopJkt` binding check.
@@ -166,7 +167,7 @@ async function hashKey(apiKey) {
 // ─── Mock server ─────────────────────────────────────────────────────────────
 // `resumeMode` selects the behavior of GET /auth/session/resume per test case.
 let serverBoundJkt = null; // cnf.jkt bound at the last /auth/login
-let resumeMode = 'verify'; // 'verify' | 'revoked-403' | 'error-500'
+let resumeMode = 'verify'; // 'verify' | 'revoked-401' | 'refused-403' | 'error-500'
 let resumeDelayMs = 0;
 let loginDelayMs = 0; // holds the /auth/login response so a logout can race it
 let logoutDelayMs = 0; // holds the /auth/logout response so a login can race the logout
@@ -211,11 +212,15 @@ globalThis.fetch = async (req) => {
     if (logoutDelayMs) await sleep(logoutDelayMs);
     return json({ success: true });
   }
+  if (p.endsWith('/auth/refresh') && resumeMode === 'revoked-401') {
+    return json({ code: 'SDK_AUTH_INVALID_TOKEN', success: false }, { status: 401 });
+  }
   if (p.endsWith('/auth/session/resume')) {
     resumeHits++;
     if (resumeDelayMs) await sleep(resumeDelayMs);
     if (resumeMode === 'error-500') return json({ success: false }, { status: 500 });
-    if (resumeMode === 'revoked-403') return json({ code: 'SDK_AUTH_SESSION_REVOKED' }, { status: 403 });
+    if (resumeMode === 'revoked-401') return json({ code: 'SDK_AUTH_INVALID_TOKEN', success: false }, { status: 401 });
+    if (resumeMode === 'refused-403') return json({ code: 'ORIGIN_NOT_ALLOWED', success: false }, { status: 403 });
     // 'verify': real DPoP semantics — nonce challenge, then thumbprint check.
     const dpop = req.headers.get('DPoP');
     const challenge = (reason) =>
@@ -295,9 +300,24 @@ function makeVisibility() {
     );
     resumeDelayMs = 0;
 
-    console.log('\n── 2. A genuinely revoked session still clears ───────────────');
+    console.log('\n── 2a. A 403 on resume is not a revoked session ──────────────');
     b.destroy();
-    resumeMode = 'revoked-403';
+    resumeMode = 'refused-403';
+    const refused = new sdk.PollarClient({ apiKey, storage, baseUrl: 'https://x.test' });
+    await refused.ready();
+    const hitsBefore = resumeHits;
+    await waitFor(() => resumeHits > hitsBefore);
+    await sleep(30);
+    check(
+      'a 403 keeps the session, unverified',
+      refused.getAuthState().step === 'authenticated' && refused.getAuthState().verified === false,
+      refused.getAuthState().step,
+    );
+    check('  session still in storage', (await storage.get(`pollar:${refused.apiKeyHash}:session`)) != null);
+    refused.destroy();
+
+    console.log('\n── 2b. A genuinely revoked session still clears ──────────────');
+    resumeMode = 'revoked-401';
     const c = new sdk.PollarClient({ apiKey, storage, baseUrl: 'https://x.test' });
     await c.ready();
     await waitFor(() => c.getAuthState().step === 'idle');

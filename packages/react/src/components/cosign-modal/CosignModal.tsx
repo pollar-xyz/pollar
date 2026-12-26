@@ -24,6 +24,8 @@ import { PollarOverlay } from '../PollarOverlay';
 
 /** How often the prompt looks for the next request while a flow says one is coming. */
 const NEXT_REQUEST_EVERY_MS = 2_000;
+/** How often the prompt reads a sent transaction again while its chain has not confirmed it. */
+const CONFIRMATION_EVERY_MS = 3_000;
 /** How often a device that is not linked yet looks whether it has been added. */
 const LINK_CHECK_EVERY_MS = 3_000;
 
@@ -34,9 +36,9 @@ interface CosignModalProps {
 }
 
 /**
- * The approval prompt of a Turnkey co-signed wallet. Verifies each request
- * against Turnkey before enabling Approve, so the user only ever confirms a
- * transaction the device checked itself.
+ * The approval prompt of a co-signed wallet. This device reads the unsigned
+ * payload of each request before Approve is enabled, so the user only ever
+ * confirms a transaction the device checked itself.
  */
 export function CosignModal(props: CosignModalProps) {
   const { styles } = usePollar();
@@ -55,7 +57,7 @@ export function CosignModal(props: CosignModalProps) {
 export function CosignPrompt({ nextStep = null, onClose, inline = false }: CosignModalProps & { inline?: boolean }) {
   const { getClient, styles, network, openRecoveryModal, recovery } = usePollar();
   const { theme, accentColor, styleOverrides } = modalChrome(styles);
-  const { pending, lastResolved, loaded, refresh, approve, reject, verify, inspectQuorum } = useCosign();
+  const { pending, lastResolved, loaded, loadFailed, refresh, approve, reject, verify, inspectQuorum } = useCosign();
   const language = useModalLanguage();
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -65,8 +67,8 @@ export function CosignPrompt({ nextStep = null, onClose, inline = false }: Cosig
   // The request whose approval just failed. Approving it again cannot succeed
   // until something changes (a balance, a fresh request), so Approve stays off.
   const [approveFailedFor, setApproveFailedFor] = useState<string | null>(null);
-  // The quorum as this device read it from Turnkey, once per open. Approving
-  // anything on a sub-organization that is not the promised 2-of-2 would be a
+  // The quorum as this device read it from the signing provider, once per open. Approving
+  // anything on a sub-organization that is not the quorum its custody promises would be a
   // vote on a wallet someone else can also control, so a bad reading fails
   // every verification below.
   const [quorumFailure, setQuorumFailure] = useState<string | null>(null);
@@ -170,10 +172,19 @@ export function CosignPrompt({ nextStep = null, onClose, inline = false }: Cosig
   const signIn = !!done && isSignIn(done.operation, done.details ?? {});
   const sent = !!done?.submit?.hash;
   const confirmed = done?.submit?.status === 'SUCCESS';
-  const silent = pending.length === 0 && (lastResolved ? !!done && !done.submit && (!done.signedXdr || signIn) : loaded);
+  const silent = pending.length === 0 && (!lastResolved || (!!done && !done.submit && (!done.signedXdr || signIn)));
   // A flow with another approval coming keeps the prompt up and shows that request when it arrives.
   const awaitingNext = sent && !!nextStep;
-  const closeNow = !awaitingNext && (confirmed || silent);
+  // Nothing closes the prompt before it knows what waits: its first read, or a request resolved in it.
+  const knowsQueue = loaded || (!!lastResolved && lastResolved.id !== resolvedBeforeOpen.current);
+  const closeNow = knowsQueue && !awaitingNext && (confirmed || silent);
+  // A transaction sent and not yet confirmed: read the request again until its chain answers, then close on success.
+  const confirming = !!done && done.submit?.status === 'PENDING' && !nextStep;
+  const doneId = done?.id;
+  useEffect(() => {
+    if (!confirming || !doneId) return;
+    return startBackoffPoll(() => getClient().cosign.get(doneId, { sync: true }), CONFIRMATION_EVERY_MS);
+  }, [confirming, doneId, getClient]);
   useEffect(() => {
     if (!awaitingNext) return;
     return startBackoffPoll(refresh, NEXT_REQUEST_EVERY_MS);
@@ -221,6 +232,8 @@ export function CosignPrompt({ nextStep = null, onClose, inline = false }: Cosig
       verification={current ? (quorumFailure ? { ok: false, reason: quorumFailure } : verification) : null}
       busy={busy}
       error={error}
+      queue={loadFailed ? 'failed' : loaded ? 'read' : 'reading'}
+      onRetryLoad={() => void refresh().catch(() => undefined)}
       approveBlocked={!!current && approveFailedFor === current.id}
       deviceNotLinked={deviceNotLinked}
       onLinkDevice={() => {

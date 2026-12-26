@@ -58,8 +58,8 @@
 }
 
 /* The account behind this address is not on the ledger yet, so a payment to it
-   would be rejected. Reads as a caution, not an error: nothing has gone wrong,
-   the wallet is a few seconds from being usable. */
+   would be rejected. Reads as a caution, not an error, whether the account is
+   still being created or its creation failed. */
 .pollar-receive-notice {
   font-size: 0.8125rem;
   line-height: 1.5;

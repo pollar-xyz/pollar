@@ -27,9 +27,12 @@ interface KycModalProps {
   /** Open this option directly instead of listing the choices (the one a ramp's KYC gate names). */
   providerId?: string;
   onClose: () => void;
-  /** ISO 3166-1 alpha-2 country code to filter providers. Defaults to 'MX'. */
+  /**
+   * ISO 3166-1 alpha-2 country of the user. Without it the list is every option the app offers, an option
+   * starts in its own country, and one that serves several countries asks the user for theirs.
+   */
   country?: string;
-  /** Legacy fallback for older backends. Named options select their own workflow. */
+  /** The level asked of an option that names none of its own. Named options select their own workflow. */
   level?: 'basic' | 'intermediate' | 'enhanced';
   /** Called when KYC is successfully approved. */
   onApproved?: () => void;
@@ -59,7 +62,7 @@ function newIdempotencyKey(): string {
 
 export function KycModal({
   onClose,
-  country = 'MX',
+  country,
   level = 'basic',
   onApproved,
   corridorId,
@@ -92,6 +95,14 @@ export function KycModal({
   // already opened instead of creating (and billing) another one.
   const idempotencyKeys = useRef<Record<string, string>>({});
   const autoOpened = useRef(false);
+  // Whether the option on screen came from the list: "Start again" opens it the same way.
+  const listedRef = useRef(true);
+  const [pickedCountry, setPickedCountry] = useState('');
+  // The country the user chose for an option that asked for one: every later start of it sends that one.
+  const chosenCountries = useRef<Record<string, string>>({});
+  // Ends the status reads of "I'm done" when the modal goes.
+  const pollAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => pollAbort.current?.abort(), []);
 
   const client = getClient();
   const { theme, accentColor, styleOverrides, overlayStyle } = modalChrome(styles);
@@ -120,19 +131,24 @@ export function KycModal({
   // the first, and the auto-open path can fire alongside a click.
   const starting = useRef(false);
 
-  /** `listed`: the option came from the country-filtered list. Off it, the backend picks the option's own country. */
+  /**
+   * `listed`: the option came from the list, so it starts in the app's `country` when there is one.
+   * Off it, and without a country, the backend picks the option's own.
+   */
   async function handleSelectProvider(provider: KycProvider, listed = true) {
     if (starting.current) return;
     starting.current = true;
+    listedRef.current = listed;
     setSelectedProvider(provider);
     setError(null);
     setStartingProviderId(provider.id);
     const key = (idempotencyKeys.current[provider.id] ??= newIdempotencyKey());
+    const chosen = chosenCountries.current[provider.id];
     try {
       const result = await client.resolveKyc(
         provider.id,
         provider.levels?.[0] ?? level,
-        listed ? country : undefined,
+        chosen ?? (listed ? country : undefined),
         corridorId,
         key,
         cardProviderId,
@@ -159,6 +175,16 @@ export function KycModal({
       // recorded: show which one instead of opening another session.
       if (code === 'SDK_KYC_UNDER_REVIEW') {
         await readStatus(provider.id).then(finishWith, () => finish('pending'));
+        return;
+      }
+      // The option serves several countries and none was sent, or it is not offered in
+      // the one the user chose: only the user can say which, so the modal asks.
+      const reason = isPollarApiError(e) && typeof e.body.reason === 'string' ? e.body.reason : undefined;
+      const refusedChoice = reason === 'country_not_supported' && chosen !== undefined;
+      if (code === 'VALIDATION_ERROR' && (reason === 'country_required' || refusedChoice)) {
+        delete chosenCountries.current[provider.id];
+        setError(refusedChoice ? copy.countryNotOffered : null);
+        setStep('country');
         return;
       }
       if (code === 'SDK_KYC_SESSION_EXPIRED') delete idempotencyKeys.current[provider.id];
@@ -193,9 +219,9 @@ export function KycModal({
       autoOpened.current = true;
       setDirectOpen(true);
       const target = list.find((p) => p.id === providerId);
-      // The option a gate or a step names was chosen by the backend for this user: the
-      // country this list was filtered by must not hide it behind "no providers".
-      if (target) void handleSelectProvider(target);
+      // The option a gate or a step names was chosen by the backend for this user: a
+      // list filtered by the app's country must not hide it behind "no providers".
+      if (target) void handleSelectProvider(target, !!country);
       else
         void handleSelectProvider({ id: providerId, name: copy.title, flow: 'iframe', levels: [level] } as KycProvider, false);
     });
@@ -236,18 +262,37 @@ export function KycModal({
     if (!selectedProvider) return;
     setError(null);
     setStep('polling');
+    pollAbort.current?.abort();
+    const controller = new AbortController();
+    pollAbort.current = controller;
     try {
       const read = await client.pollKycDecision(selectedProvider.id, {
         intervalMs: 3000,
         timeoutMs: 120_000,
+        signal: controller.signal,
         ...(corridorId ? { corridorId } : {}),
         ...(cardProviderId ? { cardProviderId } : {}),
       });
+      if (controller.signal.aborted) return;
       finishWith(read);
     } catch {
+      if (controller.signal.aborted) return;
       setError(copy.notConfirmed);
       setStep('verifying');
     }
+  }
+
+  function handleConfirmCountry() {
+    if (!selectedProvider || !pickedCountry) return;
+    chosenCountries.current[selectedProvider.id] = pickedCountry;
+    // A start in another country is another request, not a retry of the refused one.
+    delete idempotencyKeys.current[selectedProvider.id];
+    void handleSelectProvider(selectedProvider, listedRef.current);
+  }
+
+  function handleBackToProviders() {
+    setError(null);
+    setStep('select_provider');
   }
 
   function handleStartAgain() {
@@ -256,7 +301,7 @@ export function KycModal({
     setKycStatus('none');
     setReviewReason(null);
     setProcessing(false);
-    if (selectedProvider) void handleSelectProvider(selectedProvider);
+    if (selectedProvider) void handleSelectProvider(selectedProvider, listedRef.current);
     else setStep('select_provider');
   }
 
@@ -277,6 +322,11 @@ export function KycModal({
         startingProviderId={startingProviderId}
         directOpen={directOpen}
         error={error}
+        forCountry={!!country}
+        pickedCountry={pickedCountry}
+        onPickCountry={setPickedCountry}
+        onConfirmCountry={handleConfirmCountry}
+        onBackToProviders={handleBackToProviders}
         onSelectProvider={handleSelectProvider}
         onDoneVerifying={handleDoneVerifying}
         onStartAgain={handleStartAgain}

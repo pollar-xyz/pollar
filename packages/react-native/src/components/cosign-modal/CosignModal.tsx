@@ -17,6 +17,8 @@ import { explorerTxUrl } from '../explorer';
 
 /** How often the prompt looks for the next request while a flow says one is coming. */
 const NEXT_REQUEST_EVERY_MS = 2_000;
+/** How often the prompt reads a sent transaction again while its chain has not confirmed it. */
+const CONFIRMATION_EVERY_MS = 3_000;
 /** How often a device that is not linked yet looks whether it has been added. */
 const LINK_CHECK_EVERY_MS = 3_000;
 
@@ -27,8 +29,8 @@ interface CosignModalProps {
 }
 
 /**
- * The approval prompt of a Turnkey co-signed wallet. Verifies each request
- * against Turnkey before enabling Approve.
+ * The approval prompt of a co-signed wallet. Verifies each request
+ * against the signing provider before enabling Approve.
  */
 export function CosignModal({ nextStep = null, onClose }: CosignModalProps) {
   const { getClient, styles, cosign, copyText, network, openRecoveryModal, recovery } = usePollar();
@@ -50,35 +52,21 @@ export function CosignModal({ nextStep = null, onClose }: CosignModalProps) {
   const confirmingClose = askedToClose && pending.length > 0;
   const requestClose = () => (pending.length > 0 ? setAskedToClose(true) : onClose());
 
+  // A read that failed says nothing about what waits: the prompt stays up and offers to read again.
   const [loaded, setLoaded] = useState(false);
-  useEffect(() => {
-    void getClient()
+  const [loadFailed, setLoadFailed] = useState(false);
+  const load = useCallback(() => {
+    setLoadFailed(false);
+    return getClient()
       .cosign.pending()
-      .catch(() => undefined)
-      .finally(() => setLoaded(true));
+      .then(
+        () => setLoaded(true),
+        () => setLoadFailed(true),
+      );
   }, [getClient]);
-
-  // The prompt closes by itself, with no countdown, once nothing is left to do: a provider's sign-in signed (its
-  // signature is sent nowhere and the ramp that asked for it carries on), a transaction confirmed on-chain, or a
-  // vote with nothing to read. A signed XDR the app still has to send, a transaction sent and not yet confirmed,
-  // or one that failed stays up until closed.
-  const done = pending.length === 0 && lastResolved?.status === 'APPROVED' ? lastResolved : null;
-  const signIn = !!done && isSignIn(done.operation, done.details ?? {});
-  const sent = !!done?.submit?.hash;
-  const confirmed = done?.submit?.status === 'SUCCESS';
-  const silent = pending.length === 0 && (lastResolved ? !!done && !done.submit && (!done.signedXdr || signIn) : loaded);
-  // A flow with another approval coming keeps the prompt up and shows that request when it arrives.
-  const awaitingNext = sent && !!nextStep;
-  const closeNow = !awaitingNext && (confirmed || silent);
   useEffect(() => {
-    if (!awaitingNext) return;
-    return startBackoffPoll(() => getClient().cosign.pending(), NEXT_REQUEST_EVERY_MS);
-  }, [awaitingNext, getClient]);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-  useEffect(() => {
-    if (closeNow) onCloseRef.current();
-  }, [closeNow, lastResolved?.id]);
+    void load();
+  }, [load]);
 
   // Every request resolved while the prompt is open: a flow's earlier steps stay listed as signed.
   // One resolved before it opened belongs to another flow and is left out.
@@ -89,7 +77,38 @@ export function CosignModal({ nextStep = null, onClose }: CosignModalProps) {
     setHistory((list) => [...list.filter((r) => r.id !== lastResolved.id), lastResolved]);
   }, [lastResolved]);
 
-  // The quorum as this device read it from Turnkey, once per open; a bad
+  // The prompt closes by itself, with no countdown, once nothing is left to do: a provider's sign-in signed (its
+  // signature is sent nowhere and the ramp that asked for it carries on), a transaction confirmed on-chain, or a
+  // vote with nothing to read. A signed XDR the app still has to send, a transaction sent and not yet confirmed,
+  // or one that failed stays up until closed.
+  const done = pending.length === 0 && lastResolved?.status === 'APPROVED' ? lastResolved : null;
+  const signIn = !!done && isSignIn(done.operation, done.details ?? {});
+  const sent = !!done?.submit?.hash;
+  const confirmed = done?.submit?.status === 'SUCCESS';
+  const silent = pending.length === 0 && (!lastResolved || (!!done && !done.submit && (!done.signedXdr || signIn)));
+  // A flow with another approval coming keeps the prompt up and shows that request when it arrives.
+  const awaitingNext = sent && !!nextStep;
+  // Nothing closes the prompt before it knows what waits: its first read, or a request resolved in it.
+  const knowsQueue = loaded || (!!lastResolved && lastResolved.id !== resolvedBeforeOpen.current);
+  const closeNow = knowsQueue && !awaitingNext && (confirmed || silent);
+  // A transaction sent and not yet confirmed: read the request again until its chain answers, then close on success.
+  const confirming = !!done && done.submit?.status === 'PENDING' && !nextStep;
+  const doneId = done?.id;
+  useEffect(() => {
+    if (!confirming || !doneId) return;
+    return startBackoffPoll(() => getClient().cosign.get(doneId, { sync: true }), CONFIRMATION_EVERY_MS);
+  }, [confirming, doneId, getClient]);
+  useEffect(() => {
+    if (!awaitingNext) return;
+    return startBackoffPoll(() => getClient().cosign.pending(), NEXT_REQUEST_EVERY_MS);
+  }, [awaitingNext, getClient]);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => {
+    if (closeNow) onCloseRef.current();
+  }, [closeNow, lastResolved?.id]);
+
+  // The quorum as this device read it from the signing provider, once per open; a bad
   // reading fails every verification so nothing is approved on it.
   const [quorumFailure, setQuorumFailure] = useState<string | null>(null);
   // Another install of the same user holds its own key: until it is added,
@@ -193,6 +212,8 @@ export function CosignModal({ nextStep = null, onClose }: CosignModalProps) {
         verification={current ? (quorumFailure ? { ok: false, reason: quorumFailure } : verification) : null}
         busy={busy}
         error={error}
+        queue={loadFailed ? 'failed' : loaded ? 'read' : 'reading'}
+        onRetryLoad={() => void load()}
         deviceNotLinked={deviceNotLinked}
         onLinkDevice={() => {
           onClose();

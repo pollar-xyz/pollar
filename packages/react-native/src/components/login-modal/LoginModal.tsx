@@ -1,4 +1,4 @@
-import { AUTH_ERROR_CODES, AuthState, WalletType } from '@pollar/core';
+import { AUTH_ERROR_CODES, AuthState } from '@pollar/core';
 import React, { useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, TouchableWithoutFeedback } from 'react-native';
 import { usePollar } from '../../context';
@@ -17,23 +17,38 @@ export function LoginModal({ onClose }: LoginModalProps) {
   const [codeInputKey, setCodeInputKey] = useState(0);
   const pendingEmail = useRef<string | null>(null);
 
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useEffect(() => {
-    return getClient().onAuthStateChange((next) => {
+    let closing: ReturnType<typeof setTimeout> | undefined;
+    const unsubscribe = getClient().onAuthStateChange((next) => {
       setAuthState(next);
       if (next.step === 'entering_email' && pendingEmail.current) {
         getClient().sendEmailCode(pendingEmail.current);
         pendingEmail.current = null;
       }
-      if (next.step === 'error' && next.errorCode === AUTH_ERROR_CODES.EMAIL_CODE_INVALID) {
+      // A code the server refused is of no use in the boxes: wrong, expired, or
+      // the one that locked the address.
+      if (
+        next.step === 'error' &&
+        (next.errorCode === AUTH_ERROR_CODES.EMAIL_CODE_INVALID ||
+          next.errorCode === AUTH_ERROR_CODES.EMAIL_CODE_EXPIRED ||
+          next.code === 'EMAIL_CODE_LOCKED')
+      ) {
         setCodeInputKey((k) => k + 1);
       }
       if (next.step === 'authenticated') {
-        setTimeout(onClose, 1000);
+        clearTimeout(closing);
+        closing = setTimeout(() => onCloseRef.current(), 1000);
       }
     });
+    return () => {
+      clearTimeout(closing);
+      unsubscribe();
+    };
   }, []);
 
-  const { theme = 'light', accentColor = '#005DB4', logoUrl, emailEnabled, embeddedWallets, providers } = styles;
+  const { theme = 'light', accentColor = '#005DB4', logoUrl, emailEnabled, providers } = styles;
 
   function handleClose() {
     setEmail('');
@@ -49,10 +64,6 @@ export function LoginModal({ onClose }: LoginModalProps) {
 
   function handleSocialLogin(provider: 'google' | 'github') {
     getClient().login({ provider });
-  }
-
-  function handleWalletConnect(type: WalletType) {
-    getClient().login({ provider: type });
   }
 
   function handleVerifyCode(code: string) {
@@ -92,7 +103,6 @@ export function LoginModal({ onClose }: LoginModalProps) {
               accentColor={accentColor}
               logoUrl={logoUrl ?? null}
               emailEnabled={!!emailEnabled}
-              embeddedWallets={!!embeddedWallets}
               providers={{
                 google: !!providers?.google,
                 discord: !!providers?.discord,
@@ -105,8 +115,6 @@ export function LoginModal({ onClose }: LoginModalProps) {
               onEmailChange={setEmail}
               onEmailSubmit={handleEmailSubmit}
               onSocialLogin={handleSocialLogin}
-              onFreighterConnect={() => handleWalletConnect(WalletType.FREIGHTER)}
-              onAlbedoConnect={() => handleWalletConnect(WalletType.ALBEDO)}
               authState={authState}
               codeInputKey={codeInputKey}
               onCodeSubmit={handleVerifyCode}

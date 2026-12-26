@@ -2,6 +2,7 @@ import { useInheritedLanguage } from '../language-context';
 import type { PollarLanguage } from '@pollar/core';
 import React from 'react';
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { hexWithAlpha } from '../color';
 import { COMMONS_COPY } from './commons-copy';
 
 // --- Shared amount field --------------------------------------------------------
@@ -30,10 +31,10 @@ interface AmountFieldProps {
 }
 
 // An unreadable chain shows a dash, never 0: a wallet that failed to load must not look empty.
-function formatAvailable(available: string | null): string {
+function formatAvailable(available: string | null, language?: string): string {
   if (available === null) return '—';
   const n = parseFloat(available);
-  return isNaN(n) ? available : n.toLocaleString(undefined, { maximumFractionDigits: 7 });
+  return isNaN(n) ? available : n.toLocaleString(language, { maximumFractionDigits: 7 });
 }
 
 export function AmountField({
@@ -66,7 +67,7 @@ export function AmountField({
         <Text style={[styles.label, { color: colors.muted }]}>{label}</Text>
         {showBalance && (
           <Text style={[styles.hint, { color: colors.muted }]} numberOfLines={1}>
-            {copy.available} {formatAvailable(available)} {unit ?? ''}
+            {copy.available} {formatAvailable(available, language)} {unit ?? ''}
           </Text>
         )}
       </View>
@@ -82,7 +83,10 @@ export function AmountField({
         />
         {showBalance && (
           <TouchableOpacity
-            style={[styles.max, { backgroundColor: `${accentColor}1A`, opacity: canMax ? 1 : 0.45 }]}
+            style={[
+              styles.max,
+              { backgroundColor: hexWithAlpha(accentColor, '1A') ?? 'transparent', opacity: canMax ? 1 : 0.45 },
+            ]}
             disabled={!canMax}
             onPress={() => (onMax ? onMax() : available && onChange(available))}
             accessibilityLabel={copy.max}

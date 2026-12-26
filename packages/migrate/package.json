@@ -1,6 +1,6 @@
 {
   "name": "@pollar/migrate",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -26,8 +26,10 @@
   "sideEffects": false,
   "scripts": {
     "build": "tsup",
+    "prepublishOnly": "npm run build",
     "dev": "tsup --watch",
     "lint": "tsc --noEmit && eslint src",
+    "test": "node ../../tests/smoke-migrate.cjs",
     "clean": "rm -rf dist"
   },
   "engines": {

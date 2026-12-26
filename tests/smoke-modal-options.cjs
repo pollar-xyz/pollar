@@ -436,8 +436,160 @@ const assetShown = () => document.querySelector('.pollar-send-asset-selector')?.
     client.destroy();
   }
 
+  // --- Card: "I am done" on an approval ends on the card, not on a spinner; the terms name no link the provider lacks ---
+  {
+    let holder = { kycStatus: 'NEEDS_ACTION', verificationLink: 'https://verify.example/x' };
+    const reads = [];
+    const provider = {
+      id: 'issuer',
+      name: 'Card',
+      available: true,
+      fundingAssets: ['USDC'],
+      supports: { freeze: false, terminate: false, physical: false, revealSecrets: false },
+    };
+    const { client } = fixture({
+      getCardProviders: async () => [provider],
+      getCardHolder: async () => holder,
+      getCardRequirements: async () => ({ steps: [], next: null, completed: 0, total: 0 }),
+      getCards: async () => {
+        reads.push('cards');
+        return [{ id: 'card-1', last4: '4242', status: 'ACTIVE', type: 'VIRTUAL', nickname: 'Travel' }];
+      },
+      getCardBalance: async () => ({ available: '0', currency: 'USD' }),
+      getCardTransactions: async () => ({ transactions: [] }),
+      listCardFundings: async () => [],
+      getCardOccupations: async () => [],
+    });
+    const ui = await mount(client);
+    await ui.open('openCardModal');
+    assert.ok(ui.button('I am done'), 'the verification is pending');
+    assert.equal(reads.length, 0);
+    holder = { kycStatus: 'APPROVED' };
+    await ui.click(ui.button('I am done'));
+    assert.deepEqual(reads, ['cards'], 'the approval reads the card');
+    assert.equal(document.querySelector('.pollar-card-modal .pollar-loading-block'), null, 'no spinner is left');
+    assert.match(document.querySelector('.pollar-card-modal').textContent, /Travel/);
+    await ui.unmount();
+    client.destroy();
+
+    // The provider's own form: its terms are named, and linked only when the provider has a page for them.
+    for (const termsUrl of [undefined, 'https://issuer.example/terms']) {
+      const second = fixture({
+        getCardProviders: async () => [{ ...provider, ...(termsUrl ? { termsUrl } : {}) }],
+        getCardHolder: async () => ({ kycStatus: 'NOT_STARTED' }),
+        getCardRequirements: async () => ({ steps: [], next: null, completed: 0, total: 0 }),
+        getCardOccupations: async () => [],
+        getUserProfile: () => null,
+      });
+      const form = await mount(second.client);
+      await form.open('openCardModal');
+      const terms = document.querySelector('.pollar-card-terms');
+      assert.ok(terms, "the provider's form shows its terms");
+      assert.doesNotMatch(terms.textContent, /demo/i, 'no demo wording');
+      assert.match(terms.textContent, /Card terms of service\.$/);
+      assert.equal(terms.querySelector('a')?.getAttribute('href') ?? null, termsUrl ?? null, 'a link only to a real page');
+      await form.unmount();
+      second.client.destroy();
+    }
+  }
+
+  // --- Card: a failed read of the steps is a load error with a retry, never "no steps" ---
+  {
+    const provider = {
+      id: 'issuer',
+      name: 'Card',
+      available: true,
+      fundingAssets: ['USDC'],
+      supports: { freeze: false, terminate: false, physical: false, revealSecrets: false },
+    };
+    const failure = (body) => Object.assign(new Error('failed'), { name: 'PollarApiError', code: body.code ?? 'failed', body });
+    let outcome = () => {
+      throw failure({ code: 'INTERNAL_SERVER_ERROR', httpStatus: 500 });
+    };
+    let reads = 0;
+    const { client } = fixture({
+      getCardProviders: async () => [provider],
+      getCardHolder: async () => null,
+      getCardRequirements: async () => {
+        reads++;
+        return outcome();
+      },
+      getCardOccupations: async () => [],
+      getUserProfile: () => null,
+    });
+    const ui = await mount(client);
+    await ui.open('openCardModal');
+    const modal = () => document.querySelector('.pollar-card-modal');
+    assert.ok(ui.button('Try again'), 'a failed read of the steps offers a retry');
+    assert.ok(modal().querySelector('.pollar-modal-error'), 'and says the card could not load');
+    assert.equal(modal().querySelector('.pollar-loading-block'), null, 'with no spinner beside the error');
+    assert.equal(
+      modal().querySelectorAll('.pollar-btn-primary').length,
+      1,
+      'the sign-up is not offered while the steps are unknown',
+    );
+    const next = { type: 'FORM', optionId: 'form-1', position: 1, completed: 0, total: 1 };
+    const steps = [{ position: 1, type: 'FORM', optionIds: ['form-1'], completed: false }];
+    outcome = () => ({ cardProviderId: 'issuer', steps, next, completed: 0, total: 1 });
+    await ui.click(ui.button('Try again'));
+    assert.equal(reads, 2, 'the retry reads the steps again');
+    assert.equal(ui.button('Try again') ?? null, null);
+    assert.match(modal().textContent, /0 of 1 step done/, 'the steps the read answered are shown');
+    await ui.unmount();
+    client.destroy();
+
+    // A server without the steps route (a 404 that names no code) has no steps: the modal goes on.
+    const old = fixture({
+      getCardProviders: async () => [provider],
+      getCardHolder: async () => null,
+      getCardRequirements: async () => {
+        throw failure({ httpStatus: 404 });
+      },
+      getCardOccupations: async () => [],
+      getUserProfile: () => null,
+    });
+    const second = await mount(old.client);
+    await second.open('openCardModal');
+    assert.equal(second.button('Try again') ?? null, null, 'no route for the steps is not a failure');
+    assert.equal(modal().querySelector('.pollar-modal-error'), null);
+    assert.equal(modal().querySelector('.pollar-loading-block'), null);
+    await second.unmount();
+    old.client.destroy();
+  }
+
+  // --- Earn: a balance that could not be read blocks the deposit; one not read yet does not ---
+  {
+    const unreadable = balances.map((b) => (b.code === 'USDC' ? { ...b, balance: null, available: null } : b));
+    const { client } = fixture();
+    client.onWalletBalanceStateChange = (cb) => {
+      cb({ step: 'loaded', data: { balances: unreadable } });
+      return () => {};
+    };
+    const ui = await mount(client);
+    await ui.open('openEarnModal', { provider: 'blend', opportunityId: 'pool-a', tab: 'deposit', amount: '5' });
+    const submit = () => document.querySelector('.pollar-modal-actions .pollar-btn-primary');
+    assert.equal(submit().disabled, true, 'a deposit against a balance nobody could read is blocked');
+    assert.match(document.body.textContent, /Balance unavailable/);
+    await ui.open('openEarnModal', { provider: 'blend', opportunityId: 'pool-a', tab: 'withdraw', amount: '5' });
+    assert.doesNotMatch(document.body.textContent, /Balance unavailable/, 'a withdrawal does not read the wallet balance');
+    await ui.unmount();
+    client.destroy();
+
+    const pending = fixture();
+    pending.client.onWalletBalanceStateChange = (cb) => {
+      cb({ step: 'loading' });
+      return () => {};
+    };
+    const waiting = await mount(pending.client);
+    await waiting.open('openEarnModal', { provider: 'blend', opportunityId: 'pool-a', tab: 'deposit', amount: '5' });
+    assert.equal(submit().disabled, false, 'a balance not read yet blocks nothing');
+    assert.doesNotMatch(document.body.textContent, /Balance unavailable/);
+    await waiting.unmount();
+    pending.client.destroy();
+  }
+
   console.log(
-    'Modal options: send (prefill, fallback, reset, onSuccess once), earn (provider, opportunity, tab, amount, fallback), receive and history (chain, fallback), swap (assets, late catalog, amount), Solana earn (network, APY after fees, actions), swap toward Polygon (destination, fees, delivery), card (fund panel, onFunded) passed.',
+    'Modal options: send (prefill, fallback, reset, onSuccess once), earn (provider, opportunity, tab, amount, fallback), receive and history (chain, fallback), swap (assets, late catalog, amount), Solana earn (network, APY after fees, actions), swap toward Polygon (destination, fees, delivery), card (fund panel, onFunded, an approval that ends on the card, terms without a placeholder link, a failed read of the steps), earn against an unreadable balance passed.',
   );
 })().catch((error) => {
   console.error(error);

@@ -7,8 +7,8 @@ import type { PollarPersistedSession, WalletProvisioning } from '../types';
  *
  * Compared to the full `/auth/login` response:
  *   - `data.{mail,first_name,last_name,avatar,providers}` is dropped - that
- *     PII is held in memory only on `PollarClient`, fetched from
- *     `/applications/config` after auth.
+ *     PII is held in memory only on `PollarClient`, read from the login
+ *     answer and from `/auth/session/resume`.
  *   - All string fields are length-bounded as defense-in-depth: even though
  *     JWT/UUID/Stellar-pubkey shapes are bounded by their own grammars,
  *     bounding here catches hostile or buggy inputs before they hit downstream.
@@ -264,6 +264,10 @@ function isValidWallet(value: unknown, label: string, logger: PollarLogger): boo
     logger.debug(`[PollarClient:session] Invalid session — ${label}.existsOnStellar must be boolean if present`);
     return false;
   }
+  if (w['unfunded'] !== undefined && typeof w['unfunded'] !== 'boolean') {
+    logger.debug(`[PollarClient:session] Invalid session — ${label}.unfunded must be boolean if present`);
+    return false;
+  }
   if (w['provisioning'] !== undefined && !isWalletProvisioning(w['provisioning'])) {
     logger.debug(
       `[PollarClient:session] Invalid session — ${label}.provisioning must be READY|CREATING|FAILED|NONE if present`,
@@ -293,7 +297,7 @@ export async function readStorage(
     const session = JSON.parse(raw) as unknown;
     // Migrate sessions persisted by older SDKs (<=0.8.x): they stored the wallet
     // address under the legacy `publicKey` key, and persisted the old wire type
-    // `'custodial'` (the wire now emits `'internal'` directly). Backfill
+    // `'custodial'` (the wire emits `'internal'`). Backfill
     // `address` and remap the type so they pass validation and survive the
     // upgrade instead of forcing a re-login.
     if (typeof session === 'object' && session !== null) {
@@ -315,11 +319,8 @@ export async function readStorage(
       logger.warn('[PollarClient:session] Stored session is invalid — ignoring it (left in storage)');
       return null;
     }
-    if (session.token.expiresAt * 1000 < Date.now()) {
-      // AT expired - keep the session row so we can attempt /refresh; the
-      // caller's refresh path will clear if refresh itself fails.
-      return session;
-    }
+    // A session whose access token expired is returned too: the caller renews
+    // it with `/auth/refresh`, and clears it only if that fails.
     return session;
   } catch (error) {
     // Same reasoning as the invalid-session branch: never delete a shared row we

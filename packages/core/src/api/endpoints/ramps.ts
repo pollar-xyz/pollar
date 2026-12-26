@@ -1,4 +1,6 @@
 import { abortError, throwIfAborted } from '../../lib/abort';
+import { serverNow } from '../../lib/server-clock';
+import { rampOrderStopped } from '../../ramps/order-state';
 import type { PollarApiClient } from '../client';
 import type {
   RampDirection,
@@ -71,16 +73,15 @@ export async function getRampOrder(api: PollarApiClient, id: string): Promise<Ra
   return data.content;
 }
 
+// The server waits on the provider for up to 8s before answering, too close to the
+// 10s default; this call gets a longer budget, like the vendor calls of a requirement.
+const CHECK_TIMEOUT_MS = 30_000;
+
 /**
  * POST /ramps/orders/{id}/check: for a user who says they paid, asks the provider
  * about the fiat payment now instead of at the next recheck (at most once every
  * 10 seconds per order), and answers the order after it.
- *
- * The server waits on the provider for up to 8s before answering, too close to the
- * 10s default; this call gets a longer budget, like the vendor calls of a requirement.
  */
-const CHECK_TIMEOUT_MS = 30_000;
-
 export async function checkRampOrder(api: PollarApiClient, id: string): Promise<RampOrder> {
   const { data, error } = await api.POST('/ramps/orders/{id}/check', {
     params: { path: { id } },
@@ -112,7 +113,7 @@ export async function cancelRampOrder(api: PollarApiClient, id: string): Promise
 
 /**
  * POST /ramps/wallets/{chain}: sets up the user's wallet on a chain a route passes
- * through, with `devicePublicKey` as its Turnkey wallet's first credential.
+ * through, with `devicePublicKey` as its co-signed or self-custody wallet's first credential.
  */
 export async function setUpRampWallet(
   api: PollarApiClient,
@@ -124,7 +125,10 @@ export async function setUpRampWallet(
   return data.content;
 }
 
-/** GET /ramps/orders: the user's orders, newest first; `pending: 'true'` keeps the ones waiting on the user. */
+/**
+ * GET /ramps/orders: the user's orders, newest first; `pending: 'true'` keeps the ones waiting on the user,
+ * `open: 'true'` every one not final yet.
+ */
 export async function listRampOrders(api: PollarApiClient, query: Partial<RampOrdersQuery> = {}): Promise<RampOrdersPage> {
   const { data, error } = await api.GET('/ramps/orders', { params: { query: query as RampOrdersQuery } });
   if (!data?.content || error) throw rampApiError(error, 'Failed to list ramp orders');
@@ -137,19 +141,25 @@ export async function submitRampLegSignature(
   id: string,
   index: number,
   body: { actionId: string; signedPayload: string },
+  opts?: { timeoutMs?: number },
 ): Promise<RampOrder> {
   const { data, error } = await api.POST('/ramps/orders/{id}/legs/{index}/signature', {
     params: { path: { id, index } },
     body,
+    // The server runs the leg inline (sign, submit, the provider's own call) before it answers.
+    ...(opts?.timeoutMs !== undefined ? { headers: { 'x-pollar-timeout-ms': String(opts.timeoutMs) } } : {}),
   });
   if (!data?.content || error) throw rampApiError(error, 'Failed to submit the ramp signature');
   return data.content;
 }
 
-const FINAL_STATES = ['completed', 'failed', 'refunded'];
-
 function delay(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
+    // A signal already aborted never fires its event: the wait would run to its end.
+    if (signal?.aborted) {
+      reject(abortError());
+      return;
+    }
     const timer = setTimeout(() => {
       signal?.removeEventListener('abort', onAbort);
       resolve();
@@ -162,17 +172,36 @@ function delay(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-/** True once the order no longer moves: a final state, or the server stopped suggesting a next read. */
+/**
+ * True once the order no longer moves: a final state, or the server stopped suggesting a next read.
+ * An order whose legs are all done is about to close and is still read until its state says so.
+ */
 export function isRampOrderSettled(order: RampOrder): boolean {
-  return FINAL_STATES.includes(order.state) || order.nextPollAfter === null;
+  return rampOrderStopped(order);
 }
 
 /** The longest wait between reads while the API keeps failing. */
 const POLL_BACKOFF_MAX_MS = 60_000;
+/**
+ * The least wait between reads of an order that has waited on the user this long without changing, longest first. An
+ * approval or a payment the user left can wait for days, and the server asks for a read every few seconds all along.
+ */
+const USER_WAIT_SLOWDOWN = [
+  { afterMs: 60 * 60_000, waitMs: 60_000 },
+  { afterMs: 10 * 60_000, waitMs: 30_000 },
+] as const;
+
+/** The order as it stands, without when to read it next: two reads of an order that did not move compare equal. */
+function orderSnapshot(order: RampOrder): string {
+  return JSON.stringify({ ...order, nextPollAfter: null });
+}
 
 /**
  * Reads the order at the pace the server suggests (`nextPollAfter`) until `until`
- * holds (by default, until it settles). `onUpdate` sees every read. A failed read
+ * holds (by default, until it settles). `onUpdate` sees every read. An order that
+ * waits on the user (`pendingAction`) and has not changed for 10 minutes is read
+ * at most every 30 seconds, and after an hour every minute; any change goes back
+ * to the server's pace. A failed read
  * (the network, a 5xx while the API deploys, a 401 while the session renews) is
  * reported to `onError` and read again after a second, each wait twice the last up to a minute;
  * only an order that no longer exists for this user ends the polling, thrown.
@@ -190,6 +219,8 @@ export async function pollRampOrder(
   const until = opts.until ?? isRampOrderSettled;
   let waitMs = 5_000;
   let failedWaitMs = 0;
+  let snapshot: string | null = null;
+  let unchangedSince = Date.now();
   for (;;) {
     throwIfAborted(opts.signal);
     let order: RampOrder | null = null;
@@ -199,11 +230,23 @@ export async function pollRampOrder(
       if (error instanceof PollarApiError && error.code === 'SDK_RAMPS_TX_NOT_FOUND') throw error;
       opts.onError?.(error);
     }
+    // The read does not take the signal: a caller that stopped while it was out hears nothing more of it.
+    throwIfAborted(opts.signal);
     if (order) {
       failedWaitMs = 0;
       opts.onUpdate?.(order);
       if (until(order) || isRampOrderSettled(order)) return order;
-      waitMs = Math.max(1_000, Date.parse(order.nextPollAfter ?? '') - Date.now() || 5_000);
+      waitMs = Math.max(1_000, Date.parse(order.nextPollAfter ?? '') - serverNow() || 5_000);
+      const current = orderSnapshot(order);
+      if (current !== snapshot) {
+        snapshot = current;
+        unchangedSince = Date.now();
+      }
+      if (order.pendingAction) {
+        const unchangedMs = Date.now() - unchangedSince;
+        const slower = USER_WAIT_SLOWDOWN.find((step) => unchangedMs >= step.afterMs);
+        if (slower) waitMs = Math.max(waitMs, slower.waitMs);
+      }
     } else {
       failedWaitMs = Math.min(POLL_BACKOFF_MAX_MS, failedWaitMs ? failedWaitMs * 2 : 1_000);
     }

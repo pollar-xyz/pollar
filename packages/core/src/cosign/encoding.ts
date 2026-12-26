@@ -2,10 +2,10 @@ import { base64urlDecode, base64urlEncode } from '../lib/base64url';
 import type { PublicEcJwk } from '../keys/types';
 
 /**
- * Byte-level helpers for the Turnkey API-key credential the device key plays:
+ * Byte-level helpers for the API-key credential the device key plays:
  * the public key in SEC1 compressed form and the signature in DER, which is
- * what a Turnkey stamp carries. Kept dependency-free so the SDK ships no
- * `@turnkey/*` package.
+ * what a signing-provider stamp carries. Dependency-free: the device's vote
+ * needs no package of the signing provider (only wallet recovery loads one).
  */
 
 const HEX = '0123456789abcdef';
@@ -18,6 +18,7 @@ export function bytesToHex(bytes: Uint8Array): string {
 
 export function hexToBytes(hex: string): Uint8Array {
   if (hex.length % 2 !== 0) throw new Error('hex string has an odd length');
+  if (!/^[0-9a-fA-F]*$/.test(hex)) throw new Error('hex string has a character that is not hex');
   const out = new Uint8Array(hex.length / 2);
   for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
   return out;
@@ -66,7 +67,7 @@ export function rawSignatureToDer(raw: Uint8Array): Uint8Array {
   return out;
 }
 
-/** The `X-Stamp` header value Turnkey expects: base64url of the stamp JSON. */
+/** The `X-Stamp` header value the signing provider expects: base64url of the stamp JSON. */
 export function encodeStamp(stamp: { publicKey: string; scheme: string; signature: string }): string {
   return base64urlEncode(new TextEncoder().encode(JSON.stringify(stamp)));
 }

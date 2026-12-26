@@ -1,11 +1,11 @@
 # ADR 0001: Ramp API, adapter contract, and transaction lifecycle
 
 - **Status:** Proposed — not a description of released functionality.
-- **Date:** 2026-09-28. **Owner:** Developer A (DEV-6 assignee: Addis).
+- **Date:** 2026-09-28. **Owner:** Developer A.
 - **Reviewers:** Developer B and DevOps; reviews pending.
 - **Decision inputs:** completed DEV-5 audit, informed by DEV-3 product requirements. Early findings support drafting; final agreement requires the completed audit.
 - **Checkpoint:** 2026-10-02; estimate: three total focused person-days.
-- **Tracking:** [DEV-6](https://plane.pollar.dev/pollar-dev/browse/DEV-6/).
+- **Tracking:** DEV-6.
 
 ## 1. Context and implementation boundary
 
@@ -545,7 +545,7 @@ Record review date, reviewer, feedback, and resolution here when actually receiv
 
 Additive evolution preserves installed clients but temporarily carries two state representations and requires controlled ownership of writes. A new v2-only API was rejected for this phase because it would force client migration before the common orchestration is usable. A universal sequential state ladder was rejected because withdrawal settlement may precede fiat payout. Provider-specific handler branches and a mandatory adapter base class were rejected in favor of capability-based interfaces and shared orchestration. Silent repricing was rejected because displayed terms must authorize the payment actually executed.
 
-Source locations inspected in the platform baseline: `apps/sdk-api/src/schemas/ramps.schemas.ts`, `routes/v1/ramps.routes.ts`, `controllers/ramps.controller.ts`, `services/ramps.service.ts`, provider services, `packages/shared/src/lib/ramp-capabilities.ts`, and `packages/db-main` schema/repository. Public SDK references: [generated API types](../../packages/core/src/api/schema.d.ts), [ramp type aliases](../../packages/core/src/types.ts), and [endpoint wrappers](../../packages/core/src/api/endpoints/ramps.ts). The public [Ramps API reference](../../packages/core/README.md#ramps-sep-24) remains the reference for currently exposed methods.
+Source locations inspected in the platform baseline: `apps/sdk-api/src/schemas/ramps.schemas.ts`, `routes/v1/ramps.routes.ts`, `controllers/ramps.controller.ts`, `services/ramps.service.ts`, provider services, `packages/shared/src/lib/ramp-capabilities.ts`, and `packages/db-main` schema/repository. Public SDK references: [generated API types](../../packages/core/src/api/schema.d.ts), [ramp type aliases](../../packages/core/src/types.ts), and [endpoint wrappers](../../packages/core/src/api/endpoints/ramps.ts). The public [Ramps API reference](../../packages/core/README.md#ramps) remains the reference for currently exposed methods.
 
 ## DEV-8 implementation alignment (2026-10-06)
 

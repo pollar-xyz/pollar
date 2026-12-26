@@ -6,12 +6,21 @@ import type { OnStorageDegrade, Storage } from './storage/types';
 import type { VisibilityProvider } from './visibility/types';
 import { WalletAdapter, WalletId } from './wallets';
 import { stringField } from './api/error-fields';
-import type { AuthEntrySignerOptions, Sep43AuthEntrySigner } from './stellar/auth-entry-signer';
+import type { AuthEntrySignerDeps, AuthEntrySignerOptions, Sep43AuthEntrySigner } from './stellar/auth-entry-signer';
 
 export type PollarApplicationConfigResponse =
   pollarPaths['/auth/login']['post']['responses'][200]['content']['application/json'];
 /** Full `/auth/login` response shape - used in transit but NOT persisted. */
 export type PollarApplicationConfigContent = PollarApplicationConfigResponse['content'];
+
+/**
+ * How far along a platform-managed Stellar wallet is in its on-chain setup.
+ *
+ * Only the ACCOUNT is described. Trustlines are added incrementally over an
+ * app's life, so a wallet does not leave READY because a token was enabled
+ * yesterday - per-asset state is `getAssets()`.
+ */
+export type WalletProvisioning = 'READY' | 'CREATING' | 'FAILED' | 'NONE';
 
 /**
  * One persisted wallet. Shared by the session's back-compat `wallet` field and
@@ -23,22 +32,13 @@ export type PollarApplicationConfigContent = PollarApplicationConfigResponse['co
  *   - 'external' -> user-connected wallet (Freighter/Albedo)
  * `address` is the on-chain address for every type.
  */
-/**
- * How far along a platform-managed Stellar wallet is in its on-chain setup.
- *
- * Only the ACCOUNT is described. Trustlines are added incrementally over an
- * app's life, so a wallet does not leave READY because a token was enabled
- * yesterday - per-asset state is `getAssets()`.
- */
-export type WalletProvisioning = 'READY' | 'CREATING' | 'FAILED' | 'NONE';
-
 export interface PollarPersistedWallet {
   type: 'internal' | 'smart' | 'external';
   // The login method, 1:1 with `type` (fixed at account creation server-side):
   //   internal -> 'email' | 'google' | 'github' | 'oidc'
   //   smart    -> 'passkey'
   //   external -> 'wallet'
-  // Optional: sessions minted by sdk-api < this change won't carry it. For
+  // Optional: a session persisted by an older SDK may lack it. For
   // external wallets the specific on-chain adapter id (freighter/albedo) is
   // exposed separately via `getWallet().provider`, not here.
   provider?: string;
@@ -49,13 +49,19 @@ export interface PollarPersistedWallet {
   chain?: WalletChain;
   existsOnStellar?: boolean;
   // Where the platform-managed Stellar account stands in its on-chain setup.
-  // Present only on that wallet, and only from sdk-api v2 onward.
+  // Present only on that wallet.
   //   READY    -> on the ledger; operations are accepted
   //   CREATING -> queued or in flight; operations are refused for now
-  //   FAILED   -> retried to exhaustion; the next login or resume tries again
+  //   FAILED   -> retried to exhaustion; the next login or resume tries again.
+  //               With `unfunded`, nothing failed: see below
   //   NONE     -> no wallet yet (`address` is null): the app creates wallets on
   //               demand, see PollarClient.createWallet()
   provisioning?: WalletProvisioning;
+  // True, next to `provisioning: 'FAILED'`, on a wallet whose account is off the
+  // ledger because the app funds its wallets itself and has not funded this one.
+  // Signing in again changes nothing; the app's server funds it. Absent otherwise,
+  // and on a session stored by an SDK or answered by a server that does not send it.
+  unfunded?: boolean;
   // The app's funding policy: IMMEDIATE = Pollar funds/creates the account at
   // onboarding; DEFERRED = left to the app. Lets the UI decide whether to offer
   // on-chain account creation. Optional: older sessions omit it.
@@ -119,14 +125,15 @@ export type PollarAuthMethod = 'email' | 'google' | 'github' | 'oidc';
 
 /**
  * The authenticated user's wallet, as a discriminated union over `custody`.
- * Every authenticated session has exactly one wallet whose custody is fixed at
- * account creation, so `custody` strictly determines the shape of `provider`:
+ * A session holds one wallet per chain the app enabled, or none yet when the
+ * app creates wallets on demand. A wallet's custody is fixed when it is
+ * created, so `custody` strictly determines the shape of `provider`:
  *
  *   - `internal` (platform-managed G-address) -> `provider` is the login
  *     method, or `null` if the session predates provider tracking server-side.
  *   - `smart` (passkey Soroban C-address) -> `provider` is always `'passkey'`.
  *   - `external` (user-connected wallet) -> `provider` is the on-chain adapter
- *     id (`'freighter'`, `'albedo'`, ...), or `null` when no adapter is resolved
+ *     id (`'freighter-native'`, `'albedo-native'`, ...), or `null` when no adapter is resolved
  *     (e.g. a restored session whose adapter could not be re-attached).
  *
  * Obtained via {@link PollarClient.getWallet} (the Stellar wallet) or
@@ -157,6 +164,8 @@ export type WalletInfo =
       chain?: WalletChain;
       existsOnStellar?: boolean;
       provisioning?: WalletProvisioning;
+      /** With `provisioning: 'FAILED'`: the account waits for the app to fund it, and nothing failed. */
+      unfunded?: boolean;
       fundingMode?: 'IMMEDIATE' | 'DEFERRED';
       rail?: boolean;
     }
@@ -167,6 +176,8 @@ export type WalletInfo =
       chain?: WalletChain;
       existsOnStellar?: boolean;
       provisioning?: WalletProvisioning;
+      /** With `provisioning: 'FAILED'`: the account waits for the app to fund it, and nothing failed. */
+      unfunded?: boolean;
       fundingMode?: 'IMMEDIATE' | 'DEFERRED';
       rail?: boolean;
     }
@@ -177,6 +188,8 @@ export type WalletInfo =
       chain?: WalletChain;
       existsOnStellar?: boolean;
       provisioning?: WalletProvisioning;
+      /** With `provisioning: 'FAILED'`: the account waits for the app to fund it, and nothing failed. */
+      unfunded?: boolean;
       fundingMode?: 'IMMEDIATE' | 'DEFERRED';
       rail?: boolean;
     };
@@ -203,6 +216,10 @@ export interface PollarSupportContact {
 }
 
 export interface PollarClientConfig {
+  /**
+   * @deprecated Not needed: the network is the API key's (`pub_mainnet_...` or `pub_testnet_...`), confirmed by the
+   * application config when it loads. A value passed here still wins over both.
+   */
   stellarNetwork?: StellarNetwork;
   baseUrl?: string;
   apiKey: string;
@@ -264,11 +281,22 @@ export interface PollarClientConfig {
   loginTimeoutMs?: number;
   /**
    * Automatic retry with backoff for idempotent, transient-failure SDK HTTP
-   * (token refresh + GETs), to absorb a single dropped request before surfacing
+   * (GET and HEAD requests), to absorb a single dropped request before surfacing
    * an error. Only transport failures retry; an HTTP response is never retried.
    * Defaults to `{ attempts: 2, baseDelayMs: 300 }`. See {@link PollarRetryConfig}.
    */
   retry?: PollarRetryConfig;
+  /**
+   * The `fetch` every request of this client goes out through: the Pollar API,
+   * the login status polling and the co-signing recovery. Defaults to the
+   * global `fetch`, looked up on each request.
+   *
+   * Its responses must be instances of the global `Response`, which the SDK's
+   * HTTP layer checks. Expo replaces the global `fetch` with `expo/fetch`,
+   * whose responses are not: on Expo, pass one whose responses are, such as
+   * React Native's own `whatwg-fetch` implementation.
+   */
+  fetch?: typeof fetch;
   /**
    * Pluggable DPoP key manager. Defaults to `defaultKeyManager(storage,
    * apiKey)`: WebCrypto in browsers, `@noble/curves` in RN.
@@ -368,33 +396,42 @@ export interface PollarClientConfig {
    */
   passkeySign?: PasskeySigner;
   /**
-   * The device key of a Turnkey co-signed wallet. Defaults to a second
+   * The device key of a co-signed wallet. Defaults to a second
    * `defaultKeyManager` under the `cosign` namespace, kept across logouts so
    * the user's vote survives signing out. Pass your own to hold it in
    * hardware-backed storage.
    */
   cosignKeyManager?: KeyManager;
   /**
-   * The passkey ceremonies a Turnkey wallet's recovery uses (add a passkey,
+   * The passkey ceremonies a co-signed or self-custody wallet's recovery uses (add a passkey,
    * recover with one). Injected by `@pollar/react` with the browser's
    * WebAuthn; a React Native app passes its own, or the passkey methods of
    * `client.cosign.recovery` are unavailable.
    */
   recoveryPasskey?: RecoveryPasskeyCeremony;
   /**
-   * How a signing call treats the user, whatever the wallet's custody.
+   * How a signing call treats the user, for every wallet but the two
+   * exceptions below.
    * `'prompt'` shows the transaction and waits for the user before any
    * signature; `@pollar/react` renders the prompt, a headless app subscribes
    * with `onConfirmationRequest`. `{ window }`: a confirmed signature opens a
    * window of `seconds` in which the next ones, up to `maxUsd` in total, sign
-   * without asking; a signature whose USD value the SDK cannot read (anything
-   * but a payment it builds) always asks. `'auto'` signs without a prompt.
+   * without asking; a signature whose USD value the SDK cannot read (a raw
+   * transaction, a swap, a contract call) always asks. `'auto'` signs without a
+   * prompt.
    *
    * Unset, the app's dashboard setting applies, and that defaults to
    * `'prompt'`. Set, the stricter of this and the dashboard setting applies.
    * A ramp leg always asks, whatever the policy, except a provider's sign-in,
-   * which moves nothing: `'auto'` approves it (`autoApproveSignIn`). The same
-   * code works on testnet and mainnet.
+   * which moves nothing: `'auto'` approves it (`autoApproveSignIn`). Showing
+   * the wallet's recovery phrase (`cosign.recovery.exportWallet`) always asks
+   * too. The same code works on testnet and mainnet.
+   *
+   * Two signatures do not pass through it. A smart (passkey) wallet's send is
+   * confirmed by the passkey prompt of the device, which is the signature
+   * itself. A SEP-10 challenge (`stellar.sep10.sign`) proves the account to a
+   * verifier and moves nothing: the backend refuses one the network could
+   * accept as a transaction, and an external wallet shows it in its own prompt.
    */
   confirmation?: ConfirmationPolicy;
   /**
@@ -411,12 +448,18 @@ export type ConfirmationPolicy = 'auto' | 'prompt' | { window: { seconds: number
 /** What a signing call is about to do, shown to the user under `confirmation: 'prompt'`. */
 export interface ConfirmationRequest {
   id: string;
-  kind: 'sign' | 'sign_and_send' | 'build_sign_submit' | 'sign_auth_entry';
+  /**
+   * `sign_message`: a SEP-53 message, in `message`. `export_wallet`: the wallet's recovery phrase is about to be
+   * shown; it signs nothing, and it asks under every policy.
+   */
+  kind: 'sign' | 'sign_and_send' | 'build_sign_submit' | 'sign_auth_entry' | 'sign_message' | 'export_wallet';
   network: 'STELLAR' | 'SOLANA' | 'POLYGON' | 'HEDERA';
   /** The unsigned Stellar envelope, when the call carries one. */
   unsignedXdr?: string;
   /** `sign_auth_entry`: the unsigned Soroban authorization entry (base64 XDR). */
   authEntryXdr?: string;
+  /** `sign_message`: the text the wallet signs. */
+  message?: string;
   /** The build this signature completes, when the client built it. */
   buildData?: TxBuildContent;
   operation?: string;
@@ -430,7 +473,7 @@ export interface PendingConfirmation extends ConfirmationRequest {
   reject: () => void;
 }
 
-// --- Turnkey co-signed wallets (client.cosign.*) --------------------------------
+// --- Co-signed wallets (client.cosign.*) ---------------------------------------
 
 /** A signing activity Pollar opened on the user's co-signed wallet. */
 export type CosignRequest =
@@ -448,15 +491,16 @@ export type CosignPendingContent = pollarPaths['/tx/sign']['post']['responses'][
 
 /**
  * Whether the user's Stellar wallet, one Pollar custodies, has to move to
- * Turnkey because the app's wallets live there, and where the move stands.
+ * a co-signed or self-custody wallet because the app's wallets are co-signed or self-custody,
+ * and where the move stands.
  */
 export type CustodyMigrationState =
   pollarPaths['/cosign/custody/migration']['get']['responses'][200]['content']['application/json']['content'];
 
-/** A chain whose custodial wallet can move to Turnkey. */
+/** A chain whose custodial wallet can move to a co-signed or self-custody wallet. */
 export type CustodyMigrationChain = CustodyMigrationState['wallets'][number]['chain'];
 
-/** Whether the user's Turnkey wallet can be recovered without this device, and the methods it has. */
+/** Whether the user's co-signed or self-custody wallet can be recovered without this device, and the methods it has. */
 export type RecoveryState = pollarPaths['/cosign/recovery']['get']['responses'][200]['content']['application/json']['content'];
 
 /**
@@ -488,7 +532,7 @@ export interface CosignState {
   lastResolved?: CosignRequest;
 }
 
-/** The Turnkey request a device submits to propose a co-signed request, built from what it verified. */
+/** The signing request a device submits to propose a co-signed request, built from what it verified. */
 export interface CosignProposal {
   path: Extract<
     CosignRelayPath,
@@ -498,10 +542,20 @@ export interface CosignProposal {
 }
 
 export type CosignVerification =
-  | { ok: true; localHash: string; proposal: CosignProposal }
+  | {
+      ok: true;
+      localHash: string;
+      proposal: CosignProposal;
+      /**
+       * The payload matches its hash, but the device could not read all of it against the request (a contract call,
+       * an operation it does not read, more moved than the request describes, a Solana CCTP burn whose request does
+       * not state who may relay it or its fee ceiling): its summary may not be all it does.
+       */
+      partial?: boolean;
+    }
   | { ok: false; reason: string; localHash?: string };
 
-/** The custody of the user's Turnkey wallet: co-signed (2-of-2 with Pollar's approver) or self-custody (1-of-1). */
+/** The custody of the user's co-signed or self-custody wallet: co-signed (2-of-2 with Pollar's approver) or self-custody (1-of-1). */
 export type CosignCustody = NonNullable<CosignDevicesContent['custody']>;
 
 export type CosignQuorumReport =
@@ -619,7 +673,7 @@ export type TxSignAndSendBody = NonNullable<
 >['content']['application/json'];
 export type TxSignSendResponse = pollarPaths['/tx/sign-and-send']['post']['responses'][200]['content']['application/json'];
 
-// --- Split flow (new in v0.7.2) -----------------------------------------------
+// --- Split flow ---------------------------------------------------------------
 
 export type TxSignBody = NonNullable<pollarPaths['/tx/sign']['post']['requestBody']>['content']['application/json'];
 export type TxSignResponse = pollarPaths['/tx/sign']['post']['responses'][200]['content']['application/json'];
@@ -796,7 +850,7 @@ export type BuildOutcome =
 
 export type SignOutcome =
   | { status: 'signed'; signedXdr: string; submissionToken?: string; expiresAt?: number; sponsored?: boolean }
-  // A co-signed (Turnkey) wallet: no signature exists until the user's device
+  // A co-signed wallet: no signature exists until the user's device
   // votes. The request is what `client.cosign.approve()` takes.
   | { status: 'cosign_pending'; request: CosignRequest }
   | { status: 'error'; details?: string; code?: string; message?: string };
@@ -808,7 +862,7 @@ export type SignOutcome =
  */
 export type SignAuthEntryOutcome =
   | { status: 'signed'; signedAuthEntry: string }
-  // A co-signed (Turnkey) wallet with `cosignManual`, or a vote Turnkey has not
+  // A co-signed wallet with `cosignManual`, or a vote the signing provider has not
   // settled yet: the request is what `client.cosign.approve()` takes.
   | { status: 'cosign_pending'; request: CosignRequest }
   | { status: 'error'; details?: string; code?: string };
@@ -823,6 +877,9 @@ export type SignAuthEntryOutcome =
  */
 export type StellarMessageProof =
   | { status: 'signed'; signature: string; signerAddress: string; scheme: 'sep53' }
+  // A co-signed wallet with `cosignManual`, or a vote the signing provider has not
+  // settled yet: the request is what `client.cosign.approve()` takes.
+  | { status: 'cosign_pending'; request: CosignRequest }
   | { status: 'error'; details?: string; code?: string };
 
 /** Input to {@link StellarSepApi.sep10}.sign - a verifier-issued SEP-10 challenge. */
@@ -838,6 +895,9 @@ export interface Sep10SignParams {
 /** Result of {@link StellarSepApi.sep10}.sign - the challenge with the user's signature. */
 export type Sep10Proof =
   | { status: 'signed'; signedXdr: string; signerAddress: string }
+  // A co-signed wallet with `cosignManual`, or a vote the signing provider has not
+  // settled yet: the request is what `client.cosign.approve()` takes.
+  | { status: 'cosign_pending'; request: CosignRequest }
   | { status: 'error'; details?: string; code?: string };
 
 /**
@@ -860,7 +920,7 @@ export interface StellarSepApi {
   authEntrySigner(options?: AuthEntrySignerOptions): Sep43AuthEntrySigner;
 }
 
-export type { AuthEntrySignerOptions, Sep43AuthEntrySigner };
+export type { AuthEntrySignerDeps, AuthEntrySignerOptions, Sep43AuthEntrySigner };
 
 /** Solana-only calls (`client.solana`). */
 export interface SolanaApi {
@@ -906,6 +966,8 @@ export type SendPaymentParams =
       amount: string;
       asset: { type: 'native' } | { type: 'credit_alphanum4' | 'credit_alphanum12'; code: string; issuer: string };
       options?: TxBuildBody['options'];
+      /** Names this one payment: a retry with the same key returns the payment already sent. */
+      idempotencyKey?: string;
     }
   | {
       chain: 'SOLANA';
@@ -915,6 +977,8 @@ export type SendPaymentParams =
       /** Omit for native SOL; otherwise the SPL mint to transfer. */
       mint?: string | null;
       options?: undefined;
+      /** Names this one payment: a retry with the same key returns the transfer already sent. */
+      idempotencyKey?: string;
     }
   | {
       chain: 'POLYGON';
@@ -924,6 +988,8 @@ export type SendPaymentParams =
       /** Omit for native POL; otherwise the ERC-20 contract to transfer (named `mint` like Solana's). */
       mint?: string | null;
       options?: undefined;
+      /** Names this one payment: a retry with the same key returns the transfer already sent. */
+      idempotencyKey?: string;
     }
   | {
       chain: 'HEDERA';
@@ -934,6 +1000,8 @@ export type SendPaymentParams =
       /** Omit for HBAR; otherwise the HTS token id (`0.0.N`) to transfer (named `mint` like Solana's). */
       mint?: string | null;
       options?: undefined;
+      /** Names this one payment: a retry with the same key returns the transfer already sent. */
+      idempotencyKey?: string;
     };
 
 export type SubmitOutcome =
@@ -1121,13 +1189,18 @@ export function isTransientFailure(err: unknown): boolean {
  */
 export const WALLET_NOT_READY_CODE = 'SDK_WALLET_NOT_READY';
 
+/** The `reason` of that refusal for a wallet whose app funds its wallets itself and has not funded this one. */
+export const WALLET_UNFUNDED_REASON = 'unfunded';
+
 /**
  * True when a failure is "the wallet is still being prepared".
  *
  * Accepts either a thrown {@link PollarApiError} or a returned transaction
  * outcome, since the tx methods report failures as a value rather than throwing.
  * The right response is to wait - {@link PollarClient.onWalletStateChange} fires
- * when the account lands - not to retry immediately.
+ * when the account lands - not to retry immediately. A transaction outcome whose
+ * `details` is `'unfunded'` is the other case: the app funds its wallets itself and
+ * has not funded this one, so waiting on the client changes nothing.
  */
 export function isWalletNotReady(errorOrOutcome: unknown): boolean {
   return stringField(errorOrOutcome, 'code') === WALLET_NOT_READY_CODE;
@@ -1158,11 +1231,10 @@ export function isPollarNetworkError(err: unknown): err is PollarNetworkError {
 }
 
 /**
- * Automatic retry for idempotent, transient-failure SDK HTTP (the token refresh
- * and GETs). Only transport-level failures (timeouts, dropped connections)
- * retry - any HTTP response (including 4xx/5xx) is returned as-is and never
- * retried, so a refresh that's genuinely rejected logs out immediately rather
- * than after N pointless attempts.
+ * Automatic retry for idempotent, transient-failure SDK HTTP (GET and HEAD
+ * requests; a POST, the token refresh included, is sent once). Only
+ * transport-level failures (timeouts, dropped connections) retry - any HTTP
+ * response (including 4xx/5xx) is returned as-is and never retried.
  */
 export interface PollarRetryConfig {
   /**
@@ -1214,7 +1286,7 @@ export interface WalletBalanceRecord {
 }
 
 /**
- * The authenticated user's balances. v2 is multichain: `balances` is the flat
+ * The authenticated user's balances, multichain: `balances` is the flat
  * list of assets across every chain the app is provisioned on, each tagged with
  * its `chain`. `multichain` is true when more than one chain is present, which is
  * the signal the UI uses to show a per-asset network tag. `exists` is true when
@@ -1229,11 +1301,11 @@ export interface WalletBalanceContent {
   balances: WalletBalanceRecord[];
 }
 
-/** `GET /wallet/balance` as v2 answers it: one entry per chain, or an `error` for a chain it could not read. */
+/** `GET /wallet/balance` as the API answers it: one entry per chain, or an `error` for a chain it could not read. */
 export type WalletBalanceAnswer =
   pollarPaths['/wallet/balance']['get']['responses'][200]['content']['application/json']['content'];
 
-/** `GET /wallet/assets` as v2 answers it, per chain like {@link WalletBalanceAnswer}. */
+/** `GET /wallet/assets` as the API answers it, per chain like {@link WalletBalanceAnswer}. */
 export type WalletAssetsAnswer =
   pollarPaths['/wallet/assets']['get']['responses'][200]['content']['application/json']['content'];
 
@@ -1248,7 +1320,7 @@ export type WalletBalanceState =
 /**
  * One asset the app offers, tagged with the chain it lives on.
  *
- * The flat, chain-tagged view of {@link WalletAssetsAnswer}: v2 answers per
+ * The flat, chain-tagged view of {@link WalletAssetsAnswer}: the API answers per
  * chain, and the UI reads one list. Mirrors {@link WalletBalanceRecord}.
  *
  * `trustlineEstablished`, `limit` and `sponsored` are Stellar-only - a trustline
@@ -1332,6 +1404,7 @@ export const RampChain = Object.freeze({
   STELLAR: 'STELLAR',
   POLYGON: 'POLYGON',
   SOLANA: 'SOLANA',
+  HEDERA: 'HEDERA',
 } as const);
 export type RampChain = (typeof RampChain)[keyof typeof RampChain];
 
@@ -1811,14 +1884,15 @@ export interface CardProviderRegistration {
 export type CardProviderRegistrationSubmitted = Pick<CardProviderRegistration, 'cardProviderId' | 'status'>;
 
 /**
- * Outcome of {@link PollarClient.fundCard}: `cancelled` when the user declined
- * to sign (an external wallet, or a co-signed wallet's request rejected), and
+ * Outcome of {@link PollarClient.fundCard}: `cancelled` when the user declined,
+ * at the confirmation (no funding was created, so there is none to return) or
+ * when signing (in their own wallet, or by rejecting a co-signed wallet's request), and
  * `cosign_pending` when a co-signed wallet's request waits for the app to vote it
  * (`cosignManual: true`); the funding goes on by itself once it is approved.
  */
 export type CardFundingOutcome =
   | { status: 'ok'; funding: CardFunding }
-  | { status: 'cancelled'; funding: CardFunding }
+  | { status: 'cancelled'; funding?: CardFunding }
   | { status: 'cosign_pending'; funding: CardFunding; request: CosignRequest };
 
 // --- Bridge (USDC between the user's own wallets, by CCTP) ---------------------

@@ -1,5 +1,6 @@
 import { assertRampChain } from './chains';
 import type { PollarLanguage } from '../lib/language';
+import { serverNow } from '../lib/server-clock';
 import type {
   PollarSupportContact,
   RampChain,
@@ -13,6 +14,7 @@ import type {
   RampQuote,
   RampQuoteLimit,
   RampQuoteRejection,
+  RampQuoteRequest,
   RampQuoteRequirement,
   RampRoute,
   RampScannable,
@@ -107,7 +109,12 @@ function textPaymentCode(payload: string): boolean {
   return payload.startsWith('000201') && /^[\x20-\x7e]+$/.test(payload);
 }
 
-const CHAIN_NAME: Record<string, string> = { STELLAR: 'Stellar', POLYGON: 'Polygon', SOLANA: 'Solana' };
+const CHAIN_NAME: Record<string, string> = {
+  STELLAR: 'Stellar',
+  POLYGON: 'Polygon',
+  SOLANA: 'Solana',
+  HEDERA: 'Hedera',
+};
 
 const EN = {
   assetOn: (code: string, chain: string) => `${code} on ${chain}`,
@@ -147,6 +154,9 @@ const EN = {
   heldStartAgain:
     'The provider order expired before the payment reached it. Your funds are safe in your wallet: try again to place a new order at the current price.',
   requirementForm: 'Answer a few questions to see this route',
+  orderFixDetails: 'Some of your details were not accepted. Correct them and try again.',
+  quoteFee: 'Fee',
+  actionFixDetails: 'Correct my details',
   requirementRegistration: 'Register with the provider to see this route',
   requirementRegistryPending: 'Your details are under review',
   requirementRegistry: 'Confirm your details to see this route',
@@ -170,6 +180,9 @@ const EN = {
   noRouteUnderReview: 'Your verification is under review. You do not need to do anything; refresh later to check again.',
   noRouteForPair: 'There is no route for this currency and asset right now. Choose another one.',
   noRouteForAmount: 'No route can take this amount right now. Try another amount.',
+  noRouteUnavailable: 'Payments with this method are not available right now. Try again later.',
+  noRouteRightNow: 'No route is available right now. Check what each route needs, or try again later.',
+  routeUnavailable: 'This route is not available right now. Try again later or choose another route.',
   processing: 'Processing',
   completed: 'Transfer completed',
   failed: 'Transfer did not go through',
@@ -188,6 +201,9 @@ const EN = {
   kycTitle: 'Complete verification',
   kycLink: 'Complete verification',
   kycReviewing: 'Verification in review',
+  payoutAccountTitle: 'Verifying your bank account',
+  payoutAccountNote:
+    'A test deposit of a few cents is sent to your account to confirm it is yours. This updates on its own; the sale goes on once it lands.',
   referenceRequired: 'Reference (required)',
   referenceNote:
     "Write the reference in the transfer's description or memo, exactly as shown. Without it the payment cannot be matched to your order.",
@@ -235,6 +251,9 @@ const COPY: Record<PollarLanguage, typeof EN> = {
     heldStartAgain:
       'La orden del proveedor venció antes de que le llegara el pago. Tus fondos están seguros en tu billetera: intenta de nuevo para crear una orden nueva al precio actual.',
     requirementForm: 'Responde unas preguntas para ver esta ruta',
+    orderFixDetails: 'Algunos de tus datos no fueron aceptados. Corrígelos y vuelve a intentarlo.',
+    quoteFee: 'Comisión',
+    actionFixDetails: 'Corregir mis datos',
     requirementRegistration: 'Regístrate con el proveedor para ver esta ruta',
     requirementRegistryPending: 'Tus datos están en revisión',
     requirementRegistry: 'Confirma tus datos para ver esta ruta',
@@ -258,6 +277,9 @@ const COPY: Record<PollarLanguage, typeof EN> = {
     noRouteUnderReview: 'Tu verificación está en revisión. No necesitas hacer nada; actualiza más tarde para volver a revisar.',
     noRouteForPair: 'No hay ninguna ruta para esta moneda y este activo en este momento. Elige otra.',
     noRouteForAmount: 'Ninguna ruta acepta este monto en este momento. Prueba con otro monto.',
+    noRouteUnavailable: 'Los pagos con este método no están disponibles en este momento. Intenta más tarde.',
+    noRouteRightNow: 'No hay ninguna ruta disponible en este momento. Revisa qué necesita cada ruta o intenta más tarde.',
+    routeUnavailable: 'Esta ruta no está disponible en este momento. Intenta más tarde o elige otra ruta.',
     processing: 'Procesando',
     completed: 'Transferencia completada',
     failed: 'La transferencia no se completó',
@@ -276,6 +298,9 @@ const COPY: Record<PollarLanguage, typeof EN> = {
     kycTitle: 'Completa la verificación',
     kycLink: 'Completar verificación',
     kycReviewing: 'Verificación en revisión',
+    payoutAccountTitle: 'Verificando tu cuenta bancaria',
+    payoutAccountNote:
+      'Te enviamos un depósito de prueba de centavos para confirmar que la cuenta es tuya. Esto se actualiza solo; la venta sigue cuando llegue.',
     referenceRequired: 'Referencia (obligatoria)',
     referenceNote:
       'Escribe la referencia en la descripción o el concepto de la transferencia, tal como aparece. Sin ella el pago no se puede asociar a tu orden.',
@@ -319,6 +344,9 @@ const COPY: Record<PollarLanguage, typeof EN> = {
     heldStartAgain:
       'A ordem do provedor expirou antes de o pagamento chegar. Seus fundos estão seguros na sua carteira: tente novamente para criar uma nova ordem pelo preço atual.',
     requirementForm: 'Responda algumas perguntas para ver esta rota',
+    orderFixDetails: 'Alguns dos seus dados não foram aceitos. Corrija-os e tente de novo.',
+    quoteFee: 'Taxa',
+    actionFixDetails: 'Corrigir meus dados',
     requirementRegistration: 'Cadastre-se no provedor para ver esta rota',
     requirementRegistryPending: 'Seus dados estão em análise',
     requirementRegistry: 'Confirme seus dados para ver esta rota',
@@ -343,6 +371,9 @@ const COPY: Record<PollarLanguage, typeof EN> = {
       'Sua verificação está em análise. Você não precisa fazer nada; atualize mais tarde para conferir de novo.',
     noRouteForPair: 'Não há rota para esta moeda e este ativo no momento. Escolha outra.',
     noRouteForAmount: 'Nenhuma rota aceita este valor no momento. Tente outro valor.',
+    noRouteUnavailable: 'Os pagamentos com este método não estão disponíveis no momento. Tente mais tarde.',
+    noRouteRightNow: 'Nenhuma rota está disponível no momento. Veja o que cada rota precisa ou tente mais tarde.',
+    routeUnavailable: 'Esta rota não está disponível no momento. Tente mais tarde ou escolha outra rota.',
     processing: 'Processando',
     completed: 'Transferência concluída',
     failed: 'A transferência não foi concluída',
@@ -361,6 +392,9 @@ const COPY: Record<PollarLanguage, typeof EN> = {
     kycTitle: 'Conclua a verificação',
     kycLink: 'Concluir verificação',
     kycReviewing: 'Verificação em análise',
+    payoutAccountTitle: 'Verificando sua conta bancária',
+    payoutAccountNote:
+      'Enviamos um depósito de teste de centavos para confirmar que a conta é sua. Isto se atualiza sozinho; a venda continua quando ele chegar.',
     referenceRequired: 'Referência (obrigatória)',
     referenceNote:
       'Escreva a referência na descrição ou mensagem da transferência, exatamente como aparece. Sem ela o pagamento não pode ser associado ao seu pedido.',
@@ -386,7 +420,7 @@ export function rampLegTitle(leg: Pick<RampOrderLeg, 'kind' | 'from' | 'to'>, la
 
 /**
  * A line under a leg's title when the provider paid out an accepted substitute
- * (Stereum's USDT for USDC): the swap after it converts the funds, and the user
+ * (a provider's USDT for USDC): the swap after it converts the funds, and the user
  * should not read the other asset as a loss. Null when the leg delivered what it planned.
  */
 export function rampLegNote(
@@ -453,13 +487,14 @@ const SIGNING_MODES = new Set(['COSIGNED', 'SELF_CUSTODY', 'EXTERNAL', 'APP_CUST
 export function rampNextApproval(order: Pick<RampOrder, 'legs'>, language: PollarLanguage = 'en'): string | null {
   for (const leg of order.legs) {
     if (leg.status === 'COMPLETED' || ['HELD', 'FAILED', 'CANCELLED'].includes(leg.status)) continue;
-    // An sdk-api that predates chain steps answers legs without `steps`.
-    if (leg.steps?.length) {
+    if (leg.steps.length) {
       const next = leg.steps.find((step) => step.signs && step.status === 'pending');
       if (next) return rampStepTitle(next, leg, language);
       continue;
     }
-    if (leg.kind === 'PROVIDER_ONRAMP' || leg.kind === 'PROVIDER_OFFRAMP') continue;
+    // A fiat payment is no approval. An off-ramp's payment to the provider is one the user signs:
+    // it is the next approval until the leg starts, and the one being asked for after that.
+    if (leg.kind === 'PROVIDER_ONRAMP' || (leg.kind === 'PROVIDER_OFFRAMP' && leg.status !== 'PENDING')) continue;
     if (leg.signingMode && SIGNING_MODES.has(leg.signingMode)) return rampLegTitle(leg, language);
   }
   return null;
@@ -469,7 +504,25 @@ export function rampNextApproval(order: Pick<RampOrder, 'legs'>, language: Polla
  * Seconds the running leg should still take by its quote, or null without an
  * estimate; 0 once it is late (the caller says it takes longer than usual).
  */
-export function rampLegTimeLeft(leg: Pick<RampOrderLeg, 'etaSeconds' | 'startedAt'>, now = Date.now()): number | null {
+/** Seconds left to pay before `expiresAt`, 0 once it passed; null when the provider set no deadline. */
+export function rampPaymentTimeLeft(expiresAt: string | null | undefined, now = serverNow()): number | null {
+  const at = expiresAt ? Date.parse(expiresAt) : NaN;
+  if (Number.isNaN(at)) return null;
+  return Math.max(0, Math.ceil((at - now) / 1000));
+}
+
+/** `47 h 05 min 09 s`, `05 min 09 s` or `09 s`: zero-padded, so a countdown keeps its width while it ticks. */
+export function rampCountdown(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (h > 0) return `${h} h ${pad(m)} min ${pad(s % 60)} s`;
+  if (m > 0) return `${pad(m)} min ${pad(s % 60)} s`;
+  return `${pad(s)} s`;
+}
+
+export function rampLegTimeLeft(leg: Pick<RampOrderLeg, 'etaSeconds' | 'startedAt'>, now = serverNow()): number | null {
   if (leg.etaSeconds === null || !leg.startedAt) return null;
   const elapsed = (now - Date.parse(leg.startedAt)) / 1000;
   return Math.max(0, Math.ceil(leg.etaSeconds - elapsed));
@@ -542,9 +595,34 @@ export function rampOrderReceive(order: Pick<RampOrder, 'legs'>): { amount: stri
   return amount ? { amount, unit, estimated } : null;
 }
 
-/** The order no longer moves on its own: final, or held until someone resolves it (no next read suggested). */
-export function rampOrderStopped(order: Pick<RampOrder, 'state' | 'nextPollAfter'>): boolean {
-  return ['completed', 'failed', 'refunded'].includes(order.state) || order.nextPollAfter === null;
+export { rampOrderStopped } from './order-state';
+
+/**
+ * Whether a new quote is what the order asks for: it failed on a changed price
+ * before anything moved. A held order with that failure has funds on the way,
+ * so a new order would spend the user's balance a second time.
+ */
+export function rampCanRequote(order: Pick<RampOrder, 'state' | 'failure'>): boolean {
+  return order.state === 'failed' && order.failure?.resolutionAction === 'accept_new_quote';
+}
+
+/**
+ * The quote request that prices an order's ramp again: its direction, its fiat
+ * and asset ends and the amount it took in. Null when the legs do not run
+ * between a fiat and an asset.
+ */
+export function rampRequoteRequest(order: Pick<RampOrder, 'direction' | 'legs'>): RampQuoteRequest | null {
+  const first = order.legs[0];
+  const last = order.legs[order.legs.length - 1];
+  if (!first || !last) return null;
+  const [fiat, asset] = order.direction === 'ONRAMP' ? [first.from, last.to] : [last.to, first.from];
+  if (fiat.kind !== 'fiat' || asset.kind !== 'asset') return null;
+  return {
+    direction: order.direction,
+    fiat: { currency: fiat.currency, rail: fiat.rail, country: fiat.country },
+    asset: { code: asset.code, identifier: asset.identifier, chain: asset.chain },
+    amount: { value: first.amountInPlanned, denomination: 'in' },
+  };
 }
 
 /** What the user is asked to do about a failure, by its `resolutionAction`. */
@@ -627,10 +705,10 @@ const RESOLUTION: Record<PollarLanguage, Record<string, string>> = {
 
 /**
  * A decimal string with its thousands grouped: `14500.5` reads `14,500.5`, and
- * `14.500,5` in Portuguese, where a comma marks the decimals.
+ * `14.500,5` in Spanish and Portuguese, where a comma marks the decimals.
  */
 function groupedAmount(value: string, language: PollarLanguage): string {
-  const [group, decimal] = language === 'pt' ? ['.', ','] : [',', '.'];
+  const [group, decimal] = language === 'en' ? [',', '.'] : ['.', ','];
   const [whole = '', fraction] = value.split('.');
   let grouped = '';
   for (let i = 0; i < whole.length; i++) {
@@ -638,6 +716,53 @@ function groupedAmount(value: string, language: PollarLanguage): string {
     grouped += whole[i];
   }
   return fraction ? `${grouped}${decimal}${fraction}` : grouped;
+}
+
+/** Stablecoins worth one US dollar: a fee charged in one counts as the same amount of another. */
+const USD_STABLES = new Set(['USDC', 'USDT']);
+
+/**
+ * What a quote's rate line says: one unit of the asset in the fiat before the fees the user
+ * pays out of the amount, and those fees apart. A fixed fee (0.45 USDT a deposit) taken out
+ * of a small amount would otherwise read as the rate (1,000 ARS for 0.11 USDC: "8,800 ARS a
+ * USDC" when the price is 1,774). Fees the application pays (Pollar's, in credits) are not the
+ * user's and stay out. `rate` is null when the quote prices nothing.
+ */
+export function rampQuoteRate(
+  quote: Pick<RampQuote, 'amountIn' | 'amountOut' | 'legs'>,
+  options: { direction: 'ONRAMP' | 'OFFRAMP'; assetCode: string; fiatCurrency: string; language?: PollarLanguage },
+): { rate: string | null; fees: string | null; feeLabel: string } {
+  const language = options.language ?? 'en';
+  const feeLabel = COPY[language].quoteFee;
+  const amountIn = Number(quote.amountIn);
+  const amountOut = Number(quote.amountOut);
+  const byCurrency = new Map<string, number>();
+  for (const leg of quote.legs ?? [])
+    for (const fee of leg.providerFees ?? []) {
+      const amount = Number(fee.amount);
+      if (fee.payer !== 'END_USER' || fee.settlement !== 'INLINE' || !(amount > 0)) continue;
+      byCurrency.set(fee.currency, (byCurrency.get(fee.currency) ?? 0) + amount);
+    }
+  const sameAsset = (currency: string) =>
+    currency === options.assetCode || (USD_STABLES.has(currency) && USD_STABLES.has(options.assetCode));
+  let cryptoFee = 0;
+  let fiatFee = 0;
+  for (const [currency, amount] of byCurrency) {
+    if (currency === options.fiatCurrency) fiatFee += amount;
+    else if (sameAsset(currency)) cryptoFee += amount;
+  }
+  const onramp = options.direction === 'ONRAMP';
+  const fiat = onramp ? amountIn - fiatFee : amountOut + fiatFee;
+  const crypto = onramp ? amountOut + cryptoFee : amountIn - cryptoFee;
+  const format = (value: number, digits: number) => value.toLocaleString(language, { maximumFractionDigits: digits });
+  const rate =
+    amountIn > 0 && amountOut > 0 && fiat > 0 && crypto > 0
+      ? `1 ${options.assetCode} ≈ ${format(fiat / crypto, 2)} ${options.fiatCurrency}`
+      : null;
+  const fees = byCurrency.size
+    ? [...byCurrency].map(([currency, amount]) => `${format(amount, 6)} ${currency}`).join(' + ')
+    : null;
+  return { rate, fees, feeLabel };
 }
 
 /** The bound the amount broke, worded for the user; null when the rejection names none. */
@@ -673,10 +798,17 @@ export function rampResolutionText(
 ): string {
   const trust = trustlineCode(failure.resolutionAction, failure.detail);
   if (trust) return COPY[language].trustAsset(trust);
-  const missingOn = failure.resolutionAction === 'link_wallet' && failure.detail ? CHAIN_NAME[failure.detail] : undefined;
+  const missingOn = failure.resolutionAction === 'link_wallet' && failure.detail ? own(CHAIN_NAME, failure.detail) : undefined;
   if (missingOn) return COPY[language].linkWallet(missingOn);
   const resolution = RESOLUTION[language];
-  return limitText(failure.code, failure.limit, language) ?? resolution[failure.resolutionAction] ?? resolution.contact_pollar!;
+  return (
+    limitText(failure.code, failure.limit, language) ?? own(resolution, failure.resolutionAction) ?? resolution.contact_pollar!
+  );
+}
+
+/** The table's own text for a key the server sent: a key named like an Object member (`constructor`) finds nothing. */
+function own(table: Record<string, string | undefined>, key: string): string | undefined {
+  return Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined;
 }
 
 /** A wallet step a dropped route asks for, and the button that runs it (`PollarClient.runRampWalletStep`). */
@@ -766,7 +898,7 @@ const REASON: Record<PollarLanguage, Partial<Record<string, string>>> = {
 
 /** Why a leg stopped, for the line under it; null for a code with nothing useful to tell the user. */
 export function rampFailureReason(failure: Pick<RampFailure, 'code'>, language: PollarLanguage = 'en'): string | null {
-  return REASON[language][failure.code] ?? null;
+  return own(REASON[language], failure.code) ?? null;
 }
 
 /** The order asks the user to reach support: nothing they can fix, and Pollar or the provider owns it. */
@@ -797,6 +929,8 @@ export function rampSupportCopy(language: PollarLanguage = 'en'): { action: stri
 /** What a held order asks instead, where it differs: its funds moved and wait where they are. */
 const HELD_RESOLUTION = (language: PollarLanguage): Record<string, string> => ({
   start_again: COPY[language].heldStartAgain,
+  // New terms on an order whose funds are on the way are settled with support, not by a second order.
+  accept_new_quote: RESOLUTION[language].pollar_follows_up!,
 });
 
 /** The text for an order's failure, told apart when the order is held with its funds already moved. */
@@ -805,11 +939,31 @@ export function rampOrderResolutionText(
   language: PollarLanguage = 'en',
 ): string | null {
   if (!order.failure) return null;
+  const step = rampOrderRequirement(order, language);
+  if (step) return step.message;
   const held = order.legs.some((leg) => leg.status === 'HELD');
   return (
     (held ? HELD_RESOLUTION(language)[order.failure.resolutionAction] : undefined) ??
     rampResolutionText(order.failure, language)
   );
+}
+
+/**
+ * The step an order that failed on the user waits on (`failure.requirement`): what it says and
+ * the button that opens it, null when the order names none. A form is a refused answer to
+ * correct (an email the provider has on another customer); any other step reads as on a route.
+ */
+export function rampOrderRequirement(
+  order: Pick<RampOrder, 'failure'>,
+  language: PollarLanguage = 'en',
+): { requirement: RampQuoteRequirement; message: string; action: string | null } | null {
+  const requirement = order.failure?.requirement;
+  if (!requirement) return null;
+  if (requirement.type === 'FORM') {
+    const copy = COPY[language];
+    return { requirement, message: copy.orderFixDetails, action: copy.actionFixDetails };
+  }
+  return { requirement, ...rampRequirementCopy(requirement, language) };
 }
 
 /**
@@ -888,8 +1042,26 @@ export function rampNoRouteText(
   }
   // Nothing was even tried: no rail joins this currency and asset, whatever the amount.
   if (!rejected.length) return copy.noRouteForPair;
-  const texts = [...new Set(rejected.map((r) => rampResolutionText(r.failure, language)))];
-  return texts.length === 1 ? texts[0]! : copy.noRouteForAmount;
+  if (rejected.every((r) => r.failure.resolutionAction === 'automatic_retry')) return copy.noRouteUnavailable;
+  const texts = [...new Set(rejected.map((r) => rampRouteRejectionText(r.failure, language)))];
+  if (texts.length === 1) return texts[0]!;
+  // Each route misses a trustline, to a different asset: still a trustline to add, not a route to wait for.
+  if (rejected.every((r) => r.failure.resolutionAction === 'add_trustline')) return RESOLUTION[language].add_trustline!;
+  return rejected.some((r) => r.failure.resolutionAction === 'change_amount') ? copy.noRouteForAmount : copy.noRouteRightNow;
+}
+
+/**
+ * The text for a route dropped while quoting. Like `rampResolutionText`, except that
+ * `automatic_retry` says the route is unavailable: a quote has no order behind it,
+ * so nothing retries on the user's behalf, and a provider that is down can stay down
+ * for days.
+ */
+export function rampRouteRejectionText(
+  failure: Parameters<typeof rampResolutionText>[0],
+  language: PollarLanguage = 'en',
+): string {
+  if (failure.resolutionAction === 'automatic_retry') return COPY[language].routeUnavailable;
+  return rampResolutionText(failure, language);
 }
 
 /** What the provider says to do for the verification steps still on the user, joined; null when none says. */
@@ -905,6 +1077,19 @@ function kycNote(steps: unknown): string | null {
 }
 
 /** Whether every verification step left is on the provider's side: nothing for the user to do but wait. */
+/** The step id a ramp adapter gives the verification of the user's payout bank account. */
+const PAYOUT_ACCOUNT_STEP = 'payout-account';
+
+function payoutAccountPending(steps: unknown): boolean {
+  return (
+    Array.isArray(steps) &&
+    steps.some((step) => {
+      const s = step as { stepId?: unknown; status?: unknown } | null;
+      return !!s && s.stepId === PAYOUT_ACCOUNT_STEP && s.status === 'awaiting_provider';
+    })
+  );
+}
+
 function kycAwaitingProvider(steps: unknown): boolean {
   if (!Array.isArray(steps) || steps.length === 0) return false;
   const statuses = steps.map((step) => (step as { status?: unknown } | null)?.status);
@@ -970,7 +1155,7 @@ export function describeRampAction(
       const instructions = action.instructions;
       const title = copy.pay(instructions.amount, instructions.currency);
       // Past its window a code or account would take money the order no longer waits for.
-      if (expiresAt && Date.parse(expiresAt) <= Date.now()) return { ...base, title, paymentClosed: true };
+      if (expiresAt && Date.parse(expiresAt) <= serverNow()) return { ...base, title, paymentClosed: true };
       if (instructions.kind === 'hosted') {
         const link = safeRampUrl(instructions.url);
         return { ...base, title, link, linkLabel: link ? copy.payOnProvider : null, codeMissing: !link };
@@ -1021,17 +1206,21 @@ export function describeRampAction(
       };
     }
     case 'SIGNATURE':
-      return { ...base, title: copy.authorize, canSign: Date.parse(action.expiresAt) > Date.now() };
+      return { ...base, title: copy.authorize, canSign: Date.parse(action.expiresAt) > serverNow() };
     case 'COSIGN_APPROVAL':
       return { ...base, title: copy.approveOnDevice, canApprove: true };
     case 'KYC': {
       const link = action.url ? safeRampUrl(action.url) : null;
+      // A provider verifying the payout account (a test deposit to it): said in the user's language, never naming the provider.
+      if (!link && payoutAccountPending(action.steps))
+        return { ...base, title: copy.payoutAccountTitle, note: copy.payoutAccountNote };
       return {
         ...base,
         title: !link && kycAwaitingProvider(action.steps) ? copy.kycReviewing : copy.kycTitle,
         link,
         linkLabel: link ? copy.kycLink : null,
-        note: link ? null : kycNote(action.steps),
+        // Beside a link too: why the provider asks (a second check of one document) is the user's only clue.
+        note: kycNote(action.steps),
       };
     }
     default:

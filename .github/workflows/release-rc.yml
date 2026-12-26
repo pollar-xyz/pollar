@@ -10,7 +10,7 @@ on:
         required: true
         type: string
       skip_tests:
-        description: Publish without the unit and smoke tests (quick candidates only)
+        description: Publish without the tests (quick candidates only)
         type: boolean
         default: false
 
@@ -27,11 +27,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      PACKAGES: core react react-native stellar-wallets-kit-adapter solana-wallet-standard-adapter
+      PACKAGES: core react react-native stellar-wallets-kit-adapter solana-wallet-standard-adapter migrate
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           registry-url: https://registry.npmjs.org
@@ -41,7 +41,8 @@ jobs:
         run: |
           VERSION="${{ inputs.version || github.ref_name }}"
           VERSION="${VERSION#v}"
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]] || { echo "::error::$VERSION is not X.Y.Z-rc.N"; exit 1; }
+          # No leading zeros: a numeric part like the 05 of rc.05 is not valid semver.
+          [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.(0|[1-9][0-9]*)$ ]] || { echo "::error::$VERSION is not X.Y.Z-rc.N"; exit 1; }
           # The source has to be on that release line, or it publishes the wrong code.
           base="$(node -p 'require("./packages/core/package.json").version.split("-")[0]')"
           [ "${VERSION%-rc.*}" = "$base" ] || { echo "::error::$GITHUB_REF_NAME points at code for $base"; exit 1; }
@@ -77,14 +78,22 @@ jobs:
       - name: Build
         run: npm run build
 
-      # A tag push has no inputs, so it always runs both.
+      # A tag push has no inputs, so it always runs every test below.
       - name: Unit tests
         if: ${{ !inputs.skip_tests }}
         run: npm run test:unit
 
+      - name: React Native component tests
+        if: ${{ !inputs.skip_tests }}
+        run: npm run test:native
+
       - name: Smoke tests
         if: ${{ !inputs.skip_tests }}
         run: npm run test:smoke
+
+      - name: Example apps type check
+        if: ${{ !inputs.skip_tests }}
+        run: npm run test:examples
 
       - name: Publish
         run: |

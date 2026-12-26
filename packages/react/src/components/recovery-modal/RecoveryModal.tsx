@@ -38,7 +38,7 @@ function errorText(err: unknown, language: PollarLanguage): string {
 }
 
 /**
- * The recovery methods of a Turnkey wallet: add and remove passkeys, confirm
+ * The recovery methods of a co-signed or self-custody wallet: add and remove passkeys, confirm
  * an email, approve another device, export the recovery phrase, and, on a
  * device that is not part of the wallet, get back in. Until one method exists
  * the wallet signs nothing but its own setup, so this is also where a locked
@@ -77,8 +77,11 @@ export function RecoveryModal({ onClose }: RecoveryModalProps) {
     refreshRecovery();
   }, [getClient, refreshRecovery]);
 
+  // Read by the first load's error: a language that settles later must not load the state again.
+  const languageRef = useRef(language);
+  languageRef.current = language;
   useEffect(() => {
-    load().catch((err: unknown) => setError(errorText(err, language)));
+    load().catch((err: unknown) => setError(errorText(err, languageRef.current)));
   }, [load]);
 
   const onCloseRef = useRef(onClose);
@@ -116,7 +119,7 @@ export function RecoveryModal({ onClose }: RecoveryModalProps) {
         setBusy(null);
       }
     },
-    [load],
+    [load, language],
   );
 
   // The address a send in this view would go to, and the seconds until it may get another code.
@@ -151,7 +154,7 @@ export function RecoveryModal({ onClose }: RecoveryModalProps) {
   }, [awaitingApproval, enrolled, load, copy]);
 
   return (
-    <PollarOverlay style={overlayStyle} onClick={onClose}>
+    <PollarOverlay style={overlayStyle} onClick={busy ? undefined : onClose}>
       <RecoveryModalTemplate
         theme={theme}
         accentColor={accentColor}
@@ -228,7 +231,13 @@ export function RecoveryModal({ onClose }: RecoveryModalProps) {
         }
         onExport={() =>
           void run('export', async () => {
-            setPhrase(await recovery.exportWallet());
+            try {
+              setPhrase(await recovery.exportWallet());
+            } catch (err) {
+              // The user said no at the prompt: there is nothing to report back to them.
+              if (isPollarApiError(err) && err.code === 'SDK_CONFIRMATION_DECLINED') return;
+              throw err;
+            }
           })
         }
         onClose={onClose}

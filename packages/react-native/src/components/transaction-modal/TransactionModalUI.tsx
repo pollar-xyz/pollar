@@ -4,7 +4,7 @@ import React from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
 import { PollarModalFooter, PollarOverlay } from '../commons';
 import { TitleMark } from '../cosign-modal/CosignModalUI';
-import { headlineAsset } from '../tx-review/tx-review-model';
+import { headlineAsset, headlineParty } from '../tx-review/tx-review-model';
 import { TxStatusBody, txStatusReview } from './TxStatusBody';
 import { TRANSACTION_COPY } from './transaction-copy';
 
@@ -14,16 +14,16 @@ export interface TransactionModalTemplateProps {
   transaction: TransactionState;
   /** Whether the details (addresses, network, fee, raw transaction, hash) are unfolded. */
   showXdr: boolean;
-  /** Unused: the hash copies from the details. */
-  copied: boolean;
+  /** @deprecated Unused: the hash copies from the details. */
+  copied?: boolean;
   explorerUrl: string | null;
   walletType?: WalletId | null;
   onClose: () => void;
   onSignAndSend: () => void;
   /** Folds and unfolds the details. */
   onToggleXdr: () => void;
-  /** Unused: the hash copies from the details. */
-  onCopyHash: () => void;
+  /** @deprecated Unused: the hash copies from the details. */
+  onCopyHash?: () => void;
   /** Puts a value on the clipboard, for the copy buttons in the details. */
   copyText?: ((text: string) => Promise<void>) | undefined;
   onRetry?: () => void;
@@ -73,7 +73,15 @@ export function TransactionModalTemplate({
     <PollarOverlay onCancel={onClose} dismissOnBackdrop={false}>
       <View style={[styles.card, { backgroundColor: colors.bg, borderColor: colors.border }]}>
         <View style={styles.header}>
-          {review && <TitleMark chain={chain} asset={headlineAsset(review)} theme={theme} accentColor={accentColor} />}
+          {review && (
+            <TitleMark
+              chain={chain}
+              asset={headlineAsset(review)}
+              party={headlineParty(review) ?? {}}
+              theme={theme}
+              accentColor={accentColor}
+            />
+          )}
           <Text style={[styles.title, { color: colors.text }]}>{review?.title ?? copy.title}</Text>
         </View>
 

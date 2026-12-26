@@ -37,6 +37,31 @@ export function throwIfAborted(signal?: AbortSignal): void {
 }
 
 /**
+ * `promise`, or a rejection with an AbortError as soon as `signal` aborts: for
+ * a wait the runtime cannot cancel (a wallet's own prompt). The abort listener
+ * is removed once either one settles, so a long-lived signal does not collect
+ * one per wait.
+ */
+export function withSignal<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(abortError());
+    const detach = () => signal.removeEventListener?.('abort', onAbort);
+    promise.then(
+      (value) => {
+        detach();
+        resolve(value);
+      },
+      (err) => {
+        detach();
+        reject(err);
+      },
+    );
+    if (signal.aborted) onAbort();
+    else signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/**
  * An `AbortSignal` that aborts after `ms` milliseconds, plus a `clear()` to
  * cancel the pending timer once the work finishes (so a completed request never
  * leaves a dangling timeout).

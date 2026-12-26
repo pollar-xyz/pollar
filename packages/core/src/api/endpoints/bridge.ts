@@ -51,9 +51,15 @@ export async function submitBridgeSignature(
   api: PollarApiClient,
   transferId: string,
   body: { actionId: string; signedPayload: string },
+  opts?: { timeoutMs?: number },
 ): Promise<BridgeTransfer> {
   return content(
-    await api.POST('/bridge/transfers/{transferId}/signature', { params: { path: { transferId } }, body }),
+    await api.POST('/bridge/transfers/{transferId}/signature', {
+      params: { path: { transferId } },
+      body,
+      // The server submits the signed step before it answers.
+      ...(opts?.timeoutMs !== undefined ? { headers: { 'x-pollar-timeout-ms': String(opts.timeoutMs) } } : {}),
+    }),
     'Failed to submit the bridge signature',
   ).transfer;
 }

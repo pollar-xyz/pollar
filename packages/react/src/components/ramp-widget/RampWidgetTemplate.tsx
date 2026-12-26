@@ -8,6 +8,7 @@ import type {
   PollarLanguage,
   PollarSupportContact,
   RampAsset,
+  RampChain,
   RampDirection,
   RampField,
   RampFiat,
@@ -25,6 +26,8 @@ import {
   rampLegStatus,
   rampLegNote,
   rampLegTimeLeft,
+  rampPaymentTimeLeft,
+  rampCountdown,
   rampLegTitle,
   rampStepStatusText,
   rampStepTitle,
@@ -32,17 +35,21 @@ import {
   rampFieldValid,
   rampNoRouteText,
   rampOrderReceive,
+  rampCanRequote,
   rampOrderStopped,
   rampRailLabel,
+  rampOrderRequirement,
   rampOrderResolutionText,
+  rampQuoteRate,
   rampFailureReason,
   rampFailureNeedsSupport,
   rampSupportCopy,
   rampTrustlineAsset,
+  serverNow,
 } from '@pollar/core';
 import { RAMP_COPY, type RampCopy } from './ramp-copy';
 import { RejectedRouteDisplay, RouteDisplay } from './RouteDisplay';
-import { CopyButton, PollarModalFooter } from '../commons';
+import { CopyButton, explorerTxUrl, PollarModalFooter } from '../commons';
 import { PollarSelect } from '../PollarSelect';
 import { TitleMark } from '../signing-marks';
 import '../swap-modal/SwapModal.css';
@@ -54,6 +61,7 @@ import { InlineConfirm } from '../confirm-modal/InlineConfirm';
 import { amountText, rampOrderScreens, type RampScreen } from './ramp-screens';
 import { SaveQrButton } from './SaveQrButton';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
+import { dialogProps } from '../dialog-props';
 
 export type RampStep = 'input' | 'loading_quote' | 'select_route' | 'contact' | 'status' | 'error';
 
@@ -99,34 +107,31 @@ function flagEmoji(code: string): string {
   return String.fromCodePoint(base + (cc.charCodeAt(0) - 65), base + (cc.charCodeAt(1) - 65));
 }
 
-const CHAIN_NAME: Record<string, string> = { STELLAR: 'Stellar', POLYGON: 'Polygon', SOLANA: 'Solana' };
-
-/** The explorer transaction URL by chain; testnet is Solana devnet and Polygon Amoy. */
-function explorerTxUrl(chain: string, hash: string, network: StellarNetwork): string {
-  const testnet = network === 'testnet';
-  if (chain === 'SOLANA') return `https://explorer.solana.com/tx/${hash}${testnet ? '?cluster=devnet' : ''}`;
-  if (chain === 'POLYGON') return `https://${testnet ? 'amoy.' : ''}polygonscan.com/tx/${hash}`;
-  return `https://stellar.expert/explorer/${testnet ? 'testnet' : 'public'}/tx/${hash}`;
-}
+const CHAIN_NAME: Record<string, string> = {
+  STELLAR: 'Stellar',
+  POLYGON: 'Polygon',
+  SOLANA: 'Solana',
+  HEDERA: 'Hedera',
+};
 
 /** The chain a leg's on-chain transaction ran on: where its funds left from, else where they arrived. */
-function legChain(leg: RampOrder['legs'][number]): string {
+function legChain(leg: RampOrder['legs'][number]): RampChain {
   if (leg.from.kind === 'asset') return leg.from.chain;
   return leg.to.kind === 'asset' ? leg.to.chain : 'STELLAR';
 }
 
 /** The chain a step's transaction is on: a mint lands on the destination, the rest leave from the source. */
-function stepChain(kind: string, leg: RampOrder['legs'][number]): string {
+function stepChain(kind: string, leg: RampOrder['legs'][number]): RampChain {
   if (kind === 'mint' && leg.to.kind === 'asset') return leg.to.chain;
   return legChain(leg);
 }
 
 /** The current time, every second while `running`: what a countdown reads. */
 function useNowEverySecond(running: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => serverNow());
   useEffect(() => {
     if (!running) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const timer = setInterval(() => setNow(serverNow()), 1000);
     return () => clearInterval(timer);
   }, [running]);
   return now;
@@ -136,14 +141,14 @@ export const fiatKey = (fiat: Pick<RampFiat, 'currency' | 'rail'>) => `${fiat.cu
 export const assetKey = (asset: Pick<RampAsset, 'code' | 'chain' | 'identifier'>) =>
   `${asset.code}:${asset.chain}:${asset.identifier ?? ''}`;
 
-interface RampWidgetTemplateProps {
+export interface RampWidgetTemplateProps {
   /** Language of the widget's text and rail labels. Defaults to the user's device; the widget passes the resolved one. */
   language?: PollarLanguage;
   /** Render the card in the page instead of over a backdrop, without its close button. */
   inline?: boolean;
   theme: string;
   accentColor: string;
-  /** Per-app modal chrome overrides (background, card + button radius). */
+  /** Per-app modal chrome overrides (colors, card and button radius). */
   styleOverrides?: ModalStyleOverrides;
   network: StellarNetwork;
   step: RampStep;
@@ -199,6 +204,8 @@ interface RampWidgetTemplateProps {
   onSelectQuote: (quote: RampQuote) => void;
   /** Opens the verification step a dropped route waits on. */
   onVerifyRoute?: (requirement: RampQuoteRequirement) => void;
+  /** Opens the step a failed order waits on (`failure.requirement`): a form answer to correct, a KYC. */
+  onOrderRequirement?: (requirement: RampQuoteRequirement) => void;
   /** The Stellar asset whose trustline is being added, as `code:issuer`; null when none is. */
   trustingAsset?: string | null;
   /** Adds the trustline a dropped route needs, then quotes again. */
@@ -220,6 +227,8 @@ interface RampWidgetTemplateProps {
   onRetryOrder?: (() => void) | undefined;
   /** Quotes the same amount again when the price changed before anything moved; absent, only a new operation is offered. */
   onRequote?: (() => void) | undefined;
+  /** The new quote is being fetched. */
+  requoting?: boolean;
   /** Opens the wallet's recovery setup, for an order held until the wallet has a way to be recovered. */
   onSetUpRecovery?: (() => void) | undefined;
   /** Whether the wallet still has no way to be recovered; null while its state is unread. */
@@ -264,12 +273,15 @@ function trustKey(rejection: RampQuoteRejection): string | null {
   return asset ? `${asset.code}:${asset.issuer}` : null;
 }
 
-/** Renders again at `at` (ms since epoch), so what lapses then (a signature's button) goes then, not at the next read. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
+/** Renders again at `at` (ms since epoch), so what lapses then (a signature's button, a payment's code) goes then, not at the next read. */
 function useRenderAt(at: number | null) {
   const [, setTick] = useState(0);
   useEffect(() => {
     if (at === null) return;
-    const timer = setTimeout(() => setTick((n) => n + 1), Math.max(0, at - Date.now()) + 50);
+    // A delay over 2^31 - 1 ms fires at once: a far expiry waits the longest a timer can.
+    const timer = setTimeout(() => setTick((n) => n + 1), Math.min(MAX_TIMER_MS, Math.max(0, at - serverNow()) + 50));
     return () => clearTimeout(timer);
   }, [at]);
 }
@@ -319,6 +331,7 @@ export function RampWidgetTemplate({
   onContinue,
   onSelectQuote,
   onVerifyRoute,
+  onOrderRequirement,
   trustingAsset = null,
   onTrustAsset,
   walletBusy = null,
@@ -328,6 +341,7 @@ export function RampWidgetTemplate({
   retrying = false,
   onRetryOrder,
   onRequote,
+  requoting = false,
   onSetUpRecovery,
   recoveryMissing = null,
   support = null,
@@ -372,15 +386,17 @@ export function RampWidgetTemplate({
   }, [order?.id]);
   const routeName = (route: { legs: Array<Pick<RampQuote['legs'][number], 'kind' | 'from' | 'to'>> }) =>
     route.legs.map((leg) => rampLegTitle(leg, language)).join(' · ');
-  // What a unit of the asset costs in the fiat, from the route Continue takes.
-  const rate = (() => {
-    if (!chosenQuote) return null;
-    const amountIn = Number(chosenQuote.amountIn);
-    const amountOut = Number(chosenQuote.amountOut);
-    if (!(amountIn > 0) || !(amountOut > 0)) return null;
-    const perUnit = onramp ? amountIn / amountOut : amountOut / amountIn;
-    return `1 ${asset?.code ?? ''} ≈ ${perUnit.toLocaleString(language, { maximumFractionDigits: 2 })} ${fiat?.currency ?? ''}`;
-  })();
+  // What a unit of the asset costs in the fiat, from the route Continue takes, with the fees the user pays apart.
+  const priced =
+    chosenQuote && asset && fiat
+      ? rampQuoteRate(chosenQuote, {
+          direction: onramp ? 'ONRAMP' : 'OFFRAMP',
+          assetCode: asset.code,
+          fiatCurrency: fiat.currency,
+          language,
+        })
+      : null;
+  const rate = priced?.rate ? (priced.fees ? `${priced.rate} · ${priced.feeLabel} ${priced.fees}` : priced.rate) : null;
   const fiatPill = fiat && (
     <label className="pollar-swap-asset-pill-wrap pollar-ramp-pill">
       <span className="sr-only">{onramp ? copy.payWith : copy.receiveIn}</span>
@@ -447,15 +463,19 @@ export function RampWidgetTemplate({
     : [];
   // A leg running on its own (not waiting on the user) counts down its quoted time.
   const running = order?.legs.find((leg) => rampLegStatus(leg) === 'active' && order.pendingAction?.legIndex !== leg.index);
-  const now = useNowEverySecond(step === 'status' && !settled && !!running && running.etaSeconds !== null);
+  const payBy = view?.action?.kind === 'FIAT_PAYMENT' ? (view.expiresAt ?? null) : null;
+  const now = useNowEverySecond(
+    step === 'status' && !settled && ((!!running && running.etaSeconds !== null) || (rampPaymentTimeLeft(payBy) ?? 0) > 0),
+  );
+  const payLeft = rampPaymentTimeLeft(payBy, now);
   // Held (no next read) or final: the order no longer moves on its own.
   const stopped = order ? rampOrderStopped(order) : false;
   const receive = order ? rampOrderReceive(order) : null;
   // A held order that waits on the wallet's recovery: retrying before it exists fails the same way.
   const waitsOnRecovery = order?.failure?.resolutionAction === 'set_up_recovery';
-  // The price changed before anything moved: the same order would be refused again, so the amount is quoted anew.
+  // New terms cannot be retried into: a failed order is quoted anew, a held one waits on support.
   const asksNewQuote = order?.failure?.resolutionAction === 'accept_new_quote';
-  const payBy = view?.action?.kind === 'FIAT_PAYMENT' && view.expiresAt ? Date.parse(view.expiresAt) : null;
+  const canRequote = order ? rampCanRequote(order) : false;
   // In the sandbox the primary action is simulating the transfer; "I've paid" only speeds up the check after it.
   const paidButton = view?.action?.kind === 'FIAT_PAYMENT' && onCheckPayment && (
     <button
@@ -473,7 +493,7 @@ export function RampWidgetTemplate({
       )}
     </button>
   );
-  useRenderAt(view?.canSign && view.expiresAt ? Date.parse(view.expiresAt) : null);
+  useRenderAt(view?.expiresAt && !view.paymentClosed ? Date.parse(view.expiresAt) : null);
   // Once the order exists, going back means a new order, which "New order" already starts.
   const stepsOpen =
     !!onStepSelect &&
@@ -499,6 +519,8 @@ export function RampWidgetTemplate({
       !['FIAT_PAYMENT', 'NONE'].includes(order.pendingAction.kind));
   const firstLeg = order?.legs[0];
   const payment = order?.pendingAction?.kind === 'FIAT_PAYMENT' ? order.pendingAction.instructions : null;
+  // A failed order that waits on a step of the user's opens it: never only "start another operation".
+  const orderStep = order ? rampOrderRequirement(order, language) : null;
   // What the user finds it by in their gallery: what to pay, and the order's tail.
   const qrFileName = [copy.screens.qrFile, payment?.amount, payment?.currency, order?.id.slice(-8)].filter(Boolean).join('-');
   const orderSummary =
@@ -610,6 +632,7 @@ export function RampWidgetTemplate({
   return (
     <div
       className={`pollar-modal-card pollar-ramp-modal ${inline ? 'pollar-modal-card--inline' : ''}`}
+      {...dialogProps(stepTitle[step], inline)}
       style={cssVars}
       onClick={(e) => e.stopPropagation()}
     >
@@ -772,7 +795,23 @@ export function RampWidgetTemplate({
               <span>{copy.loadingRoutes}</span>
             </div>
           ) : countries.length === 0 ? (
-            <div className="pollar-modal-error">{noChains ? copy.noChains : copy.noRoutes}</div>
+            <>
+              <div className="pollar-modal-error">{errorMsg ?? (noChains ? copy.noChains : copy.noRoutes)}</div>
+              {errorMsg && (
+                <button type="button" className="pollar-btn-secondary" onClick={onRefresh}>
+                  {copy.refresh}
+                </button>
+              )}
+              {!errorMsg && !noChains && (
+                <button
+                  type="button"
+                  className="pollar-btn-secondary"
+                  onClick={() => onDirectionChange(onramp ? 'OFFRAMP' : 'ONRAMP')}
+                >
+                  {copy.quick.switchDirection}
+                </button>
+              )}
+            </>
           ) : (
             <>
               <label className="pollar-swap-route-wrap pollar-swap-chain-wrap">
@@ -931,6 +970,12 @@ export function RampWidgetTemplate({
                       {onramp ? asset?.code : fiat?.currency}
                     </strong>
                   </div>
+                  {priced?.fees && (
+                    <div className="pollar-swap-quote-row">
+                      <span>{priced.feeLabel}</span>
+                      <strong>{priced.fees}</strong>
+                    </div>
+                  )}
                   <div className="pollar-swap-quote-row">
                     <span>{copy.routeSteps((chosenQuote ?? chosenHeld)!.legs.length)}</span>
                     <strong>{copy.feesIncluded}</strong>
@@ -959,7 +1004,13 @@ export function RampWidgetTemplate({
             <button
               type="button"
               className="pollar-btn-primary"
-              disabled={quoting || isLoading || routesLoading || (!chosenQuote && !chosenHeld && rejected.length === 0)}
+              // A caller that quotes on Continue (no `onContinue`) has no quote yet: the amount is enough.
+              disabled={
+                quoting ||
+                isLoading ||
+                routesLoading ||
+                (onContinue ? !chosenQuote && !chosenHeld && rejected.length === 0 : !amount || !fiat || !asset)
+              }
               onClick={onContinue ?? onFindRoute}
             >
               {isLoading ? (
@@ -1241,6 +1292,15 @@ export function RampWidgetTemplate({
                 <div className="pollar-ramp-payment-field">
                   <span className="pollar-ramp-payment-label">{copy.whatToDo}</span>
                   <p className="pollar-ramp-payment-note">{rampOrderResolutionText(order, language)}</p>
+                  {orderStep?.action && onOrderRequirement && (
+                    <button
+                      type="button"
+                      className="pollar-btn-primary"
+                      onClick={() => onOrderRequirement(orderStep.requirement)}
+                    >
+                      {orderStep.action}
+                    </button>
+                  )}
                   {rampFailureNeedsSupport(order.failure) && (
                     <SupportContact support={support} orderId={order.id} language={language} />
                   )}
@@ -1252,9 +1312,9 @@ export function RampWidgetTemplate({
                   {stopped && !settled && waitsOnRecovery && recoveryMissing === true && (
                     <p className="pollar-ramp-payment-note">{copy.recoveryNote}</p>
                   )}
-                  {stopped && !settled && asksNewQuote && onRequote && (
-                    <button type="button" className="pollar-btn-primary" onClick={onRequote}>
-                      {copy.newQuote}
+                  {canRequote && onRequote && (
+                    <button type="button" className="pollar-btn-primary" disabled={requoting} onClick={onRequote}>
+                      {requoting && <span className="pollar-spinner pollar-spinner-sm" />} {copy.newQuote}
                     </button>
                   )}
                   {stopped && !settled && order.failure.resolutionOwner === 'END_USER' && !asksNewQuote && onRetryOrder && (
@@ -1289,11 +1349,9 @@ export function RampWidgetTemplate({
                   {paidButton}
                 </div>
               )}
-              {!settled && payBy !== null && (
-                <p className="pollar-ramp-payment-note">
-                  {payBy > Date.now()
-                    ? copy.payBefore(new Date(payBy).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))
-                    : copy.windowClosed}
+              {!settled && payLeft !== null && (
+                <p className="pollar-ramp-payment-note" role="timer">
+                  {payLeft > 0 ? copy.payWithin(rampCountdown(payLeft)) : copy.windowClosed}
                 </p>
               )}
               {!settled && view.scannable && (
@@ -1398,6 +1456,9 @@ export function RampWidgetTemplate({
                   {copy.approveOnDevice}
                 </button>
               )}
+              {!settled && order.pendingAction?.kind === 'KYC' && view.link && view.note && (
+                <p className="pollar-ramp-payment-note">{view.note}</p>
+              )}
               {!settled && view.link && !view.simulated && (
                 <a
                   className="pollar-btn-primary pollar-ramp-hosted-link"
@@ -1412,6 +1473,9 @@ export function RampWidgetTemplate({
                 <p className="pollar-ramp-payment-note">{view.note ?? copy.providerReviewing}</p>
               )}
               {pollTrouble && !settled && <p className="pollar-ramp-payment-note">{copy.serverTrouble}</p>}
+              {!settled && !order.pendingAction && (order.state === 'processing' || order.state === 'settling_onchain') && (
+                <p className="pollar-ramp-payment-note">{copy.processingNote}</p>
+              )}
               {!settled &&
                 order.legs.some(
                   (leg) => leg.failure?.code === 'PROVIDER_UNAVAILABLE' && leg.failure.resolutionAction === 'automatic_retry',
@@ -1430,10 +1494,8 @@ export function RampWidgetTemplate({
       {step === 'error' && (
         <>
           <div className="pollar-modal-error">{errorMsg ?? copy.somethingWrong}</div>
+          {/* The header's close button closes a modal; an inline widget has nothing to close. */}
           <div className="pollar-modal-actions">
-            <button type="button" className="pollar-btn-secondary" onClick={onClose}>
-              {copy.close}
-            </button>
             <button type="button" className="pollar-btn-primary" onClick={onRetry}>
               {copy.tryAgain}
             </button>

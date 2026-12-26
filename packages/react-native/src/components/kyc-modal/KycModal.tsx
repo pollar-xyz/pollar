@@ -1,6 +1,8 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, ScrollView, Linking, AppState } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, ScrollView, AppState } from 'react-native';
 import {
+  countryCodes,
+  countryName,
   isPollarApiError,
   type KycProvider,
   type KycStartResponse,
@@ -9,6 +11,7 @@ import {
   type PollarLanguage,
 } from '@pollar/core';
 import { usePollar } from '../../context';
+import { openHttpsUrl } from '../../open-url';
 import { useModalLanguage } from '../../language';
 import { PollarModalFooter, PollarOverlay } from '../commons';
 import { deviceLanguage } from '../commons-copy';
@@ -16,7 +19,7 @@ import { KYC_COPY } from './kyc-copy';
 import { KycStatus as KycStatusBadge } from './KycStatus';
 import { kycErrorMessage, kycProcessingMessage, kycReviewMessage } from './kyc-messages';
 
-export type KycStep = 'select_provider' | 'verifying' | 'polling' | 'done';
+export type KycStep = 'select_provider' | 'country' | 'verifying' | 'polling' | 'done';
 
 export interface KycModalTemplateProps {
   theme?: string | undefined;
@@ -30,13 +33,19 @@ export interface KycModalTemplateProps {
   reviewReason?: string | null | undefined;
   /** The vendor approved and Pollar is still recording it (`kycStatus` stays `pending`). */
   processing?: boolean | undefined;
-  /** The provider list is loading. */
   isLoading: boolean;
   /** The option whose session is opening: it shows a spinner and every option waits on it. */
   startingProviderId?: string | null | undefined;
   /** The option was named for the user (a ramp's step), so it opens without showing the list. */
   directOpen?: boolean | undefined;
   error?: string | null | undefined;
+  /** The list was asked for one country: an empty one says so. */
+  forCountry?: boolean | undefined;
+  /** The `country` step: the code the user has selected, and what its controls do. */
+  pickedCountry?: string | undefined;
+  onPickCountry?: ((code: string) => void) | undefined;
+  onConfirmCountry?: (() => void) | undefined;
+  onBackToProviders?: (() => void) | undefined;
   onSelectProvider: (provider: KycProvider) => void;
   onOpenVerification: () => void;
   onDoneVerifying: () => void;
@@ -61,6 +70,11 @@ export function KycModalTemplate({
   startingProviderId = null,
   directOpen = false,
   error,
+  forCountry = false,
+  pickedCountry = '',
+  onPickCountry,
+  onConfirmCountry,
+  onBackToProviders,
   onSelectProvider,
   onOpenVerification,
   onDoneVerifying,
@@ -72,6 +86,18 @@ export function KycModalTemplate({
   const copy = KYC_COPY[language];
   const isDark = theme === 'dark';
   const busy = isLoading || startingProviderId !== null;
+  const [countryQuery, setCountryQuery] = useState('');
+  const countries = useMemo(
+    () =>
+      countryCodes()
+        .map((code) => ({ code, name: countryName(code, language) }))
+        .sort((a, b) => a.name.localeCompare(b.name, language)),
+    [language],
+  );
+  const matchingCountries = useMemo(() => {
+    const query = searchable(countryQuery);
+    return query ? countries.filter((c) => searchable(c.name).includes(query) || c.code.toLowerCase() === query) : countries;
+  }, [countries, countryQuery]);
   const colors = {
     bg: isDark ? '#1a1a1a' : '#ffffff',
     border: isDark ? '#374151' : '#e5e7eb',
@@ -84,13 +110,15 @@ export function KycModalTemplate({
   const subtitle =
     step === 'select_provider'
       ? copy.subtitle.select
-      : step === 'verifying'
-        ? copy.subtitle.verifying(selectedProvider?.name ?? copy.theProvider)
-        : step === 'polling'
-          ? copy.subtitle.polling
-          : kycStatus === 'approved'
-            ? copy.subtitle.ready
-            : copy.subtitle.status;
+      : step === 'country'
+        ? copy.subtitle.country
+        : step === 'verifying'
+          ? copy.subtitle.verifying(selectedProvider?.name ?? copy.theProvider)
+          : step === 'polling'
+            ? copy.subtitle.polling
+            : kycStatus === 'approved'
+              ? copy.subtitle.ready
+              : copy.subtitle.status;
 
   const resultText =
     kycStatus === 'approved'
@@ -143,7 +171,9 @@ export function KycModalTemplate({
           ) : (
             <ScrollView style={{ maxHeight: 320 }}>
               {providers.length === 0 && (
-                <Text style={{ color: colors.muted, textAlign: 'center', marginBottom: 12 }}>{copy.noProviders}</Text>
+                <Text style={{ color: colors.muted, textAlign: 'center', marginBottom: 12 }}>
+                  {forCountry ? copy.noProvidersInCountry : copy.noProviders}
+                </Text>
               )}
               {providers.map((p) => (
                 <TouchableOpacity
@@ -173,6 +203,63 @@ export function KycModalTemplate({
               </TouchableOpacity>
             </ScrollView>
           ))}
+
+        {step === 'country' && (
+          <>
+            <Text style={[styles.description, { color: colors.muted }]}>{copy.countryPrompt}</Text>
+            <TextInput
+              style={[styles.countrySearch, { borderColor: colors.border, backgroundColor: colors.itemBg, color: colors.text }]}
+              value={countryQuery}
+              onChangeText={setCountryQuery}
+              placeholder={copy.countrySearch}
+              placeholderTextColor={colors.muted}
+              accessibilityLabel={copy.countrySearch}
+              autoCorrect={false}
+              editable={!busy}
+            />
+            <ScrollView style={styles.countryList} keyboardShouldPersistTaps="handled" accessibilityRole="radiogroup">
+              {matchingCountries.length === 0 && (
+                <Text style={{ color: colors.muted, textAlign: 'center', padding: 12 }}>{copy.countryNoMatch}</Text>
+              )}
+              {matchingCountries.map((c) => (
+                <TouchableOpacity
+                  key={c.code}
+                  style={[
+                    styles.countryRow,
+                    { borderColor: c.code === pickedCountry ? accentColor : 'transparent', backgroundColor: colors.itemBg },
+                  ]}
+                  disabled={busy}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: c.code === pickedCountry, disabled: busy }}
+                  onPress={() => onPickCountry?.(c.code)}
+                >
+                  <Text style={{ color: colors.text, fontSize: 15 }}>{c.name}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            <TouchableOpacity
+              style={[styles.primaryBtn, { backgroundColor: accentColor, opacity: busy || !pickedCountry ? 0.5 : 1 }]}
+              disabled={busy || !pickedCountry}
+              accessibilityState={{ busy: startingProviderId !== null, disabled: busy || !pickedCountry }}
+              onPress={onConfirmCountry}
+            >
+              {startingProviderId !== null ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <Text style={styles.primaryBtnText}>{copy.continue}</Text>
+              )}
+            </TouchableOpacity>
+            {!directOpen && onBackToProviders && (
+              <TouchableOpacity
+                style={[styles.secondaryBtn, { borderColor: colors.border }]}
+                onPress={onBackToProviders}
+                disabled={busy}
+              >
+                <Text style={{ color: colors.text, fontWeight: '600' }}>{copy.back}</Text>
+              </TouchableOpacity>
+            )}
+          </>
+        )}
 
         {step === 'verifying' && (
           <>
@@ -231,19 +318,30 @@ export function KycModalTemplate({
 
 export interface KycModalProps {
   onClose: () => void;
-  /** ISO 3166-1 alpha-2 country code to filter providers. Defaults to 'MX'. */
+  /**
+   * ISO 3166-1 alpha-2 country of the user. Without it the list is every option the app offers, an option
+   * starts in its own country, and one that serves several countries asks the user for theirs.
+   */
   country?: string | undefined;
-  /** Legacy fallback for older backends. Named options select their own workflow. */
+  /** The level asked of an option that names none of its own. Defaults to 'basic'. */
   level?: 'basic' | 'intermediate' | 'enhanced' | undefined;
   corridorId?: string | undefined;
   /** A card provider's steps, in place of a route's. */
   cardProviderId?: string | undefined;
   /** Open this option directly instead of listing the choices (the one a ramp's KYC gate names). */
   providerId?: string | undefined;
-  /** Called when KYC is successfully approved. */
   onApproved?: (() => void) | undefined;
   /** Language of the modal, as a BCP 47 tag. A language pinned in the dashboard wins over it. */
   language?: string | undefined;
+}
+
+/** A country's name as a search compares it: lower case, without accents. */
+function searchable(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
 }
 
 function newIdempotencyKey(): string {
@@ -258,7 +356,7 @@ function newIdempotencyKey(): string {
  */
 export function KycModal({
   onClose,
-  country = 'MX',
+  country,
   level = 'basic',
   corridorId,
   cardProviderId,
@@ -290,6 +388,14 @@ export function KycModal({
   // already opened instead of creating (and billing) another one.
   const idempotencyKeys = useRef<Record<string, string>>({});
   const autoOpened = useRef(false);
+  // Whether the option on screen came from the list: "Start again" opens it the same way.
+  const listedRef = useRef(true);
+  const [pickedCountry, setPickedCountry] = useState('');
+  // The country the user chose for an option that asked for one: every later start of it sends that one.
+  const chosenCountries = useRef<Record<string, string>>({});
+  // Ends the status reads of "I'm done" when the modal goes.
+  const pollAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => pollAbort.current?.abort(), []);
   const openedInBrowser = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -327,19 +433,24 @@ export function KycModal({
   // the first, and the auto-open path can fire alongside a tap.
   const starting = useRef(false);
 
-  /** `listed`: the option came from the country-filtered list. Off it, the backend picks the option's own country. */
+  /**
+   * `listed`: the option came from the list, so it starts in the app's `country` when there is one.
+   * Off it, and without a country, the backend picks the option's own.
+   */
   async function handleSelectProvider(provider: KycProvider, listed = true) {
     if (starting.current) return;
     starting.current = true;
+    listedRef.current = listed;
     setSelectedProvider(provider);
     setError(null);
     setStartingProviderId(provider.id);
     const key = (idempotencyKeys.current[provider.id] ??= newIdempotencyKey());
+    const chosen = chosenCountries.current[provider.id];
     try {
       const result = await client.resolveKyc(
         provider.id,
         provider.levels?.[0] ?? level,
-        listed ? country : undefined,
+        chosen ?? (listed ? country : undefined),
         corridorId,
         key,
         cardProviderId,
@@ -374,6 +485,16 @@ export function KycModal({
         );
         return;
       }
+      // The option serves several countries and none was sent, or it is not offered in
+      // the one the user chose: only the user can say which, so the modal asks.
+      const reason = isPollarApiError(e) && typeof e.body.reason === 'string' ? e.body.reason : undefined;
+      const refusedChoice = reason === 'country_not_supported' && chosen !== undefined;
+      if (code === 'VALIDATION_ERROR' && (reason === 'country_required' || refusedChoice)) {
+        delete chosenCountries.current[provider.id];
+        setError(refusedChoice ? copy.countryNotOffered : null);
+        setStep('country');
+        return;
+      }
       if (code === 'SDK_KYC_SESSION_EXPIRED') delete idempotencyKeys.current[provider.id];
       setError(kycErrorMessage(e, 'start', language));
       setStep('select_provider');
@@ -402,8 +523,7 @@ export function KycModal({
       .finally(() => {
         if (mounted.current) setIsLoading(false);
       });
-    // The client instance is stable; getClient is rebuilt with every context update.
-  }, [client, country, corridorId]);
+  }, [client, country, corridorId, cardProviderId]);
 
   useEffect(() => {
     void loadProviders().then((list) => {
@@ -411,9 +531,9 @@ export function KycModal({
       autoOpened.current = true;
       setDirectOpen(true);
       const target = list.find((p) => p.id === providerId);
-      // The option a gate or a step names was chosen by the backend for this user: the
-      // country this list was filtered by must not hide it behind "no providers".
-      if (target) void handleSelectProvider(target);
+      // The option a gate or a step names was chosen by the backend for this user: a
+      // list filtered by the app's country must not hide it behind "no providers".
+      if (target) void handleSelectProvider(target, !!country);
       else
         void handleSelectProvider({ id: providerId, name: copy.title, flow: 'iframe', levels: [level] } as KycProvider, false);
     });
@@ -425,17 +545,21 @@ export function KycModal({
     if (!selectedProvider) return;
     setError(null);
     setStep('polling');
+    pollAbort.current?.abort();
+    const controller = new AbortController();
+    pollAbort.current = controller;
     try {
       const read = await client.pollKycDecision(selectedProvider.id, {
         intervalMs: 3000,
         timeoutMs: 120_000,
+        signal: controller.signal,
         ...(corridorId ? { corridorId } : {}),
         ...(cardProviderId ? { cardProviderId } : {}),
       });
-      if (!mounted.current) return;
+      if (!mounted.current || controller.signal.aborted) return;
       finishWith(read);
     } catch {
-      if (!mounted.current) return;
+      if (!mounted.current || controller.signal.aborted) return;
       setError(copy.notConfirmed);
       setStep('verifying');
     }
@@ -457,11 +581,24 @@ export function KycModal({
   async function handleOpenVerification() {
     if (!session?.kycUrl) return;
     try {
-      await Linking.openURL(session.kycUrl);
+      await openHttpsUrl(session.kycUrl);
       openedInBrowser.current = true;
     } catch {
       setError(copy.openPageFailed);
     }
+  }
+
+  function handleConfirmCountry() {
+    if (!selectedProvider || !pickedCountry) return;
+    chosenCountries.current[selectedProvider.id] = pickedCountry;
+    // A start in another country is another request, not a retry of the refused one.
+    delete idempotencyKeys.current[selectedProvider.id];
+    void handleSelectProvider(selectedProvider, listedRef.current);
+  }
+
+  function handleBackToProviders() {
+    setError(null);
+    setStep('select_provider');
   }
 
   function handleStartAgain() {
@@ -470,7 +607,7 @@ export function KycModal({
     setKycStatus('none');
     setReviewReason(null);
     setProcessing(false);
-    if (selectedProvider) void handleSelectProvider(selectedProvider);
+    if (selectedProvider) void handleSelectProvider(selectedProvider, listedRef.current);
     else setStep('select_provider');
   }
 
@@ -491,6 +628,11 @@ export function KycModal({
           startingProviderId={startingProviderId}
           directOpen={directOpen}
           error={error}
+          forCountry={!!country}
+          pickedCountry={pickedCountry}
+          onPickCountry={setPickedCountry}
+          onConfirmCountry={handleConfirmCountry}
+          onBackToProviders={handleBackToProviders}
           onSelectProvider={handleSelectProvider}
           onOpenVerification={handleOpenVerification}
           onDoneVerifying={handleDoneVerifying}
@@ -504,19 +646,36 @@ export function KycModal({
   );
 }
 
+/** The KYC modal's card while the flow that opens it reads which screen comes first. */
+export function KycLoadingModal({ onClose }: { onClose: () => void }) {
+  const { styles: pollarStyles } = usePollar();
+  const language = useModalLanguage();
+  const nothing = () => undefined;
+  return (
+    <PollarOverlay onCancel={onClose}>
+      <View style={styles.modalWrapper}>
+        <KycModalTemplate
+          theme={pollarStyles.theme}
+          accentColor={pollarStyles.accentColor}
+          step="select_provider"
+          providers={[]}
+          selectedProvider={null}
+          session={null}
+          kycStatus="none"
+          isLoading
+          onSelectProvider={nothing}
+          onOpenVerification={nothing}
+          onDoneVerifying={nothing}
+          onRefresh={nothing}
+          onClose={onClose}
+          language={language}
+        />
+      </View>
+    </PollarOverlay>
+  );
+}
+
 const styles = StyleSheet.create({
-  overlay: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-    zIndex: 50,
-  },
   modalWrapper: {
     width: '100%',
     maxWidth: 400,
@@ -573,6 +732,25 @@ const styles = StyleSheet.create({
     fontSize: 14,
     marginBottom: 16,
     lineHeight: 20,
+  },
+  countrySearch: {
+    height: 44,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    fontSize: 15,
+    marginBottom: 8,
+  },
+  countryList: {
+    maxHeight: 220,
+    marginBottom: 4,
+  },
+  countryRow: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    marginBottom: 4,
   },
   providerBtn: {
     borderWidth: 1,
