@@ -55,6 +55,9 @@
 > - React Native: the send modal (and `openSendModal({ amount })`) takes a
 >   decimal amount off Stellar where it took base units, and the login modal
 >   offers no Freighter or Albedo.
+> - React Native: the demo scaffolding (`AppShell`, `FeatureCatalog`,
+>   `FeatureExample` and its forms, `AccountOnboarding`, `KycPreview`) and four
+>   unused auth types are removed.
 > - A card number or a CVC copied from the card modal leaves the clipboard
 >   after 60 seconds.
 > - `useCosign().loaded` stays false after a failed read (`loadFailed` says
@@ -361,13 +364,17 @@
   `#rrggbb` no longer produces an invalid tint. `TransactionModalTemplate`'s
   `copied` and `onCopyHash` are optional and deprecated, as on the web. The
   ramp texts know `SDK_RAMPS_ORDER_NOT_CANCELLABLE`.
-- **React Native: the demo scaffolding is deprecated.** `AppShell`,
+- **React Native: the demo scaffolding is removed.** `AppShell`,
   `FeatureCatalog`, `FeatureExample`, `PaymentForm`, `BalanceLookup`,
   `SignTransactionForm`, `PaymentRequestForm`, `AccountOnboarding`,
   `KycPreview` and their types, and the unused `AuthProviderProps`,
-  `AuthContextValue`, `LoginButtonProps` and `AuthModalProps`, stay exported in
-  0.12.1 marked `@deprecated` and leave `@pollar/react-native` in the next
-  minor. An app that uses one copies it into its own code.
+  `AuthContextValue`, `LoginButtonProps` and `AuthModalProps`, are not
+  exported by `@pollar/react-native`. They were a demo app's screens, not SDK
+  surface: an app builds its own shell and opens the modals with
+  `openSendModal()`, `openSwapModal()` and the rest of `usePollar()`. The
+  panels those modals render (`FeaturePanel`, `SendPanel`, `SwapPanel`,
+  `RampPanel` and the others) stay exported. `@pollar/migrate` reports an
+  import of a removed name (`react-native-demo-removed`).
 - **A listener of the app that throws breaks nothing.** Every store hands its
   value to each listener on its own, as the transaction store did: auth,
   network, history, balance, assets, sessions and locale. A listener that threw
@@ -940,9 +947,7 @@ amount, mint? })` sends HBAR, or an HTS token when `mint` is its token id
   one the modals have. The provider resolves it once and every modal, shared
   block (footer, copy button, amount field, pickers) and exported template
   under it follows it; a template rendered outside a provider uses the device
-  language. React Native's `FeaturePanel`, `FeatureExample`, `AppShell` and
-  `AccountOnboarding` are translated too, and `AppShell`'s language toggle
-  cycles through the three.
+  language. React Native's `FeaturePanel` is translated too.
 - `@pollar/core` exports `resolveLanguage`, `languageFromTag`, `localizedText`
   and the `PollarLanguage` type, and `client.getLocale()`. The functions that
   write user-facing text take a trailing optional language (`'en'` by default,
@@ -1555,6 +1560,11 @@ SDK_WALLET_RECOVERY_REQUIRED` when a co-signed wallet without a recovery
   to-do change is left, for CI. A directory that does not exist, or that holds
   no `package.json`, exits with `2` and says so where it printed "Nothing to
   change"; `migrate()` throws for the same two cases.
+- **An app on 0.12.0 is told about the demo scaffolding.** An import of
+  `AppShell`, `FeatureCatalog`, `FeatureExample`, one of its forms,
+  `AccountOnboarding`, `KycPreview` or one of the four removed auth types from
+  `@pollar/react-native` is the finding `react-native-demo-removed`, to do by
+  hand.
 - The export list imports are checked against is the 0.12.1 one, and the JSON
   result says `"to": "0.12.1"`.
 - The `pollar-upgrade` skill runs its verification pass with `--from`: once the

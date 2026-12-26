@@ -237,8 +237,7 @@ components styled through `StyleSheet`.
 - `<WalletButton>` - opens the login modal, or shows the address with balance, history and logout
 - `<RampWidget>` with the same requirement-step gate as the web widget, "Change amount" and "Get a new quote", and
   the step modals (`<RequirementFormModal>`, `<RegistryCheckModal>`, `<ProviderRegistrationModal>`)
-- Every modal, `AppShell` and `AccountOnboarding` in English, Spanish and Portuguese; `AppShell`'s language toggle
-  cycles through the three
+- Every modal in English, Spanish and Portuguese
 - Template components for every modal, for fully custom UIs
 - Storage (Keychain / SecureStore), OAuth opener and polyfills are configured through `@pollar/core`; see the package
   README

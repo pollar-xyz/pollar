@@ -121,10 +121,24 @@ button. `LoginModalTemplate` keeps `embeddedWallets`, `onFreighterConnect` and
 
 In React Native, copying goes through `platform.copyText`; pass
 `platform.readText` too, so a card number or CVC is taken off the clipboard
-after 60 seconds only while the clipboard still holds it. The demo scaffolding
-the package exported (`AppShell`, `FeatureCatalog`, `FeatureExample` and its
-forms, `AccountOnboarding`, `KycPreview`) is deprecated and leaves in the next
-minor: copy the ones you use into your app.
+after 60 seconds only while the clipboard still holds it.
+
+`@pollar/react-native` no longer exports its demo scaffolding: `AppShell`
+(`AppShellProps`, `AppShellGroup`), `FeatureCatalog` (`CatalogSection`),
+`FeatureExample`, `PaymentForm`, `BalanceLookup`, `SignTransactionForm`,
+`PaymentRequestForm` (`PaymentRequest`, `PaymentRequestParser`),
+`AccountOnboarding` (`AccountOnboardingProps`, `ApplicationSummary`) and
+`KycPreview`. An import of one stops compiling. An app builds its own shell,
+navigation and onboarding screen, and opens the SDK's modals from them:
+`openSendModal()`, `openReceiveModal()`, `openSwapModal()`, `openRampModal()`,
+`openKycModal()`, `openTxHistoryModal()` and the rest of `usePollar()`, with
+`<WalletButton>` for the wallet. The panels the modals render stay exported
+(`FeaturePanel`, `SendPanel`, `SwapPanel`, `RampPanel` and the others) for an
+app that mounts one in a screen of its own. The types `AuthProviderProps`,
+`AuthContextValue`, `LoginButtonProps` and `AuthModalProps`, which no
+component of the package took, are removed too: an app that used one declares
+it. `npx @pollar/migrate` lists every such import
+(`react-native-demo-removed`).
 
 `useCosign().loaded` (web) is true only after a read of the pending requests
 that succeeded; a failed read sets the new `loadFailed` and leaves `loaded`
@@ -210,11 +224,6 @@ The modals now follow the language set in the dashboard (Branding > Language)
 or the browser's. To keep them in the language of your app, pass it as
 `locale` when you create the client (`new PollarClient({ apiKey, locale })`); a
 language pinned in the dashboard wins over it.
-
-React Native's `AppShell` and `AccountOnboarding` take `'pt'` in
-`settings.language`, and `AppShell`'s `label(key, language)` receives it: a
-`label` typed as `(key, language: 'en' | 'es') => string` no longer type-checks.
-Type the parameter as `PollarLanguage` (from `@pollar/core`).
 
 `CosignRequest` has a required `appPaysFee: boolean`. A test mock or fixture
 that builds a `CosignRequest` literal sets it (`false` keeps the fee badge for

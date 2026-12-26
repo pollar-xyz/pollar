@@ -46,6 +46,7 @@ export const RULES = {
   ramps: rule('ramps-v3', '0.12.0', 'error', 'ramps'),
   cosign: rule('cosign-removed', '0.12.0', 'error', 'co-signed-wallets'),
   removedExport: rule('removed-export', '0.12.0', 'error', '4-the-changes-by-topic'),
+  nativeDemo: rule('react-native-demo-removed', '0.12.1', 'error', '4-the-changes-by-topic'),
   baseUrl: rule('base-url-version', '0.11.0', 'error', '3-what-every-app-notices'),
   rawApiPath: rule('raw-api-path', '0.11.0', 'warning', '5-if-you-call-the-api-without-the-sdk'),
   templates: rule('custom-templates', '0.11.1', 'info', 'templates'),
@@ -63,6 +64,29 @@ const ADAPTER_TYPE_RENAMES: Record<string, string> = {
   EscrowFn: 'AdapterFn',
   EscrowAdapter: 'PollarAdapter',
 };
+
+/** What `@pollar/react-native` exported as demo scaffolding up to 0.12.0. */
+const REMOVED_NATIVE_DEMO = new Set([
+  'AppShell',
+  'AppShellProps',
+  'AppShellGroup',
+  'FeatureCatalog',
+  'CatalogSection',
+  'FeatureExample',
+  'PaymentForm',
+  'BalanceLookup',
+  'SignTransactionForm',
+  'PaymentRequestForm',
+  'PaymentRequest',
+  'PaymentRequestParser',
+  'AccountOnboarding',
+  'AccountOnboardingProps',
+  'ApplicationSummary',
+  'KycPreview',
+]);
+
+/** Types `@pollar/react-native` exported up to 0.12.0 that none of its components took. */
+const REMOVED_NATIVE_TYPES = new Set(['AuthProviderProps', 'AuthContextValue', 'LoginButtonProps', 'AuthModalProps']);
 
 const PROFILE_FIELDS = new Set(['mail', 'first_name', 'last_name', 'avatar', 'providers']);
 
@@ -289,6 +313,16 @@ export function scanSource(file: string, text: string): FileScan {
       }
       if (REMOVED_COSIGN.has(imported)) {
         add(RULES.cosign, element, `\`${imported}\` was removed in 0.12: every co-signed transaction asks for itself.`);
+        continue;
+      }
+      if (module === '@pollar/react-native' && (REMOVED_NATIVE_DEMO.has(imported) || REMOVED_NATIVE_TYPES.has(imported))) {
+        add(
+          RULES.nativeDemo,
+          element,
+          REMOVED_NATIVE_DEMO.has(imported)
+            ? `\`${imported}\` was demo scaffolding and was removed in 0.12.1. Build the screen in the app: the modals open with \`usePollar()\` (\`openSendModal()\`, \`openSwapModal()\`, \`openRampModal()\`, \`openKycModal()\`) and \`<WalletButton>\` shows the wallet.`
+            : `\`${imported}\` was removed in 0.12.1: no component took it. Declare the type in the app.`,
+        );
         continue;
       }
       if (exported && !exported.includes(imported)) {

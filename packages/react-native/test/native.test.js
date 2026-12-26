@@ -3,24 +3,13 @@ import { ActivityIndicator, Modal, Text } from 'react-native';
 import { act, fireEvent, render, renderAsync, waitFor } from '@testing-library/react-native';
 import { PollarClient } from '@pollar/core';
 import { PollarProvider, boundClientMethods, usePollar } from '../src/context';
-import {
-  FeaturePanel,
-  WalletPanel,
-  KycPreview,
-  TransactionPanel,
-  RampPanel,
-  AuthPanel,
-  EarnPanel,
-} from '../src/components/FeaturePanel';
+import { FeaturePanel, WalletPanel, TransactionPanel, RampPanel, AuthPanel, EarnPanel } from '../src/components/FeaturePanel';
 import { RampWidget } from '../src/components/ramp-widget/RampWidget';
 import { KycModal } from '../src/components/kyc-modal/KycModal';
 import { AppKycFlow } from '../src/components/kyc-modal/AppKycFlow';
 import { TxReview } from '../src/components/tx-review/TxReview';
 import { LoginModalTemplate } from '../src/components/login-modal/LoginModalUI';
 import { ActionButton, ActionState, useAction } from '../src/components/native-ui';
-import { AppShell } from '../src/components/AppShell';
-import { FeatureCatalog } from '../src/components/FeatureCatalog';
-import { BalanceLookup, PaymentForm, SignTransactionForm } from '../src/components/FeatureExample';
 import { ReceiveModal } from '../src/components/FeatureModal';
 import { WalletButton } from '../src/components/wallet-button/WalletButton';
 import { SendPanel } from '../src/components/FeaturePanel';
@@ -363,130 +352,6 @@ test.each(['signing_wallet_challenge', 'creating_passkey', 'deploying_smart_acco
     expect(submit).not.toHaveBeenCalled();
   },
 );
-test('SDK catalog reports route selection without owning app routing', () => {
-  const select = jest.fn();
-  const view = render(
-    <FeatureCatalog
-      eyebrow="SDK"
-      title="Products"
-      description="Native"
-      sections={[{ id: 'wallet', title: 'Wallet', items: [{ id: '/send', title: 'Send', description: 'Send assets' }] }]}
-      onSelect={select}
-    />,
-  );
-  fireEvent.press(view.getByLabelText('Send'));
-  expect(select).toHaveBeenCalledWith('/send');
-});
-test('SDK shell uses WalletButton and closes drawer on navigation and Android Back', async () => {
-  const client = fakeClient();
-  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
-  const navigate = jest.fn();
-  const view = await renderAsync(
-    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
-      <AppShell
-        path="/send"
-        currentKey="wallet"
-        groups={[
-          {
-            key: 'wallet',
-            section: 'products',
-            tabs: [
-              { href: '/send', label: 'Send' },
-              { href: '/receive', label: 'Receive' },
-            ],
-          },
-        ]}
-        sections={['products']}
-        settings={{ theme: 'dark', language: 'en' }}
-        label={(v) => v}
-        onPreferencesChange={async () => {}}
-        onNavigate={navigate}
-      >
-        <Text>Content</Text>
-      </AppShell>
-    </PollarProvider>,
-  );
-  fireEvent.press(view.getByLabelText('Open connected wallet'));
-  expect(view.getByLabelText('Wallet balance')).toBeTruthy();
-  act(() =>
-    view
-      .UNSAFE_getAllByType(Modal)
-      .find((m) => m.props.visible)
-      .props.onRequestClose(),
-  );
-  fireEvent.press(view.getByLabelText('Open navigation menu'));
-  fireEvent.press(view.getByLabelText('wallet'));
-  expect(navigate).toHaveBeenCalledWith('/send');
-  expect(view.UNSAFE_getAllByType(Modal).filter((m) => m.props.visible)).toHaveLength(0);
-  fireEvent.press(view.getByLabelText('Open navigation menu'));
-  act(() =>
-    view
-      .UNSAFE_getAllByType(Modal)
-      .find((m) => m.props.visible)
-      .props.onRequestClose(),
-  );
-  expect(view.UNSAFE_getAllByType(Modal).filter((m) => m.props.visible)).toHaveLength(0);
-});
-test('ported balance lookup rejects invalid addresses and uses the configured core client', async () => {
-  const client = fakeClient();
-  client.getWalletBalance = jest.fn(async () => ({ balances: [] }));
-  const view = await renderAsync(
-    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
-      <BalanceLookup />
-    </PollarProvider>,
-  );
-  fireEvent.changeText(view.getByLabelText('Public key (optional)'), 'invalid');
-  await act(async () => fireEvent.press(view.getByText('Fetch balances')));
-  expect(client.getWalletBalance).not.toHaveBeenCalled();
-  expect(view.getByText('Enter a valid Stellar public key.')).toBeTruthy();
-  const address = 'G' + 'A'.repeat(55);
-  fireEvent.changeText(view.getByLabelText('Public key (optional)'), address);
-  await act(async () => fireEvent.press(view.getByText('Fetch balances')));
-  expect(client.getWalletBalance).toHaveBeenCalledWith(address);
-});
-test('ported payment form requires review and prevents repeated confirmation', async () => {
-  const client = fakeClient();
-  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
-  let finish;
-  client.runTx.mockImplementation(
-    () =>
-      new Promise((resolve) => {
-        finish = resolve;
-      }),
-  );
-  const view = await renderAsync(
-    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
-      <PaymentForm />
-    </PollarProvider>,
-  );
-  fireEvent.changeText(view.getByLabelText('Destination'), 'G' + 'A'.repeat(55));
-  fireEvent.changeText(view.getByLabelText('Amount'), '1');
-  await act(async () => fireEvent.press(view.getByText('Review payment')));
-  expect(client.runTx).not.toHaveBeenCalled();
-  const button = view.getByText('Confirm payment');
-  act(() => {
-    fireEvent.press(button);
-    fireEvent.press(button);
-  });
-  expect(client.runTx).toHaveBeenCalledTimes(1);
-  await act(async () => finish({ status: 'pending' }));
-});
-test('ported XDR form forwards sponsorship metadata and clears the signature on edit', async () => {
-  const client = fakeClient();
-  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
-  client.signTx.mockResolvedValue({ status: 'signed', signedXdr: 'SIGNED', submissionToken: 'TOKEN' });
-  const view = await renderAsync(
-    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
-      <SignTransactionForm />
-    </PollarProvider>,
-  );
-  fireEvent.changeText(view.getByLabelText('Unsigned Stellar XDR'), 'UNSIGNED');
-  await act(async () => fireEvent.press(view.getByText('1. signTx(xdr)')));
-  await act(async () => fireEvent.press(view.getByText('2. submitTx(signedXdr)')));
-  expect(client.submitTx).toHaveBeenCalledWith('SIGNED', { submissionToken: 'TOKEN' });
-  fireEvent.changeText(view.getByLabelText('Unsigned Stellar XDR'), 'CHANGED');
-  expect(view.queryByText('2. submitTx(signedXdr)')).toBeNull();
-});
 test('web-equivalent ReceiveModal uses native QR/address and supports Android Back', async () => {
   const client = fakeClient();
   client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
@@ -781,10 +646,10 @@ test('action lock blocks duplicate presses before rerender and allows retry afte
   expect(request).toHaveBeenCalledTimes(2);
   await act(async () => reject(new Error('Done')));
 });
-test('KYC preview has no approval action', async () => {
+test('the kyc feature panel has no approval action', async () => {
   const view = render(
     <PollarProvider config={(fakeClient(), { apiKey: 'test' })} appConfig={config}>
-      <KycPreview />
+      <FeaturePanel feature="kyc" />
     </PollarProvider>,
   );
   await waitFor(() => expect(view.getByText('Identity verification · Preview')).toBeTruthy());

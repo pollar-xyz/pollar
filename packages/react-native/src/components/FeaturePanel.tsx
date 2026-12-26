@@ -875,11 +875,7 @@ export function SessionsPanel() {
     </Card>
   );
 }
-/**
- * @deprecated Demo scaffolding, not part of the SDK: it leaves `@pollar/react-native` in the next minor.
- * Copy it into the app that uses it.
- */
-export function KycPreview() {
+function KycPreview() {
   const copy = FEATURE_COPY[useModalLanguage()];
   return (
     <Card title={copy.kyc.title}>

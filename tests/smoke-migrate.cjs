@@ -193,6 +193,30 @@ assert.deepEqual(
   'the unfixed code yields no code finding either once the release is 0.12',
 );
 
+// The demo scaffolding left @pollar/react-native in 0.12.1: an app on 0.12.0 that imports it is told so,
+// name by name, and what the package still exports is not reported.
+const NATIVE_DEMO_APP = `import { AppShell, FeatureCatalog, FeaturePanel, WalletButton, type AuthModalProps } from '@pollar/react-native';
+export const Shell = AppShell;
+`;
+const nativeDemo = project({
+  'package.json': '{ "dependencies": { "@pollar/core": "^0.12.0", "@pollar/react-native": "^0.12.0" } }',
+  'src/Shell.tsx': NATIVE_DEMO_APP,
+});
+const nativeDemoFindings = migrate({ root: nativeDemo }).findings.filter((f) => f.file === path.join('src', 'Shell.tsx'));
+assert.deepEqual(
+  nativeDemoFindings.map((f) => [f.rule, f.status, f.message.split('`')[1]]),
+  [
+    ['react-native-demo-removed', 'manual', 'AppShell'],
+    ['react-native-demo-removed', 'manual', 'FeatureCatalog'],
+    ['react-native-demo-removed', 'manual', 'AuthModalProps'],
+  ],
+);
+assert.match(nativeDemoFindings[0].message, /openSendModal\(\)/);
+assert.ok(
+  !migrate({ root: nativeDemo, from: '0.12.1' }).findings.some((f) => f.rule === 'react-native-demo-removed'),
+  'an app already on 0.12.1 has made the change',
+);
+
 // A headless app (no provider to render the prompt) is told to answer confirmations.
 const headless = project({
   'package.json': '{ "dependencies": { "@pollar/core": "^0.11.5" } }',

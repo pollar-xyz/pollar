@@ -401,12 +401,10 @@ methods come from the dashboard and can be overridden with the `styles` prop.
 
 ## Language
 
-Every modal, template, `FeaturePanel`, `FeatureExample`, `AppShell` and `AccountOnboarding` shows English, Spanish or
-Portuguese. The language is the one the app pins in the dashboard (Branding > Language), else the modal's `language`
+Every modal, template and `FeaturePanel` shows English, Spanish or Portuguese. The language is the one the app pins in the dashboard (Branding > Language), else the modal's `language`
 prop (`<RampWidget>`, `<KycModal>` and the requirement step modals take one), else the `language` prop of
 `<PollarProvider>`, else the client's `locale` (`{ apiKey, locale: 'pt-BR' }`, or `client.setLocale(tag)` later, any
-BCP 47 tag), else the device language; English when none of them is one of the three. `AppShell`'s language toggle
-cycles through `en`, `es` and `pt`.
+BCP 47 tag), else the device language; English when none of them is one of the three.
 
 An app whose language changes at runtime passes it as `<PollarProvider language={i18n.language}>`: open and later
 modals follow it without replacing the client, which a changed `config.locale` would do. The ramp widget names each
@@ -442,9 +440,9 @@ The package also exports `FeaturePanel` and native panels for payments, assets, 
 distribution and ramps (`SendPanel`, `AssetsPanel`, `HistoryPanel`, `SessionsPanel`, `SwapPanel`, `EarnPanel`,
 `DistributionPanel`, `RampPanel` and the rest).
 
-`AppShell`, `FeatureCatalog`, `FeatureExample` (with `PaymentForm`, `BalanceLookup`, `SignTransactionForm` and
-`PaymentRequestForm`), `AccountOnboarding` and `KycPreview` are demo scaffolding. They are deprecated and leave the
-package in the next minor: an app that uses one copies it into its own code.
+The package ships no app shell, catalog or onboarding screen: an app builds its own navigation and screens, and
+opens the SDK's modals from them with `usePollar()` (`openSendModal()`, `openSwapModal()`, `openRampModal()`,
+`openKycModal()` and the rest) or mounts a panel in a screen of its own.
 
 `RampWidget` and `RampPanel` run the v3 ramps API: they list the routes (`client.getRampRoutes(direction)`), quote
 them leg by leg, ask for the fields a quote needs, create the order and follow it at the pace the server suggests.
