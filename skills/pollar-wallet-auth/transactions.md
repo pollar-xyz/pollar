@@ -159,7 +159,7 @@ co-sign and KYC steps, and polling. The short version: `createRampOrder({ quoteI
 order, and the integration is a single function that branches on `order.pendingAction.kind`
 (`FIAT_PAYMENT`, `SIGNATURE`, `COSIGN_APPROVAL`, `KYC`).
 
-Identity verification outside a ramp run has its own methods on the client: `getKycProviders(country)`,
+Identity verification outside a ramp run has its own methods on the client: `getKycProviders(country?)`,
 `startKyc(body)`, `getKycStatus(providerId?)`, `pollKycDecision(providerId)`, `pollKycStatus(providerId)`,
 `resolveKyc(providerId, level?)`, plus `openKycModal()` in `@pollar/react`. An app's own KYC can be ordered
 steps configured in the dashboard: `getAppRequirements()` lists them with the first pending one, and

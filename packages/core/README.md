@@ -1105,7 +1105,7 @@ passed. With neither id, `getKycStatus()` answers for the app's own KYC steps an
 
 ```ts
 client.getKycStatus(providerId?: string, corridorId?: string, cardProviderId?: string): Promise<KycStatusContent>;
-client.getKycProviders(country: string, corridorId?: string, cardProviderId?: string): Promise<{ providers: KycProvider[] }>;
+client.getKycProviders(country?: string, corridorId?: string, cardProviderId?: string): Promise<{ providers: KycProvider[] }>;
 client.startKyc(body: KycStartBody & { cardProviderId?: string }): Promise<KycStartResponse>;
 client.resolveKyc(providerId: string, level?: KycLevel, country?: string, corridorId?: string, idempotencyKey?: string, cardProviderId?: string);
 client.pollKycDecision(providerId: string, opts?: { intervalMs?: number; timeoutMs?: number; corridorId?: string; cardProviderId?: string; signal?: AbortSignal }): Promise<KycStatusContent>;

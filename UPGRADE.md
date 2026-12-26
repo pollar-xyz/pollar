@@ -161,13 +161,17 @@ it was when the last one closes). An app with its own Escape handler on
 `document` that should not run for a key a Pollar modal used can read
 `event.defaultPrevented`.
 
-`<KycModal>` assumes no country for an option opened by its id. An app that
-mounts `<KycModal providerId="...">` (or calls `openKycModal({ providerId })`)
-for an option that serves more than one country passes `country` too; without
-it the backend answers `VALIDATION_ERROR` with `reason: 'country_required'`
-where the modal used to send `MX`. An option that serves one country needs
-nothing. The list of options (no `providerId`) is unchanged: without `country`
-it is the list for `MX`.
+`<KycModal>` assumes no country, where it sent `MX`. Without `country` the
+list of options is every option the app offers, and an option starts in its
+own country. An option that serves more than one country answers
+`VALIDATION_ERROR` with `reason: 'country_required'` to a start without one,
+and the modal then asks the user for their country and starts again with it.
+An app that knows the user's country passes `country` (or
+`openKycModal({ country })`) and the user is not asked; an app that relied on
+the Mexican list passes `country="MX"`. A custom container around
+`KycModalTemplate` handles the new `'country'` value of `KycStep`: it passes
+`pickedCountry`, `onPickCountry` and `onConfirmCountry`, or never sets that
+step. `client.getKycProviders()` takes the country as optional.
 
 In `@pollar/react`, `copied` and `onCopyHash` on `TxStatusView`,
 `SendModalTemplate`, `SwapModalTemplate` and `TransactionModalTemplate` are

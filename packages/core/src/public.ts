@@ -14,7 +14,7 @@ export { hederaEvmAddress } from './lib/hedera';
 export { appUnavailableMessage, cosignRefusalMessage, transactionErrorMessage } from './lib/tx-error-messages';
 export { authErrorMessage, authStateErrorMessage } from './client/auth/errorMessages';
 export type { LogLevel, PollarLogger } from './lib/logger';
-export { countryName, languageFromTag, localizedText, resolveLanguage } from './lib/language';
+export { countryCodes, countryName, languageFromTag, localizedText, resolveLanguage } from './lib/language';
 export type { PollarLanguage } from './lib/language';
 
 // --- Storage ------------------------------------------------------------------

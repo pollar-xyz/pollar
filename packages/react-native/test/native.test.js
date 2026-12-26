@@ -1209,3 +1209,39 @@ test("the app's KYC shows its card while it reads which step comes first", async
   expect(client.getAppRequirements).toHaveBeenCalledTimes(1);
   await view.unmountAsync();
 });
+test('the kyc modal lists without a country and asks the user for one when an option needs it', async () => {
+  const { PollarApiError } = jest.requireActual('@pollar/core');
+  const client = fakeClient();
+  client.getKycProviders = jest.fn(async () => ({ providers: [{ id: 'option-a', name: 'Identity check', flow: 'redirect' }] }));
+  const refusals = ['country_required', 'country_not_supported'];
+  client.resolveKyc = jest.fn(async () => {
+    const reason = refusals.shift();
+    if (reason) throw new PollarApiError('VALIDATION_ERROR', { code: 'VALIDATION_ERROR', reason });
+    return { alreadyApproved: false, sessionId: 's', kycUrl: 'https://kyc.example' };
+  });
+  const view = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <KycModal onClose={() => {}} />
+    </PollarProvider>,
+  );
+  expect(client.getKycProviders).toHaveBeenCalledWith(undefined, undefined, undefined);
+  await act(async () => fireEvent.press(view.getByText('Identity check')));
+  expect(client.resolveKyc.mock.calls[0][2]).toBeUndefined();
+  expect(view.getByText('Choose your country')).toBeTruthy();
+  expect(view.queryByRole('alert')).toBeNull();
+
+  fireEvent.changeText(view.getByLabelText('Search for a country'), 'boliv');
+  expect(view.queryByText('Mexico')).toBeNull();
+  await act(async () => fireEvent.press(view.getByText('Bolivia')));
+  await act(async () => fireEvent.press(view.getByText('Continue')));
+  expect(client.resolveKyc.mock.calls[1][2]).toBe('BO');
+  expect(client.resolveKyc.mock.calls[1][4]).not.toBe(client.resolveKyc.mock.calls[0][4]);
+  expect(view.getByText(/country you chose/)).toBeTruthy();
+
+  fireEvent.changeText(view.getByLabelText('Search for a country'), 'mexico');
+  await act(async () => fireEvent.press(view.getByText('Mexico')));
+  await act(async () => fireEvent.press(view.getByText('Continue')));
+  expect(client.resolveKyc.mock.calls[2][2]).toBe('MX');
+  expect(view.getByText('Open verification')).toBeTruthy();
+  await view.unmountAsync();
+});

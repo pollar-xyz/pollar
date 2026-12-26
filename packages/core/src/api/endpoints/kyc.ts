@@ -38,16 +38,21 @@ export async function getKycStatus(
 
 /**
  * GET /kyc/providers
- * Returns available KYC providers for a given country. With `corridorId`, only
- * the one option the route asks for (or none).
+ * The KYC options the app offers: the ones for `country`, or every one without it.
+ * With `corridorId` or `cardProviderId`, only the one option the route or the card
+ * provider asks for (or none).
  */
 export async function getKycProviders(
   api: PollarApiClient,
-  country: string,
+  country?: string,
   corridorId?: string,
   cardProviderId?: string,
 ): Promise<{ providers: KycProvider[] }> {
-  const query = { country, ...(corridorId ? { corridorId } : {}), ...(cardProviderId ? { cardProviderId } : {}) };
+  const query = {
+    ...(country ? { country } : {}),
+    ...(corridorId ? { corridorId } : {}),
+    ...(cardProviderId ? { cardProviderId } : {}),
+  };
   const { data, error } = await api.GET('/kyc/providers', {
     params: { query },
   });

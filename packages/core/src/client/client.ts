@@ -5500,7 +5500,8 @@ export class PollarClient {
     return getKycStatus(this._api, providerId, corridorId, cardProviderId);
   }
 
-  getKycProviders(country: string, corridorId?: string, cardProviderId?: string) {
+  /** The options for `country` (ISO 3166-1 alpha-2), or every option the app offers without it. */
+  getKycProviders(country?: string, corridorId?: string, cardProviderId?: string) {
     return getKycProviders(this._api, country, corridorId, cardProviderId);
   }
 

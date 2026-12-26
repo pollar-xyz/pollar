@@ -60,6 +60,9 @@
 >   unused auth types are removed.
 > - A card number or a CVC copied from the card modal leaves the clipboard
 >   after 60 seconds.
+> - `<KycModal>` without `country` lists every option the app offers, where it
+>   listed the ones for `MX`, and asks the user for their country when an
+>   option needs one; `KycStep` gains `country`.
 > - The client's network is the API key's: an app with a `pub_mainnet_` key
 >   and no `stellarNetwork` reads `mainnet` from `getNetwork()` and
 >   `usePollar().network`, where it read `testnet`. `stellarNetwork` is
@@ -516,8 +519,7 @@
 - **The KYC modal assumes no country for an option the backend chose.**
   `<KycModal providerId>` without `country` (the card flow, a step of the app's
   own KYC) starts the option with no country, and the backend takes the
-  option's own: it used to send `MX`. The list of options still needs a
-  country to be asked for; without one it is the list for `MX`, as before.
+  option's own: it used to send `MX`.
   "Start again" opens the option the way it was opened. "I'm done" stops
   reading the status when the modal closes (`pollKycDecision` and
   `pollKycStatus` take a `signal`).
@@ -563,6 +565,21 @@
   countries these routes serve write amounts. `rampNextApproval` counts an
   off-ramp's payment to the provider, which the user signs, as the approval
   still to come.
+- **The KYC modal assumes no country.** `<KycModal>` without `country` (and
+  `openKycModal()`, `<KycFlow>`, the app's own KYC) asks for the list of
+  options with no country, and the list is every option the app offers:
+  an app outside Mexico that passed none read "No providers available for your
+  country". `getKycProviders(country?, corridorId?, cardProviderId?)` takes the
+  country as optional, in `@pollar/core` and on the client. An option that
+  serves several countries, started with none, answers `country_required`:
+  the modal shows a `country` step where the user picks theirs (a searchable
+  list in React Native) and starts the option with it, and a country the
+  option does not serve asks again. `KycStep` gains `'country'`, and
+  `KycModalTemplate` takes the optional `forCountry`, `pickedCountry`,
+  `onPickCountry`, `onConfirmCountry` and `onBackToProviders`. An empty list
+  says "for your country" only when the app named one. `countryCodes()` in
+  `@pollar/core` lists the ISO 3166-1 alpha-2 codes a picker offers. Needs
+  sdk-api with the optional `country` on `GET /v3/kyc/providers`.
 - **A co-signed Stellar transaction is read before the device votes, and a
   request is held to what the call asked for.** The device compared a Stellar
   transaction with a hash that came from the same answer as the transaction,

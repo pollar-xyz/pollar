@@ -106,7 +106,18 @@ const direct = render({
 });
 assert.match(direct, /Opening Didit…/);
 assert.doesNotMatch(direct, /pollar-kyc-provider-btn/);
-console.log('KYC modal: embed, redirect, pending, review, expired, approved, opening and retryable errors passed');
+// The country step: a picker of every country, and a Continue that waits for a choice.
+const asking = render({ step: 'country', pickedCountry: '' });
+assert.match(asking, /Choose your country/);
+assert.match(asking, /depends on your country/);
+assert.match(asking, /<button[^>]*class="pollar-btn-primary"[^>]*disabled=""[^>]*>Continue/);
+assert.doesNotMatch(render({ step: 'country', pickedCountry: 'BO' }), /class="pollar-btn-primary"[^>]*disabled=""/);
+assert.match(render({ step: 'country', pickedCountry: 'BO' }), /Bolivia/);
+// An empty list names a country only when the list was asked for one.
+assert.match(render({ step: 'select_provider' }), /No verification options are available\./);
+assert.doesNotMatch(render({ step: 'select_provider' }), /your country/);
+assert.match(render({ step: 'select_provider', forCountry: true }), /for your country/);
+console.log('KYC modal: embed, redirect, pending, review, expired, approved, opening, country and retryable errors passed');
 
 // Exercise the real modal's hooks against a mocked client; stub only the presentation.
 const { JSDOM } = require('jsdom');
@@ -325,8 +336,66 @@ async function mount(extra, mockClient) {
   assert.equal(view.step, 'verifying');
   await unmount();
 
+  // No country from the app: the list is asked for none, and an option that serves several
+  // countries asks the user for theirs instead of failing.
+  starts.length = 0;
+  const listed = [];
+  const refusals = ['country_required', 'country_not_supported'];
+  unmount = await mount(
+    { country: undefined },
+    {
+      getKycProviders: async (...args) => {
+        listed.push(args);
+        return { providers: [option] };
+      },
+      resolveKyc: async (...args) => {
+        starts.push(args);
+        const reason = refusals.shift();
+        if (reason) throw new core.PollarApiError('VALIDATION_ERROR', { code: 'VALIDATION_ERROR', reason });
+        return { alreadyApproved: false, sessionId: 's', kycUrl: 'https://kyc.example' };
+      },
+    },
+  );
+  assert.equal(listed[0][0], undefined, 'no country is assumed for the list');
+  assert.equal(view.forCountry, false);
+  await React.act(async () => view.onSelectProvider(option));
+  assert.equal(starts[0][2], undefined);
+  assert.equal(view.step, 'country');
+  assert.equal(view.error, null, 'asking for the country is the next step, not an error');
+  await React.act(async () => view.onConfirmCountry());
+  assert.equal(starts.length, 1, 'nothing starts before a country is chosen');
+  await React.act(async () => view.onPickCountry('BO'));
+  await React.act(async () => view.onConfirmCountry());
+  assert.equal(starts[1][2], 'BO');
+  assert.notEqual(starts[1][4], starts[0][4], 'a start in another country is not a retry of the refused one');
+  assert.equal(view.step, 'country', 'a country the option does not serve asks again');
+  assert.match(view.error, /country you chose/);
+  await React.act(async () => view.onPickCountry('MX'));
+  await React.act(async () => view.onConfirmCountry());
+  assert.equal(starts[2][2], 'MX');
+  assert.equal(view.step, 'verifying');
+  await React.act(async () => view.onStartAgain());
+  assert.equal(starts[3][2], 'MX', '"Start again" keeps the country the user chose');
+  await unmount();
+
+  // The app's own country that the option does not serve is the app's to fix: no picker.
+  unmount = await mount(
+    {},
+    {
+      getKycProviders: async () => ({ providers: [option] }),
+      resolveKyc: async () => {
+        throw new core.PollarApiError('VALIDATION_ERROR', { code: 'VALIDATION_ERROR', reason: 'country_not_supported' });
+      },
+    },
+  );
+  assert.equal(view.forCountry, true);
+  await React.act(async () => view.onSelectProvider(option));
+  assert.equal(view.step, 'select_provider');
+  assert.match(view.error, /not available in your country/);
+  await unmount();
+
   console.log(
-    'KYC modal: gate option opens directly, codes surface, keys reuse/rotate, review and expiry settle, a reload keeps the open',
+    'KYC modal: gate option opens directly, codes surface, keys reuse/rotate, a missing country is asked for, review and expiry settle, a reload keeps the open',
   );
   dom.window.close();
 })().catch((error) => {

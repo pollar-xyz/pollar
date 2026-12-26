@@ -1,15 +1,24 @@
 'use client';
 
-import type { KycProvider, KycStartResponse, KycStatus as KycStatusValue, PollarLanguage } from '@pollar/core';
+import {
+  countryCodes,
+  countryName,
+  type KycProvider,
+  type KycStartResponse,
+  type KycStatus as KycStatusValue,
+  type PollarLanguage,
+} from '@pollar/core';
+import { useMemo } from 'react';
 import { PollarModalFooter } from '../commons';
 import { deviceLanguage } from '../commons-copy';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
+import { PollarSelect } from '../PollarSelect';
 import { KycStatus as KycStatusBadge } from './KycStatus';
 import { KYC_COPY } from './kyc-copy';
 import { StepBackButton } from '../StepBackButton';
 import { kycProcessingMessage, kycReviewMessage } from './kyc-messages';
 
-export type KycStep = 'select_provider' | 'verifying' | 'polling' | 'done';
+export type KycStep = 'select_provider' | 'country' | 'verifying' | 'polling' | 'done';
 
 export interface KycModalTemplateProps {
   theme: string;
@@ -32,6 +41,13 @@ export interface KycModalTemplateProps {
   /** The option was named for the user (a ramp's step), so it opens without showing the list. */
   directOpen?: boolean;
   error?: string | null;
+  /** The list was asked for one country: an empty one says so. */
+  forCountry?: boolean;
+  /** The `country` step: the code the user has selected, and what its controls do. */
+  pickedCountry?: string;
+  onPickCountry?: (code: string) => void;
+  onConfirmCountry?: () => void;
+  onBackToProviders?: () => void;
   onSelectProvider: (provider: KycProvider) => void;
   onDoneVerifying: () => void;
   /** Open a new session after the previous one expired. */
@@ -61,6 +77,11 @@ export function KycModalTemplate({
   startingProviderId = null,
   directOpen = false,
   error,
+  forCountry = false,
+  pickedCountry = '',
+  onPickCountry,
+  onConfirmCountry,
+  onBackToProviders,
   onSelectProvider,
   onDoneVerifying,
   onStartAgain,
@@ -73,6 +94,13 @@ export function KycModalTemplate({
   const copy = KYC_COPY[language];
   const cssVars = buildModalCssVars(theme, accentColor, styleOverrides, 'hero');
   const busy = isLoading || startingProviderId !== null;
+  const countries = useMemo(
+    () =>
+      countryCodes()
+        .map((code) => ({ value: code, label: countryName(code, language) }))
+        .sort((a, b) => a.label.localeCompare(b.label, language)),
+    [language],
+  );
 
   return (
     <div
@@ -89,6 +117,7 @@ export function KycModalTemplate({
           <h2 className="pollar-modal-title">{copy.title}</h2>
           <p className="pollar-kyc-subtitle">
             {step === 'select_provider' && copy.subtitle.select}
+            {step === 'country' && copy.subtitle.country}
             {step === 'verifying' && copy.subtitle.verifying(selectedProvider?.name ?? copy.theProvider)}
             {step === 'polling' && copy.subtitle.polling}
             {step === 'done' && (kycStatus === 'approved' ? copy.subtitle.ready : copy.subtitle.status)}
@@ -151,7 +180,11 @@ export function KycModalTemplate({
           </div>
         ) : (
           <div className="pollar-kyc-providers">
-            {providers.length === 0 && <p style={{ color: 'var(--pollar-muted)', textAlign: 'center' }}>{copy.noProviders}</p>}
+            {providers.length === 0 && (
+              <p style={{ color: 'var(--pollar-muted)', textAlign: 'center' }}>
+                {forCountry ? copy.noProvidersInCountry : copy.noProviders}
+              </p>
+            )}
             {providers.map((p) => (
               <button
                 key={p.id}
@@ -178,6 +211,43 @@ export function KycModalTemplate({
             ))}
           </div>
         ))}
+
+      {step === 'country' && (
+        <div className="pollar-kyc-country">
+          <p className="pollar-kyc-country-text">{copy.countryPrompt}</p>
+          <PollarSelect
+            id="pollar-kyc-country"
+            aria-label={copy.country}
+            placeholder={copy.countryPlaceholder}
+            value={pickedCountry}
+            onChange={(code) => onPickCountry?.(code)}
+            options={countries}
+            disabled={busy}
+          />
+          <div className="pollar-modal-actions">
+            {directOpen
+              ? (!inline || onBack) && (
+                  <button type="button" className="pollar-btn-secondary" onClick={inline ? onBack : onClose}>
+                    {inline ? copy.back : copy.close}
+                  </button>
+                )
+              : onBackToProviders && (
+                  <button type="button" className="pollar-btn-secondary" onClick={onBackToProviders} disabled={busy}>
+                    {copy.back}
+                  </button>
+                )}
+            <button
+              type="button"
+              className="pollar-btn-primary"
+              onClick={onConfirmCountry}
+              disabled={busy || !pickedCountry}
+              aria-busy={startingProviderId !== null}
+            >
+              {startingProviderId !== null ? copy.openingShort : copy.continue}
+            </button>
+          </div>
+        </div>
+      )}
 
       {step === 'verifying' && selectedProvider && (
         <>

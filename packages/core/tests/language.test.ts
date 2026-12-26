@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PollarClient } from '../src/index';
 import { COUNTRY_NAMES } from '../src/lib/country-names.generated';
-import { countryName, languageFromTag, localizedText, resolveLanguage } from '../src/lib/language';
+import { countryCodes, countryName, languageFromTag, localizedText, resolveLanguage } from '../src/lib/language';
 
 test('a BCP 47 tag maps to a modal language by its base', () => {
   assert.equal(languageFromTag('pt-BR'), 'pt');
@@ -45,6 +45,14 @@ test('setLocale changes the locale and tells the subscribers once per change', (
   assert.deepEqual(seen, ['pt-BR', undefined]);
   assert.equal(client.getLocale(), 'en');
   client.destroy();
+});
+
+test('a country picker offers the assigned codes, not the retired or grouping ones', () => {
+  const codes = countryCodes();
+  for (const code of ['BO', 'MX', 'BR', 'US', 'XK']) assert.ok(codes.includes(code), code);
+  for (const code of ['EU', 'UN', 'ZZ', 'SU', 'YU', 'AN']) assert.ok(!codes.includes(code), code);
+  assert.equal(codes.length, 250);
+  assert.equal(new Set(codes.map((code) => countryName(code, 'en'))).size, codes.length, 'no country is listed twice');
 });
 
 test('a country is named in the language asked, by Intl or, without it, by the table', () => {

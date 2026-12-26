@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { PollarApiClient } from '../src/api/client';
-import { pollKycDecision } from '../src/api/endpoints/kyc';
+import { getKycProviders, pollKycDecision } from '../src/api/endpoints/kyc';
 
 const api = (reads: { count: number }, content: Record<string, unknown>) =>
   ({
@@ -42,4 +42,18 @@ test('a settled decision is returned as before, signal or not', async () => {
     signal: new AbortController().signal,
   });
   assert.equal(read.status, 'approved');
+});
+
+test('the options are asked for a country only when one is given', async () => {
+  const queries: unknown[] = [];
+  const listing = {
+    GET: async (_path: string, init: { params: { query: unknown } }) => {
+      queries.push(init.params.query);
+      return { data: { content: { providers: [] } } };
+    },
+  } as unknown as PollarApiClient;
+  await getKycProviders(listing);
+  await getKycProviders(listing, 'BO', 'corridor-a');
+  await getKycProviders(listing, undefined, undefined, 'card-a');
+  assert.deepEqual(queries, [{}, { country: 'BO', corridorId: 'corridor-a' }, { cardProviderId: 'card-a' }]);
 });

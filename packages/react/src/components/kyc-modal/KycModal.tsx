@@ -28,8 +28,8 @@ interface KycModalProps {
   providerId?: string;
   onClose: () => void;
   /**
-   * ISO 3166-1 alpha-2 country of the user. Without it an option opened by `providerId` starts in the
-   * option's own country, and the list of options is the one for 'MX'.
+   * ISO 3166-1 alpha-2 country of the user. Without it the list is every option the app offers, an option
+   * starts in its own country, and one that serves several countries asks the user for theirs.
    */
   country?: string;
   /** The level asked of an option that names none of its own. Named options select their own workflow. */
@@ -51,12 +51,6 @@ interface KycModalProps {
  * asks the vendor. It stops when the modal closes, the decision arrives or the
  * window below runs out; "Check status" stays for a user who does not wait.
  */
-/**
- * The country the list of options is asked for when the app names none: the list endpoint takes none without one.
- * An option opened by its id (a route's, a card's, an app step's) is never started with it.
- */
-const LIST_COUNTRY = 'MX';
-
 const WATCH_INTERVAL_MS = 4000;
 const WATCH_WINDOW_MS = 30 * 60_000;
 
@@ -101,15 +95,17 @@ export function KycModal({
   // already opened instead of creating (and billing) another one.
   const idempotencyKeys = useRef<Record<string, string>>({});
   const autoOpened = useRef(false);
-  // Whether the option on screen came from the country-filtered list: "Start again" opens it the same way.
+  // Whether the option on screen came from the list: "Start again" opens it the same way.
   const listedRef = useRef(true);
+  const [pickedCountry, setPickedCountry] = useState('');
+  // The country the user chose for an option that asked for one: every later start of it sends that one.
+  const chosenCountries = useRef<Record<string, string>>({});
   // Ends the status reads of "I'm done" when the modal goes.
   const pollAbort = useRef<AbortController | null>(null);
   useEffect(() => () => pollAbort.current?.abort(), []);
 
   const client = getClient();
   const { theme, accentColor, styleOverrides, overlayStyle } = modalChrome(styles);
-  const listCountry = country ?? LIST_COUNTRY;
 
   function finish(status: KycStatusValue, reason: string | null = null, isProcessing = false) {
     setKycStatus(status);
@@ -135,7 +131,10 @@ export function KycModal({
   // the first, and the auto-open path can fire alongside a click.
   const starting = useRef(false);
 
-  /** `listed`: the option came from the country-filtered list. Off it, the backend picks the option's own country. */
+  /**
+   * `listed`: the option came from the list, so it starts in the app's `country` when there is one.
+   * Off it, and without a country, the backend picks the option's own.
+   */
   async function handleSelectProvider(provider: KycProvider, listed = true) {
     if (starting.current) return;
     starting.current = true;
@@ -144,11 +143,12 @@ export function KycModal({
     setError(null);
     setStartingProviderId(provider.id);
     const key = (idempotencyKeys.current[provider.id] ??= newIdempotencyKey());
+    const chosen = chosenCountries.current[provider.id];
     try {
       const result = await client.resolveKyc(
         provider.id,
         provider.levels?.[0] ?? level,
-        listed ? listCountry : undefined,
+        chosen ?? (listed ? country : undefined),
         corridorId,
         key,
         cardProviderId,
@@ -177,6 +177,16 @@ export function KycModal({
         await readStatus(provider.id).then(finishWith, () => finish('pending'));
         return;
       }
+      // The option serves several countries and none was sent, or it is not offered in
+      // the one the user chose: only the user can say which, so the modal asks.
+      const reason = isPollarApiError(e) && typeof e.body.reason === 'string' ? e.body.reason : undefined;
+      const refusedChoice = reason === 'country_not_supported' && chosen !== undefined;
+      if (code === 'VALIDATION_ERROR' && (reason === 'country_required' || refusedChoice)) {
+        delete chosenCountries.current[provider.id];
+        setError(refusedChoice ? copy.countryNotOffered : null);
+        setStep('country');
+        return;
+      }
       if (code === 'SDK_KYC_SESSION_EXPIRED') delete idempotencyKeys.current[provider.id];
       setError(kycErrorMessage(e, 'start', language));
       setStep('select_provider');
@@ -190,7 +200,7 @@ export function KycModal({
     setIsLoading(true);
     setError(null);
     return getClient()
-      .getKycProviders(listCountry, corridorId, cardProviderId)
+      .getKycProviders(country, corridorId, cardProviderId)
       .then((result) => {
         setProviders(result.providers);
         return result.providers;
@@ -201,7 +211,7 @@ export function KycModal({
         return [] as KycProvider[];
       })
       .finally(() => setIsLoading(false));
-  }, [getClient, listCountry, corridorId, cardProviderId]);
+  }, [getClient, country, corridorId, cardProviderId]);
 
   useEffect(() => {
     void loadProviders().then((list) => {
@@ -209,9 +219,8 @@ export function KycModal({
       autoOpened.current = true;
       setDirectOpen(true);
       const target = list.find((p) => p.id === providerId);
-      // The option a gate or a step names was chosen by the backend for this user: the
-      // country this list was filtered by must not hide it behind "no providers".
-      // Its country is sent only when the app named one: without it the backend takes the option's own.
+      // The option a gate or a step names was chosen by the backend for this user: a
+      // list filtered by the app's country must not hide it behind "no providers".
       if (target) void handleSelectProvider(target, !!country);
       else
         void handleSelectProvider({ id: providerId, name: copy.title, flow: 'iframe', levels: [level] } as KycProvider, false);
@@ -273,6 +282,19 @@ export function KycModal({
     }
   }
 
+  function handleConfirmCountry() {
+    if (!selectedProvider || !pickedCountry) return;
+    chosenCountries.current[selectedProvider.id] = pickedCountry;
+    // A start in another country is another request, not a retry of the refused one.
+    delete idempotencyKeys.current[selectedProvider.id];
+    void handleSelectProvider(selectedProvider, listedRef.current);
+  }
+
+  function handleBackToProviders() {
+    setError(null);
+    setStep('select_provider');
+  }
+
   function handleStartAgain() {
     if (selectedProvider) delete idempotencyKeys.current[selectedProvider.id];
     setSession(null);
@@ -300,6 +322,11 @@ export function KycModal({
         startingProviderId={startingProviderId}
         directOpen={directOpen}
         error={error}
+        forCountry={!!country}
+        pickedCountry={pickedCountry}
+        onPickCountry={setPickedCountry}
+        onConfirmCountry={handleConfirmCountry}
+        onBackToProviders={handleBackToProviders}
         onSelectProvider={handleSelectProvider}
         onDoneVerifying={handleDoneVerifying}
         onStartAgain={handleStartAgain}
