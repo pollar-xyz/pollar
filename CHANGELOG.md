@@ -565,6 +565,23 @@
   countries these routes serve write amounts. `rampNextApproval` counts an
   off-ramp's payment to the provider, which the user signs, as the approval
   still to come.
+- **The device holds a Solana CCTP burn to the relayer and the fee ceiling its
+  request states.** A co-signed burn's `details` carry `destinationCaller`
+  (who may relay the mint, 32 bytes as 0x hex, all zeros for anyone) and
+  `maxFee` (USDC base units); the device compares both with the instruction it
+  is asked to sign and refuses a burn that names another relayer or another
+  ceiling, as it does for the amount, the domain and the recipient. A request
+  that states neither (a server that predates them) or no `maxFee` is checked
+  on the rest and reported as `partial` in `CosignVerification`, so the prompt
+  leaves out its "Checked" mark.
+- **A registration with a route's provider states what the user agreed to
+  share.** `submitProviderRegistration(corridorId, fields?)` (core and the
+  client) sends the list the consent screen showed, and the server refuses,
+  with `KYC_REGISTRATION_CONSENT_INVALID`, a registration that would share
+  another one. `<ProviderRegistrationModal>` (web and React Native) sends the
+  fields it listed; on that refusal it reads the list again, clears the
+  checkbox and asks the user to accept the current one. A card provider's
+  registration takes no list.
 - **The KYC modal assumes no country.** `<KycModal>` without `country` (and
   `openKycModal()`, `<KycFlow>`, the app's own KYC) asks for the list of
   options with no country, and the list is every option the app offers:

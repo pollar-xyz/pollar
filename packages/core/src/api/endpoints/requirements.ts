@@ -118,13 +118,17 @@ export async function getProviderRegistration(api: PollarApiClient, corridorId: 
  * POST /requirements/registration/{corridorId}
  * The user's consent: registers them with the ramp provider. A field the identity or
  * the forms lack throws `KYC_REGISTRATION_MISSING_DATA` with `body.missing`.
+ * `fields` is the list the consent screen showed (the GET's `fields`): a registration
+ * that would share another list throws `KYC_REGISTRATION_CONSENT_INVALID`.
  */
 export async function submitProviderRegistration(
   api: PollarApiClient,
   corridorId: string,
+  fields?: readonly string[],
 ): Promise<ProviderRegistrationSubmitted> {
   const { data, error } = await api.POST('/requirements/registration/{corridorId}', {
     params: { path: { corridorId } },
+    ...(fields ? { body: { fields: [...fields] } } : {}),
     headers: vendorCallHeaders,
   });
   if (!data?.content || error) throw requirementApiError(error, 'Failed to register with the provider');

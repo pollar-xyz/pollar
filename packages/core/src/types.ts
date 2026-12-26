@@ -536,7 +536,8 @@ export type CosignVerification =
       proposal: CosignProposal;
       /**
        * The payload matches its hash, but the device could not read all of it against the request (a contract call,
-       * an operation it does not read, more moved than the request describes): its summary may not be all it does.
+       * an operation it does not read, more moved than the request describes, a Solana CCTP burn whose request does
+       * not state who may relay it or its fee ceiling): its summary may not be all it does.
        */
       partial?: boolean;
     }

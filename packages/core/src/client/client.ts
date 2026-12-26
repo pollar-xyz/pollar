@@ -5489,8 +5489,12 @@ export class PollarClient {
     return getProviderRegistration(this._api, corridorId);
   }
 
-  submitProviderRegistration(corridorId: string): Promise<ProviderRegistrationSubmitted> {
-    return submitProviderRegistration(this._api, corridorId);
+  /**
+   * Sending it is the user's consent. `fields` is the list they were shown (`getProviderRegistration().fields`):
+   * with it the server refuses, with `KYC_REGISTRATION_CONSENT_INVALID`, a registration that would share another list.
+   */
+  submitProviderRegistration(corridorId: string, fields?: readonly string[]): Promise<ProviderRegistrationSubmitted> {
+    return submitProviderRegistration(this._api, corridorId, fields);
   }
 
   // --- KYC ------------------------------------------------------------------

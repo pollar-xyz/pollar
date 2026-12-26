@@ -103,7 +103,7 @@ export function ProviderRegistrationModal({
     setFixForm(null);
     try {
       if (cardProviderId) await client.submitCardProviderRegistration(cardProviderId);
-      else await client.submitProviderRegistration(corridorId ?? '');
+      else await client.submitProviderRegistration(corridorId ?? '', registration?.fields);
       if (mounted.current) onRegistered();
     } catch (e) {
       if (!mounted.current) return;
@@ -121,6 +121,14 @@ export function ProviderRegistrationModal({
             .join(' '),
         );
         setFixForm(fix.forms[0]?.formId ?? null);
+      } else if (code === 'KYC_REGISTRATION_CONSENT_INVALID' && corridorId) {
+        // The registration shares another list than the one on screen: the user agrees to the current one.
+        setConsent(false);
+        setError(copy.consentChanged);
+        await client.getProviderRegistration(corridorId).then(
+          (loaded) => mounted.current && setRegistration(loaded),
+          () => undefined,
+        );
       } else if (code === 'KYC_REGISTRATION_STEPS_PENDING') setError(copy.notReady);
       else if (code === 'SDK_CARDS_PROVIDER_ERROR') setError(copy.providerDown);
       else if (code === 'SDK_CARDS_IP_NOT_SUPPORTED') setError(copy.ipNotSupported);

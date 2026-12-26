@@ -13,6 +13,8 @@ import {
   solanaMaxFeeLamports,
   TOKEN_MESSENGER_MINTER_V2,
 } from '../src/cosign/solana';
+import { CosignManager } from '../src/cosign/manager';
+import type { CosignRequest } from '../src/types';
 
 const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 
@@ -44,15 +46,20 @@ function le(value: bigint, bytes: number): number[] {
   return out;
 }
 
-function burnData(amount: bigint, domain: number, recipientHex: string): number[] {
-  const recipient = Array.from(recipientHex.match(/../g)!, (h) => parseInt(h, 16));
+const CALLER = '09'.repeat(32);
+const MAX_FEE = 150n;
+
+const bytesOf = (hex: string) => Array.from(hex.match(/../g)!, (h) => parseInt(h, 16));
+
+/** deposit_for_burn's data as the platform's builder lays it out (little-endian integers). */
+function burnData(amount: bigint, domain: number, recipientHex: string, callerHex = CALLER, maxFee = MAX_FEE): number[] {
   return [
     ...DISC,
     ...le(amount, 8),
     ...le(BigInt(domain), 4),
-    ...recipient,
-    ...new Array(32).fill(9),
-    ...le(0n, 8),
+    ...bytesOf(recipientHex),
+    ...bytesOf(callerHex),
+    ...le(maxFee, 8),
     ...le(2000n, 4),
   ];
 }
@@ -85,7 +92,15 @@ function serialize(opts: { payer: string; instructions: Ix[]; signers?: number }
 }
 
 const burnIx = (
-  overrides: { owner?: string; rentPayer?: string; amount?: bigint; domain?: number; recipient?: string } = {},
+  overrides: {
+    owner?: string;
+    rentPayer?: string;
+    amount?: bigint;
+    domain?: number;
+    recipient?: string;
+    caller?: string;
+    maxFee?: bigint;
+  } = {},
 ): Ix => ({
   program: TOKEN_MESSENGER_MINTER_V2,
   accounts: [
@@ -102,14 +117,28 @@ const burnIx = (
     key(18),
     EVENT,
   ],
-  data: burnData(overrides.amount ?? 1_500_000n, overrides.domain ?? 7, overrides.recipient ?? RECIPIENT),
+  data: burnData(
+    overrides.amount ?? 1_500_000n,
+    overrides.domain ?? 7,
+    overrides.recipient ?? RECIPIENT,
+    overrides.caller,
+    overrides.maxFee,
+  ),
 });
 const budgetIx: Ix = { program: COMPUTE_BUDGET, accounts: [], data: [3, ...le(1n, 8)] };
 
 const request = (payload: string, details: Record<string, unknown> = {}) => ({
   operation: 'cctp_burn',
   signWith: USER,
-  details: { amount: '1500000', destinationDomain: 7, mintRecipient: `0x${RECIPIENT}`, feePayer: GAS, ...details },
+  details: {
+    amount: '1500000',
+    destinationDomain: 7,
+    mintRecipient: `0x${RECIPIENT}`,
+    feePayer: GAS,
+    destinationCaller: `0x${CALLER}`,
+    maxFee: String(MAX_FEE),
+    ...details,
+  },
   payload,
 });
 const check = (r: ReturnType<typeof request>) => checkSolanaRequest(r.payload, r);
@@ -137,12 +166,60 @@ test('a burn that differs from what the request states is refused', () => {
     ['signing account', serialize({ payer: GAS, instructions: [burnIx({ owner: OTHER })] })],
     ['paid', serialize({ payer: OTHER, instructions: [burnIx({ rentPayer: OTHER })] })],
     ['paid', serialize({ payer: GAS, instructions: [burnIx({ rentPayer: OTHER })] })],
+    ['destination caller', serialize({ payer: GAS, instructions: [burnIx({ caller: '0a'.repeat(32) })] })],
+    ['destination caller', serialize({ payer: GAS, instructions: [burnIx({ caller: '00'.repeat(32) })] })],
+    ['max fee', serialize({ payer: GAS, instructions: [burnIx({ maxFee: MAX_FEE + 1n })] })],
+    ['max fee', serialize({ payer: GAS, instructions: [burnIx({ maxFee: 2n ** 63n })] })],
   ];
   for (const [reason, payload] of cases) {
     const result = check(request(payload));
     assert.equal(result.ok, false, reason);
     assert.match((result as { reason: string }).reason, new RegExp(reason), reason);
   }
+});
+
+test('a burn anyone may relay, and one with no fee, are recognized when the request states them so', () => {
+  const open = serialize({ payer: GAS, instructions: [burnIx({ caller: '00'.repeat(32), maxFee: 0n })] });
+  assert.deepEqual(check(request(open, { destinationCaller: `0x${'00'.repeat(32)}`, maxFee: '0' })), { ok: true });
+  const restricted = check(request(open));
+  assert.equal(restricted.ok, false, 'the request names a relayer the burn does not');
+});
+
+test('a burn whose request states no relayer or no fee ceiling is checked on the rest and reported as partly read', () => {
+  const payload = serialize({ payer: GAS, instructions: [budgetIx, burnIx({ caller: '0a'.repeat(32), maxFee: 999n })] });
+  const older = { destinationCaller: undefined, maxFee: undefined };
+  assert.deepEqual(check(request(payload, older)), { ok: true, partial: true });
+  // The fee the server could not read back: the relayer is still held to the request.
+  assert.deepEqual(check(request(payload, { destinationCaller: `0x${'0a'.repeat(32)}`, maxFee: undefined })), {
+    ok: true,
+    partial: true,
+  });
+  assert.equal(check(request(payload, { maxFee: undefined })).ok, false, 'another relayer than the one stated');
+  assert.equal(check(request(payload, { destinationCaller: undefined, maxFee: '998' })).ok, false, 'another fee');
+  const amount = check(request(serialize({ payer: GAS, instructions: [burnIx({ amount: 9n })] }), older));
+  assert.match((amount as { reason: string }).reason, /amount/, 'the rest is checked as ever');
+});
+
+test('the device marks a burn it could not hold to a relayer and a fee ceiling as partly read', async () => {
+  const manager = new CosignManager({
+    api: {} as never,
+    keyManager: {} as never,
+    logger: { warn() {}, info() {}, error() {}, debug() {} } as never,
+    networkPassphrase: () => 'Test SDF Network ; September 2015',
+    onRequest: () => undefined,
+  });
+  const payload = serialize({ payer: GAS, instructions: [budgetIx, burnIx()] });
+  const cosign = (details: Record<string, unknown> = {}) => {
+    const { payload: unsignedPayload, ...rest } = request(payload, details);
+    return { id: 'r1', status: 'PENDING', kind: 'TX', network: 'SOLANA', unsignedPayload, ...rest } as unknown as CosignRequest;
+  };
+  const whole = await manager.verify(cosign());
+  assert.equal(whole.ok, true);
+  assert.equal(whole.ok && whole.partial, undefined);
+  const older = await manager.verify(cosign({ destinationCaller: undefined, maxFee: undefined }));
+  assert.equal(older.ok && older.partial, true);
+  const lying = await manager.verify(cosign({ maxFee: '1' }));
+  assert.deepEqual(lying.ok === false && lying.reason, 'the max fee is not the one the request states');
 });
 
 test('a burn toward Stellar carries its hook, and the hook must be the one the request states', () => {

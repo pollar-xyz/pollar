@@ -393,6 +393,7 @@ export class CosignManager {
       return {
         ok: true,
         localHash,
+        ...(check.partial && { partial: true }),
         proposal: {
           path: '/public/v1/submit/sign_transaction',
           body: signed('ACTIVITY_TYPE_SIGN_TRANSACTION_V2', {

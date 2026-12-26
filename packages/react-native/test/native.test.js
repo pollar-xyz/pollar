@@ -6,6 +6,7 @@ import { PollarProvider, boundClientMethods, usePollar } from '../src/context';
 import { FeaturePanel, WalletPanel, TransactionPanel, RampPanel, AuthPanel, EarnPanel } from '../src/components/FeaturePanel';
 import { RampWidget } from '../src/components/ramp-widget/RampWidget';
 import { KycModal } from '../src/components/kyc-modal/KycModal';
+import { ProviderRegistrationModal } from '../src/components/provider-registration-modal/ProviderRegistrationModal';
 import { AppKycFlow } from '../src/components/kyc-modal/AppKycFlow';
 import { TxReview } from '../src/components/tx-review/TxReview';
 import { LoginModalTemplate } from '../src/components/login-modal/LoginModalUI';
@@ -1243,5 +1244,44 @@ test('the kyc modal lists without a country and asks the user for one when an op
   await act(async () => fireEvent.press(view.getByText('Continue')));
   expect(client.resolveKyc.mock.calls[2][2]).toBe('MX');
   expect(view.getByText('Open verification')).toBeTruthy();
+  await view.unmountAsync();
+});
+test("registering with a route's provider states the fields the user was shown, and a changed list is consented to again", async () => {
+  const { PollarApiError } = jest.requireActual('@pollar/core');
+  const client = fakeClient();
+  const lists = [
+    ['full_name', 'email'],
+    ['full_name', 'email', 'phone'],
+  ];
+  client.getProviderRegistration = jest.fn(async () => ({ status: 'none', ready: true, fields: lists.shift() }));
+  let refuse = true;
+  client.submitProviderRegistration = jest.fn(async () => {
+    if (!refuse) return { status: 'registered' };
+    refuse = false;
+    throw new PollarApiError('KYC_REGISTRATION_CONSENT_INVALID', {
+      code: 'KYC_REGISTRATION_CONSENT_INVALID',
+      reason: 'fields_mismatch',
+    });
+  });
+  const onRegistered = jest.fn();
+  const view = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <ProviderRegistrationModal corridorId="corridor-a" onClose={() => {}} onRegistered={onRegistered} />
+    </PollarProvider>,
+  );
+  await act(async () => fireEvent.press(view.getByText('I agree to share these details with the provider.')));
+  await act(async () => fireEvent.press(view.getByText('Register')));
+  expect(client.submitProviderRegistration).toHaveBeenLastCalledWith('corridor-a', ['full_name', 'email']);
+  expect(onRegistered).not.toHaveBeenCalled();
+  expect(view.getByText(/shares changed/)).toBeTruthy();
+  expect(client.getProviderRegistration).toHaveBeenCalledTimes(2);
+
+  // The earlier consent does not carry over to the new list.
+  await act(async () => fireEvent.press(view.getByText('Register')));
+  expect(client.submitProviderRegistration).toHaveBeenCalledTimes(1);
+  await act(async () => fireEvent.press(view.getByText('I agree to share these details with the provider.')));
+  await act(async () => fireEvent.press(view.getByText('Register')));
+  expect(client.submitProviderRegistration).toHaveBeenLastCalledWith('corridor-a', ['full_name', 'email', 'phone']);
+  expect(onRegistered).toHaveBeenCalledTimes(1);
   await view.unmountAsync();
 });

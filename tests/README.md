@@ -6,7 +6,7 @@ construction, refresh singleton, session lifecycle, KeyManager initialization,
 signing, ramps, KYC, cards and the modals around them).
 
 Most files import the **built** packages (`packages/*/dist`), not `src/`. A few
-(`smoke-card-stage`, `smoke-registration-fix`, `smoke-form-fields`,
+(`smoke-card-stage`, `smoke-registration-fix`, `smoke-provider-registration`, `smoke-form-fields`,
 `smoke-email-code-input`, `smoke-kyc-modal`, `smoke-cosign-modal`, `smoke-earn-review`,
 `smoke-rn-kyc`, `smoke-rn-ramp`, `smoke-rn-bridge-modal`, `smoke-rn-modal-options`, `smoke-clipboard-explorer`) transpile the component sources on
 the fly with `typescript`.
@@ -50,7 +50,7 @@ first file that fails. It runs, in order: `smoke-keys`, `smoke-client`, `smoke-a
 `smoke-rn-bridge-modal`, `smoke-send-create-account`, `smoke-cosign`,
 `smoke-cosign-third-party`, `smoke-cosign-modal`, `smoke-providers`, `smoke-session-races`, `smoke-resume`,
 `smoke-lifecycle` (with `--expose-gc`), `smoke-invariants`, `smoke-cross-document`,
-`smoke-react`, `smoke-card-secrets`, `smoke-card-stage`, `smoke-registration-fix`,
+`smoke-react`, `smoke-card-secrets`, `smoke-card-stage`, `smoke-registration-fix`, `smoke-provider-registration`,
 `smoke-form-fields`, `smoke-kyc`, `smoke-kyc-modal`, `smoke-email-code-input`, `smoke-login-modal`,
 `smoke-rn-kyc`, `smoke-rn-adapters`, `smoke-wallet-adapters`, `smoke-rn-ramp`, `smoke-rn-modal-options`, `smoke-ramp-chain-types`,
 `smoke-ramp-client`, `smoke-ramp-stellar-signing`, `smoke-ramp-widget`,
@@ -462,6 +462,13 @@ the user switched.
 `registrationFixOf` and `REGISTRATION_COPY` in both React packages: a
 `KYC_REGISTRATION_MISSING_DATA` error maps to the fields and forms the user has
 to fix.
+
+#### `smoke-provider-registration.cjs`
+
+The web `ProviderRegistrationModal` against a mocked client: registering with a
+route's provider states the fields the consent screen listed, a
+`KYC_REGISTRATION_CONSENT_INVALID` reads the list again and asks for the
+consent again, and a card provider's registration takes no list.
 
 #### `smoke-form-fields.cjs`
 

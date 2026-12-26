@@ -161,6 +161,12 @@ it was when the last one closes). An app with its own Escape handler on
 `document` that should not run for a key a Pollar modal used can read
 `event.defaultPrevented`.
 
+An app with its own consent screen for a route's provider registration passes
+the fields it showed: `client.submitProviderRegistration(corridorId,
+registration.fields)`. The argument is optional; with it a registration that
+would share another list answers `KYC_REGISTRATION_CONSENT_INVALID`, and the
+screen reads `getProviderRegistration` again before asking the user again.
+
 `<KycModal>` assumes no country, where it sent `MX`. Without `country` the
 list of options is every option the app offers, and an option starts in its
 own country. An option that serves more than one country answers

@@ -51,8 +51,11 @@ const PODS_TRACKING_PROGRAM = 'G7WyTTDWEFDefk7BYcqriqSdkRmXXGapUGc7CeA4GYPN';
 const DEPOSIT_FOR_BURN = 'd73c3d2e723780b0';
 /** sha256("global:deposit_for_burn_with_hook")[0..8]: a burn toward Stellar, paid out by Circle's forwarder. */
 const DEPOSIT_FOR_BURN_WITH_HOOK = '6ff53e83cc6cdf9b';
-/** Where the hook data starts in deposit_for_burn_with_hook: discriminator, amount, domain, recipient, caller, max fee, finality. */
-const HOOK_DATA_OFFSET = 8 + 8 + 4 + 32 + 32 + 8 + 4;
+/** Offsets in deposit_for_burn's data: discriminator, amount, domain, recipient, caller, max fee, finality. */
+const DESTINATION_CALLER_OFFSET = 8 + 8 + 4 + 32;
+const MAX_FEE_OFFSET = DESTINATION_CALLER_OFFSET + 32;
+/** Where the params end, and the hook data of deposit_for_burn_with_hook starts. */
+const HOOK_DATA_OFFSET = MAX_FEE_OFFSET + 8 + 4;
 /** Positions in deposit_for_burn's account list (the IDL's order). */
 const OWNER = 0;
 const EVENT_RENT_PAYER = 1;
@@ -730,14 +733,16 @@ function checkSolanaProgramCall(
  * (`operation: 'cctp_burn'`) must hold exactly one deposit_for_burn and nothing
  * but compute-budget instructions beside it, burn from the signing account,
  * have the fee and the event account's rent paid by the account the request
- * names, and burn the amount to the domain and recipient the request states.
+ * names, and burn the amount to the domain and recipient the request states,
+ * for the relayer and under the fee ceiling it states. A burn whose request
+ * states neither of those two is accepted as `partial`.
  * Any other request is a transfer: it must not call the token messenger (a burn
  * always says it is one), and it must move exactly what the request states.
  */
 export function checkSolanaRequest(
   unsignedPayload: string,
   request: { operation?: string | undefined; details?: Record<string, unknown> | undefined; signWith: string },
-): { ok: true } | { ok: false; reason: string } {
+): { ok: true; partial?: true } | { ok: false; reason: string } {
   if (request.operation === 'program_call') {
     let call: DecodedSolanaTransaction;
     try {
@@ -801,7 +806,10 @@ export function checkSolanaRequest(
   if (!fee.ok) return fee;
   const burn = burns[0]!;
   const discriminator = bytesToHex(burn.data.subarray(0, 8));
-  if (burn.data.length < 52 || (discriminator !== DEPOSIT_FOR_BURN && discriminator !== DEPOSIT_FOR_BURN_WITH_HOOK)) {
+  if (
+    burn.data.length < HOOK_DATA_OFFSET ||
+    (discriminator !== DEPOSIT_FOR_BURN && discriminator !== DEPOSIT_FOR_BURN_WITH_HOOK)
+  ) {
     return { ok: false, reason: 'not a deposit_for_burn' };
   }
   if (burn.accounts[OWNER] !== request.signWith)
@@ -820,6 +828,16 @@ export function checkSolanaRequest(
     return { ok: false, reason: 'the destination domain is not the one the request states' };
   if (recipient !== hex32(details.mintRecipient))
     return { ok: false, reason: 'the mint recipient is not the one the request states' };
+  // Who may relay the mint and the most the burn pays in fee are held to the request when it states
+  // them. A server that predates them states neither, and one that could not read the fee back from
+  // the transaction it built leaves it out: such a burn is not refused, and is reported as partly read.
+  const caller = hex32(details.destinationCaller);
+  const maxFee = details.maxFee === undefined || details.maxFee === null ? null : String(details.maxFee);
+  if (caller !== null && bytesToHex(burn.data.subarray(DESTINATION_CALLER_OFFSET, MAX_FEE_OFFSET)) !== caller)
+    return { ok: false, reason: 'the destination caller is not the one the request states' };
+  if (maxFee !== null && String(u64le(burn.data.subarray(MAX_FEE_OFFSET, MAX_FEE_OFFSET + 8))) !== maxFee)
+    return { ok: false, reason: 'the max fee is not the one the request states' };
+  const partial = caller === null || maxFee === null;
   // Toward Stellar the recipient above is Circle's forwarder; who it pays is in the hook data.
   const stated = typeof details.hookData === 'string' ? details.hookData.replace(/^0x/, '').toLowerCase() : null;
   if (discriminator === DEPOSIT_FOR_BURN_WITH_HOOK) {
@@ -828,5 +846,5 @@ export function checkSolanaRequest(
     if (length !== data.length - 4 || stated === null || bytesToHex(data.subarray(4)) !== stated)
       return { ok: false, reason: 'the hook data is not the one the request states' };
   } else if (stated !== null) return { ok: false, reason: 'the request states hook data the burn does not carry' };
-  return { ok: true };
+  return partial ? { ok: true, partial } : { ok: true };
 }

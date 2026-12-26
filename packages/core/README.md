@@ -1141,7 +1141,7 @@ client.getRegistryCheck(optionId: string): Promise<RegistryCheck>;
 client.submitRegistryCheck(optionId: string, edit: RegistryCheckEdit): Promise<RegistryCheckSubmitted>;
 // PROVIDER_REGISTRATION: what the provider receives, then register on the user's consent
 client.getProviderRegistration(corridorId: string): Promise<ProviderRegistration>;
-client.submitProviderRegistration(corridorId: string): Promise<ProviderRegistrationSubmitted>;
+client.submitProviderRegistration(corridorId: string, fields?: readonly string[]): Promise<ProviderRegistrationSubmitted>;
 ```
 
 For a `KYC` step, open the option the step names (`optionId`) with the step's `corridorId`. A form field's label, help
