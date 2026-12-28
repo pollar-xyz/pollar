@@ -1143,7 +1143,8 @@ function request(overrides = {}) {
   answer = 'reject';
   // Reading whether the user signs with a passkey is not a signing call.
   const signingCalls = () => calls.filter((c) => !JSON.stringify(c).includes('/auth/identities')).length;
-  const callsBeforeDecline = signingCalls();
+  const callsBeforeDecline = calls.length;
+  const signingCallsBeforeDecline = signingCalls();
   const declined = await prompt.signAndSubmitTx(UNSIGNED_XDR);
   check(
     'prompt: a declined call returns SDK_CONFIRMATION_DECLINED',
@@ -1156,7 +1157,7 @@ function request(overrides = {}) {
     declinedRun.status === 'error' && seen[2]?.kind === 'build_sign_submit' && seen[2]?.operation === 'payment',
     declinedRun,
   );
-  check('nothing was sent for the declined calls', signingCalls() === callsBeforeDecline);
+  check('nothing was sent for the declined calls', signingCalls() === signingCallsBeforeDecline);
   const declinedAuth = await prompt.signAuthEntry('AAAA', { validUntilLedger: 1100 });
   check(
     'prompt: an auth entry (an x402 payment) asks too, and a decline signs nothing',
