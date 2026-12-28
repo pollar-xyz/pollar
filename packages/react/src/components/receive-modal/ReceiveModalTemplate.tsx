@@ -50,6 +50,9 @@ export interface ReceiveModalTemplateProps {
    */
   recoveryLocked?: boolean;
   onSetupRecovery?: () => void;
+  /** The user's only way in is one passkey: they add another before the address shows. */
+  signInLocked?: boolean;
+  onAddSignIn?: () => void;
   onCopy: () => void;
   /**
    * The same account's EVM address, shown under the main one, for a chain whose
@@ -75,6 +78,8 @@ export function ReceiveModalTemplate({
   notReadyReason,
   recoveryLocked,
   onSetupRecovery,
+  signInLocked,
+  onAddSignIn,
   onCopy,
   evmAddress,
   evmCopied = false,
@@ -118,6 +123,15 @@ export function ReceiveModalTemplate({
           {onSetupRecovery && (
             <button type="button" className="pollar-receive-copy-btn" onClick={onSetupRecovery}>
               {copy.setupRecovery}
+            </button>
+          )}
+        </div>
+      ) : signInLocked ? (
+        <div className="pollar-receive-locked" role="alert">
+          <p>{copy.signInLocked}</p>
+          {onAddSignIn && (
+            <button type="button" className="pollar-receive-copy-btn" onClick={onAddSignIn}>
+              {copy.addSignIn}
             </button>
           )}
         </div>

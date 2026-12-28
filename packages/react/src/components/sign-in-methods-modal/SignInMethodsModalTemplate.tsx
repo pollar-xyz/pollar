@@ -22,6 +22,8 @@ export interface SignInMethodsModalTemplateProps {
   /** Whether the user signs with a passkey; null while it loads. */
   signing: PasskeySigningState | null;
   passkeyAvailable: boolean;
+  /** The providers the app offers; those the user has not linked get a button. */
+  providers?: ('google' | 'github')[];
   /** What is running: `passkey`, `email`, `code`, or the id being removed. */
   busy: string | null;
   error: string | null;
@@ -32,6 +34,7 @@ export interface SignInMethodsModalTemplateProps {
   onEmail: (email: string) => void;
   onCode: (code: string) => void;
   onAddPasskey: () => void;
+  onAddProvider?: (provider: 'google' | 'github') => void;
   onSendCode: () => void;
   onConfirmCode: () => void;
   onRemove: (id: string) => void;
@@ -50,6 +53,7 @@ export function SignInMethodsModalTemplate({
   methods,
   signing,
   passkeyAvailable,
+  providers = [],
   busy,
   error,
   emailStep,
@@ -59,6 +63,7 @@ export function SignInMethodsModalTemplate({
   onEmail,
   onCode,
   onAddPasskey,
+  onAddProvider,
   onSendCode,
   onConfirmCode,
   onRemove,
@@ -141,6 +146,20 @@ export function SignInMethodsModalTemplate({
           {copy.addPasskey}
         </button>
       )}
+      {methods &&
+        providers
+          .filter((provider) => !methods.some((m) => m.provider === provider))
+          .map((provider) => (
+            <button
+              key={provider}
+              type="button"
+              className="pollar-wallet-entry-btn"
+              disabled={!!busy}
+              onClick={() => onAddProvider?.(provider)}
+            >
+              {copy.addProvider(copy.names[provider])}
+            </button>
+          ))}
       {methods && !hasEmail && emailStep === 'closed' && (
         <button type="button" className="pollar-wallet-entry-btn" disabled={!!busy} onClick={() => onEmailStep('email')}>
           {copy.addEmail}

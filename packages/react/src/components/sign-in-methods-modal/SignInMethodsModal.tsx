@@ -63,6 +63,7 @@ export function SignInMethodsModal({ onClose }: { onClose: () => void }) {
         methods={state?.methods ?? null}
         signing={state?.passkeySigning ?? null}
         passkeyAvailable={api().passkeyAvailable}
+        providers={(['google', 'github'] as const).filter((provider) => styles.providers?.[provider])}
         busy={busy}
         error={error}
         emailStep={emailStep}
@@ -72,6 +73,7 @@ export function SignInMethodsModal({ onClose }: { onClose: () => void }) {
         onEmail={setEmail}
         onCode={setCode}
         onAddPasskey={() => void run('passkey', async () => setState(await api().addPasskey()))}
+        onAddProvider={(provider) => void run(provider, async () => setState(await api().addProvider(provider)))}
         onSendCode={() =>
           void run('email', async () => {
             await api().startEmail(email.trim());

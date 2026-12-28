@@ -468,6 +468,11 @@ export function ReceivePanel({ initial }: { initial?: ReceiveModalOptions | unde
           <Label>{copy.receive.locked}</Label>
           <ActionButton title={copy.receive.setUpRecovery} onPress={p.openRecoveryModal} />
         </>
+      ) : p.passkeyOnlySignIn ? (
+        <>
+          <Label>{copy.receive.signInLocked}</Label>
+          <ActionButton title={copy.receive.addSignIn} onPress={p.openSignInMethodsModal} />
+        </>
       ) : address ? (
         <>
           {unfunded && <Label>{unfunded}</Label>}

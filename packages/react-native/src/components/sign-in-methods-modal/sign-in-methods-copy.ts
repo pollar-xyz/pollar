@@ -10,6 +10,7 @@ export const SIGN_IN_METHODS_COPY: Record<
     remove: (method: string) => string;
     addPasskey: string;
     addEmail: string;
+    addProvider: (name: string) => string;
     emailPlaceholder: string;
     sendCode: string;
     codePlaceholder: (email: string) => string;
@@ -34,6 +35,7 @@ export const SIGN_IN_METHODS_COPY: Record<
     remove: (method) => `Remove ${method}`,
     addPasskey: 'Add a passkey',
     addEmail: 'Add an email',
+    addProvider: (name) => `Add ${name}`,
     emailPlaceholder: 'you@email.com',
     sendCode: 'Send code',
     codePlaceholder: (email) => `Code sent to ${email}`,
@@ -57,6 +59,7 @@ export const SIGN_IN_METHODS_COPY: Record<
     remove: (method) => `Quitar ${method}`,
     addPasskey: 'Agregar una passkey',
     addEmail: 'Agregar un correo',
+    addProvider: (name) => `Agregar ${name}`,
     emailPlaceholder: 'tu@correo.com',
     sendCode: 'Enviar código',
     codePlaceholder: (email) => `Código enviado a ${email}`,
@@ -87,6 +90,7 @@ export const SIGN_IN_METHODS_COPY: Record<
     remove: (method) => `Remover ${method}`,
     addPasskey: 'Adicionar uma passkey',
     addEmail: 'Adicionar um e-mail',
+    addProvider: (name) => `Adicionar ${name}`,
     emailPlaceholder: 'voce@email.com',
     sendCode: 'Enviar código',
     codePlaceholder: (email) => `Código enviado para ${email}`,

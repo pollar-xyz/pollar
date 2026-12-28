@@ -193,3 +193,35 @@ test('the passkey stamps a co-signed signature, and the device key stamps the se
   );
   assert.equal(made.prompts.length, 1);
 });
+
+test('a Google account the user proves in its own page joins the account, and the user stays signed in', async () => {
+  const pages: string[] = [];
+  const storage = memoryStorage();
+  storage.data.set(await sessionKey(), JSON.stringify(sessionRow()));
+  const linked = { methods: [{ provider: 'google' }], passkeySigning: { active: false } };
+  const made = makeClient(
+    (call) => {
+      if (call.path === '/auth/session') return json({ success: true, content: { clientSessionId: 'cs_link' } });
+      if (call.path.startsWith('/auth/session/status/')) return json({ success: true, content: { status: 'READY' } });
+      if (call.path === '/auth/identities' && call.method === 'POST') return json({ success: true, content: linked });
+      return json({ success: true, content: {} });
+    },
+    {
+      storage,
+      config: {
+        oauthRedirectUri: 'myapp://auth',
+        openAuthUrl: async ({ getUrl }) => void pages.push((await getUrl())!),
+      },
+    },
+  );
+  open.push(made.client);
+  await made.client.ready();
+  const before = made.client.getAuthState().step;
+  assert.deepEqual(await made.client.signInMethods.addProvider('google'), linked);
+  assert.match(pages[0]!, /\/auth\/google\?.*client_session_id=cs_link/);
+  const post = made.calls.find((c) => c.path === '/auth/identities' && c.method === 'POST')!;
+  assert.deepEqual(post.body, { clientSessionId: 'cs_link' });
+  assert.ok(post.headers.get('authorization'), 'it is the signed-in user who adds it');
+  assert.equal(made.client.getAuthState().step, before);
+  assert.ok(!made.paths().includes('POST /auth/login'));
+});

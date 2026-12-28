@@ -8,6 +8,8 @@ export const RECEIVE_COPY: Record<
     network: string;
     locked: string;
     setupRecovery: string;
+    signInLocked: string;
+    addSignIn: string;
     wallet: string;
     networkBadge: string;
     qrTitle: string;
@@ -29,6 +31,9 @@ export const RECEIVE_COPY: Record<
     locked:
       'Set up a way to recover this wallet before receiving funds. Without one, losing this device means losing whatever you receive, and nobody can get it back.',
     setupRecovery: 'Set up recovery',
+    signInLocked:
+      'You sign in with one passkey only. Add another way in, such as your email, before receiving funds: if you lose the passkey, you could not get back to this account.',
+    addSignIn: 'Add a way to sign in',
     wallet: 'wallet',
     networkBadge: '{chain} network',
     qrTitle: '{chain} wallet QR code',
@@ -50,6 +55,9 @@ export const RECEIVE_COPY: Record<
     locked:
       'Configura una forma de recuperar esta billetera antes de recibir fondos. Sin ella, si pierdes este dispositivo pierdes todo lo que recibas, y nadie podrá recuperarlo.',
     setupRecovery: 'Configurar recuperación',
+    signInLocked:
+      'Entras solo con una passkey. Agrega otra forma de entrar, como tu correo, antes de recibir fondos: si pierdes la passkey, no podrías volver a esta cuenta.',
+    addSignIn: 'Agregar una forma de entrar',
     wallet: 'billetera',
     networkBadge: 'Red {chain}',
     qrTitle: 'Código QR de la billetera de {chain}',
@@ -71,6 +79,9 @@ export const RECEIVE_COPY: Record<
     locked:
       'Configure uma forma de recuperar esta carteira antes de receber fundos. Sem ela, perder este dispositivo significa perder tudo o que você receber, e ninguém poderá recuperar.',
     setupRecovery: 'Configurar recuperação',
+    signInLocked:
+      'Você entra só com uma passkey. Adicione outra forma de entrar, como seu e-mail, antes de receber fundos: se perder a passkey, você não conseguiria voltar a esta conta.',
+    addSignIn: 'Adicionar uma forma de entrar',
     wallet: 'carteira',
     networkBadge: 'Rede {chain}',
     qrTitle: 'QR code da carteira {chain}',

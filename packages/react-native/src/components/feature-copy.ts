@@ -39,6 +39,9 @@ const EN = {
     locked:
       'Your wallet is locked until you add a way to recover it. Without one, losing this device means losing the funds. Set up recovery before receiving funds.',
     setUpRecovery: 'Set up recovery',
+    signInLocked:
+      'You sign in with one passkey only. Add another way in, such as your email, before receiving funds: if you lose the passkey, you could not get back to this account.',
+    addSignIn: 'Add a way to sign in',
     noWallet: 'No wallet available for this chain.',
     evmLabel: 'EVM address',
     evmHintLabel: 'What is the EVM address?',
@@ -243,6 +246,9 @@ export const FEATURE_COPY: Record<PollarLanguage, typeof EN> = {
       locked:
         'Tu billetera está bloqueada hasta que agregues una forma de recuperarla. Sin una, perder este dispositivo significa perder los fondos. Configura la recuperación antes de recibir fondos.',
       setUpRecovery: 'Configurar recuperación',
+      signInLocked:
+        'Entras solo con una passkey. Agrega otra forma de entrar, como tu correo, antes de recibir fondos: si pierdes la passkey, no podrías volver a esta cuenta.',
+      addSignIn: 'Agregar una forma de entrar',
       noWallet: 'No hay una billetera disponible para esta red.',
       evmLabel: 'Dirección EVM',
       evmHintLabel: '¿Qué es la dirección EVM?',
@@ -442,6 +448,9 @@ export const FEATURE_COPY: Record<PollarLanguage, typeof EN> = {
       locked:
         'Sua carteira está bloqueada até você adicionar uma forma de recuperá-la. Sem uma, perder este dispositivo significa perder os fundos. Configure a recuperação antes de receber fundos.',
       setUpRecovery: 'Configurar recuperação',
+      signInLocked:
+        'Você entra só com uma passkey. Adicione outra forma de entrar, como seu e-mail, antes de receber fundos: se perder a passkey, você não conseguiria voltar a esta conta.',
+      addSignIn: 'Adicionar uma forma de entrar',
       noWallet: 'Nenhuma carteira disponível para esta rede.',
       evmLabel: 'Endereço EVM',
       evmHintLabel: 'O que é o endereço EVM?',

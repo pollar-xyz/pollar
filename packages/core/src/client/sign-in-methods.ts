@@ -8,6 +8,8 @@ interface SignInMethodsDeps {
   /** Resolves once the stored session is restored; rejects without one. */
   requireSession: () => Promise<void>;
   passkey: () => PasskeyCeremony | null;
+  /** Runs the provider's page and resolves with the session that proves the account; null when none opened. */
+  proveProvider: (provider: 'google' | 'github') => Promise<string | null>;
   /** Every answer, so the next signature knows whether it takes a passkey. */
   onState: (state: SignInMethodsState) => void;
   /** The new passkey, for the wallet to take it as a recovery method too. */
@@ -118,6 +120,20 @@ export class SignInMethods {
 
   async confirmEmail(code: string): Promise<SignInMethodsState> {
     const clientSessionId = await this.provenEmail(code);
+    return this.seen(
+      content(await this.deps.api.POST('/auth/identities', { body: { clientSessionId } }), 'SDK_IDENTITY_IN_USE'),
+    );
+  }
+
+  /**
+   * Add the user's Google or GitHub account. Call it from the user's own click: on
+   * the web it opens the provider's page in a popup.
+   */
+  async addProvider(provider: 'google' | 'github'): Promise<SignInMethodsState> {
+    // Not awaited before the popup: a browser opens one only within the click.
+    const session = this.deps.requireSession();
+    const [clientSessionId] = await Promise.all([this.deps.proveProvider(provider), session]);
+    if (!clientSessionId) throw new PollarApiError('SESSION_CREATE_FAILED', { reason: 'the sign-in page did not open' });
     return this.seen(
       content(await this.deps.api.POST('/auth/identities', { body: { clientSessionId } }), 'SDK_IDENTITY_IN_USE'),
     );

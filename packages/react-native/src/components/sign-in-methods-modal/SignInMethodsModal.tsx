@@ -128,6 +128,17 @@ export function SignInMethodsModal({ onClose }: { onClose: () => void }) {
           {state &&
             api().passkeyAvailable &&
             button(copy.addPasskey, () => void run('passkey', async () => setState(await api().addPasskey())), true)}
+          {state &&
+            (['google', 'github'] as const)
+              .filter((provider) => styles.providers?.[provider] && !state.methods.some((m) => m.provider === provider))
+              .map((provider) => (
+                <React.Fragment key={provider}>
+                  {button(
+                    copy.addProvider(copy.names[provider]),
+                    () => void run(provider, async () => setState(await api().addProvider(provider))),
+                  )}
+                </React.Fragment>
+              ))}
           {state && !linkedEmail && step === 'closed' && button(copy.addEmail, () => setStep('email'))}
           {signing?.active &&
             signing.mode !== 'REQUIRED' &&

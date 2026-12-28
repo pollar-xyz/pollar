@@ -1,8 +1,9 @@
 import type { PollarApiClient } from '../api/client';
+import { isRecord } from '../api/error-fields';
 import { content } from '../cosign/api-content';
 import { base64urlEncode } from '../lib/base64url';
 import { webauthnChallenge } from '../cosign/recovery';
-import { PollarApiError, type PasskeySigningState, type RecoveryPasskeyCeremony } from '../types';
+import { PollarApiError, type PasskeySigningState, type RecoveryPasskeyCeremony, type SignInMethodsState } from '../types';
 
 /**
  * The requests a user who signs with a passkey may have to approve; sdk-api
@@ -21,18 +22,18 @@ interface PasskeySigningDeps {
   api: () => PollarApiClient;
   /** The runtime's passkey prompt (the one wallet recovery uses). */
   ceremony: () => RecoveryPasskeyCeremony | undefined;
-  onChange: (state: PasskeySigningState | null) => void;
+  onChange: (state: SignInMethodsState | null) => void;
 }
 
 /** Signing with a passkey instead of a click: whether this user does, and the prompt itself. */
 export class PasskeyApprover {
-  private known: PasskeySigningState | null = null;
-  private reading: Promise<PasskeySigningState | null> | null = null;
+  private known: SignInMethodsState | null = null;
+  private reading: Promise<SignInMethodsState | null> | null = null;
 
   constructor(private readonly deps: PasskeySigningDeps) {}
 
   /** Keep what an answer said, or forget it: the next signature then asks the server. */
-  remember(state: PasskeySigningState | null): void {
+  remember(state: SignInMethodsState | null): void {
     this.reading = null;
     if (state === this.known) return;
     this.known = state;
@@ -40,7 +41,7 @@ export class PasskeyApprover {
   }
 
   /** Null when it cannot be read: the request goes out, and the server refuses it if it needed a passkey. */
-  async state(): Promise<PasskeySigningState | null> {
+  async signIn(): Promise<SignInMethodsState | null> {
     if (this.known) return this.known;
     if (!this.reading) {
       const reading = this.read().then((state) => {
@@ -54,9 +55,15 @@ export class PasskeyApprover {
     return this.reading;
   }
 
-  private async read(): Promise<PasskeySigningState | null> {
+  async state(): Promise<PasskeySigningState | null> {
+    return (await this.signIn())?.passkeySigning ?? null;
+  }
+
+  private async read(): Promise<SignInMethodsState | null> {
     try {
-      return content(await this.deps.api().GET('/auth/identities'), 'SDK_IDENTITY_NOT_FOUND').passkeySigning;
+      const state = content(await this.deps.api().GET('/auth/identities'), 'SDK_IDENTITY_NOT_FOUND');
+      // The interface renders from this: an answer of another shape counts as not read.
+      return Array.isArray(state.methods) && isRecord(state.passkeySigning) ? state : null;
     } catch {
       return null;
     }

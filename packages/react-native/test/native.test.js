@@ -70,13 +70,13 @@ function fakeClient() {
     confirmationListeners.add(cb);
     return () => confirmationListeners.delete(cb);
   });
-  client.passkeySigning = jest.fn(async () => null);
+  client.getSignInMethods = jest.fn(async () => null);
   client.signInMethods = { passkeyAvailable: false };
   for (const name of [
     'onCosignDeviceNotEnrolled',
     'onWalletRecoveryRequired',
     'onPasskeySetupRequired',
-    'onPasskeySigningChange',
+    'onSignInMethodsChange',
   ]) {
     listeners.set(name, new Set());
     client[name] = jest.fn((cb) => {

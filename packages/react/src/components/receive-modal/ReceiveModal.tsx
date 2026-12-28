@@ -26,7 +26,7 @@ interface ReceiveModalProps {
 }
 
 export function ReceiveModal({ onClose, initial }: ReceiveModalProps) {
-  const { wallet, wallets, styles, recoveryLocked, openRecoveryModal } = usePollar();
+  const { wallet, wallets, styles, recoveryLocked, openRecoveryModal, passkeyOnlySignIn, openSignInMethodsModal } = usePollar();
   const { theme, accentColor, styleOverrides, overlayStyle } = modalChrome(styles);
   const language = useModalLanguage();
   const [copied, setCopied] = useState(false);
@@ -101,6 +101,11 @@ export function ReceiveModal({ onClose, initial }: ReceiveModalProps) {
         onSetupRecovery={() => {
           onClose();
           openRecoveryModal();
+        }}
+        signInLocked={passkeyOnlySignIn}
+        onAddSignIn={() => {
+          onClose();
+          openSignInMethodsModal();
         }}
         copied={copied}
         onCopy={handleCopy}

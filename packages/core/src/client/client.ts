@@ -200,7 +200,7 @@ import {
   PasskeyMode,
   PasskeyRegistration,
   PasskeySigner,
-  PasskeySigningState,
+  SignInMethodsState,
   PollarApplicationConfigContent,
   PollarAuthProvider,
   PollarClientConfig,
@@ -250,7 +250,7 @@ import { authenticate } from './auth/authenticate';
 import { createAuthSession } from './auth/deps';
 import { resolveAuthError } from './auth/errorMessages';
 import { initEmailSession, sendEmailCode, verifyAndAuthenticate } from './auth/emailFlow';
-import { defaultWebOAuthOpener, loginOAuth } from './auth/oauthFlow';
+import { defaultWebOAuthOpener, loginOAuth, proveOAuth } from './auth/oauthFlow';
 import { passkeyFlow } from './auth/passkeyFlow';
 import { emailProvider, oauthProvider } from './auth/providers';
 import { loginWithSolanaAdapter } from './auth/solanaWalletFlow';
@@ -771,7 +771,7 @@ export class PollarClient {
   private _deviceNotEnrolledListeners = new Set<() => void>();
   private _walletRecoveryRequiredListeners = new Set<() => void>();
   private _passkeySetupListeners = new Set<() => void>();
-  private _passkeySigningListeners = new Set<(state: PasskeySigningState | null) => void>();
+  private _signInListeners = new Set<(state: SignInMethodsState | null) => void>();
 
   /** The confirmation policy; see `PollarClientConfig.confirmation` and `cosignManual`. */
   private readonly _confirmation: ConfirmationPolicy | undefined;
@@ -944,7 +944,7 @@ export class PollarClient {
     this._passkeyApprover = new PasskeyApprover({
       api: () => this._api,
       ceremony: () => this.cosign.recovery.ceremony,
-      onChange: (state) => this._emit(this._passkeySigningListeners, 'onPasskeySigningChange', state),
+      onChange: (state) => this._emit(this._signInListeners, 'onSignInMethodsChange', state),
     });
 
     this.signInMethods = new SignInMethods({
@@ -954,7 +954,21 @@ export class PollarClient {
         if (!this._session?.token?.accessToken) throw new PollarApiError('NO_SESSION', { reason: 'nobody is signed in' });
       },
       passkey: () => this._passkey,
-      onState: (state) => this._passkeyApprover.remember(state.passkeySigning),
+      onState: (state) => this._passkeyApprover.remember(state),
+      proveProvider: async (provider) => {
+        if (this._hostedOAuthMissing)
+          throw new PollarApiError('SDK_IDENTITY_LINK_UNSUPPORTED', { reason: this._hostedOAuthMissing });
+        const signal = new AbortController().signal;
+        // The same page and session of a login, with none of its state: the user stays signed in.
+        return proveOAuth(provider, {
+          ...this._flowDeps(signal),
+          setAuthState: () => undefined,
+          basePath: this.basePath,
+          apiKey: this.apiKey,
+          openAuthUrl: this._openAuthUrl,
+          redirectUri: this._oauthRedirectUri,
+        });
+      },
       onPasskeyCreated: (registration) => {
         this.cosign.recovery.holdPasskey(registration);
         void this.cosign.recovery.status().catch(() => undefined);
@@ -1213,7 +1227,7 @@ export class PollarClient {
     this._deviceNotEnrolledListeners.clear();
     this._walletRecoveryRequiredListeners.clear();
     this._passkeySetupListeners.clear();
-    this._passkeySigningListeners.clear();
+    this._signInListeners.clear();
   }
 
   // --- Middlewares (DPoP + auto-refresh) ------------------------------------
@@ -4029,19 +4043,19 @@ export class PollarClient {
    * lets the vote go ahead: the relay refuses a key that is not enrolled anyway.
    */
   /**
-   * Whether the signed-in user signs with a passkey instead of a click, read once
-   * per session. Null while nobody is signed in or it cannot be read.
+   * The ways the signed-in user signs in and whether they sign with a passkey, read
+   * once per session. Null while nobody is signed in or it cannot be read.
    */
-  async passkeySigning(): Promise<PasskeySigningState | null> {
+  async getSignInMethods(): Promise<SignInMethodsState | null> {
     await this._initialized;
-    return this._session ? this._passkeyApprover.state() : null;
+    return this._session ? this._passkeyApprover.signIn() : null;
   }
 
-  /** Subscribe to {@link passkeySigning}: read, turned on or off, or null at sign-out. No replay. */
-  onPasskeySigningChange(cb: (state: PasskeySigningState | null) => void): () => void {
-    this._passkeySigningListeners.add(cb);
+  /** Subscribe to {@link getSignInMethods}: read, changed, or null at sign-out. No replay. */
+  onSignInMethodsChange(cb: (state: SignInMethodsState | null) => void): () => void {
+    this._signInListeners.add(cb);
     return () => {
-      this._passkeySigningListeners.delete(cb);
+      this._signInListeners.delete(cb);
     };
   }
 

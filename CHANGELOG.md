@@ -24,8 +24,8 @@
 > app's wallets as any other does; the login modal shows the option when the
 > dashboard turns it on (`styles.passkeyLogin`). The same passkey recovers a
 > co-signed or self-custody wallet, with no second prompt. `client.signInMethods`
-> and `openSignInMethodsModal()` (`<SignInMethodsModal>`) add a passkey or an
-> email to an account that signs in another way, and remove one. On React Native, spread
+> and `openSignInMethodsModal()` (`<SignInMethodsModal>`) add a passkey, an
+> email, Google or GitHub to an account that signs in another way, and remove one. On React Native, spread
 > `createNativePasskeys({ rpId })` from `@pollar/core/adapters/react-native-passkey`
 > into the client config; it needs `react-native-passkey` 3 and the app's domain.
 >

@@ -64,7 +64,14 @@ import { CosignModal } from './components/cosign-modal/CosignModal';
 import { CustodyMigrationModal } from './components/custody-migration-modal/CustodyMigrationModal';
 import { RecoveryModal } from './components/recovery-modal/RecoveryModal';
 import { ConfirmModal } from './components/confirm-modal/ConfirmModal';
-import type { CosignState, CustodyMigrationState, PasskeySigningState, PendingConfirmation, RecoveryState } from '@pollar/core';
+import type {
+  CosignState,
+  CustodyMigrationState,
+  PasskeySigningState,
+  SignInMethodsState,
+  PendingConfirmation,
+  RecoveryState,
+} from '@pollar/core';
 import { TransactionModal } from './components/transaction-modal/TransactionModal';
 import { TxHistoryModal, type TxHistoryModalOptions } from './components/tx-history-modal/TxHistoryModal';
 import { useModalOptions } from './modal-options';
@@ -186,6 +193,11 @@ interface PollarContextValue {
   recoveryLocked: boolean;
   /** Whether the user signs with a passkey instead of a click: null until read, or with nobody signed in. */
   passkeySigning: PasskeySigningState | null;
+  /**
+   * On mainnet, the user signs in with one passkey and nothing else. The receive
+   * modal asks them to add another way in before it shows an address.
+   */
+  passkeyOnlySignIn: boolean;
   /** Read the recovery state again (after a method changed elsewhere). */
   refreshRecovery: () => void;
   /** Open the recovery methods modal: passkeys, email, devices, export. */
@@ -871,10 +883,17 @@ export function PollarProvider({
   }, [pollarClient, hasSession, walletAddress, recoveryTick]);
   const recoveryLocked = !!recovery && recovery.required && !recovery.configured;
 
-  const [passkeySigning, setPasskeySigning] = useState<PasskeySigningState | null>(null);
-  useEffect(() => pollarClient.onPasskeySigningChange(setPasskeySigning), [pollarClient]);
+  const [signIn, setSignIn] = useState<SignInMethodsState | null>(null);
+  useEffect(() => pollarClient.onSignInMethodsChange(setSignIn), [pollarClient]);
+  const passkeySigning = signIn?.passkeySigning ?? null;
+  // On mainnet: losing that one passkey would leave no way to sign in, whatever recovers the wallet.
+  const passkeyOnlySignIn =
+    signIn?.methods.length === 1 &&
+    signIn.methods[0]?.provider === 'passkey' &&
+    networkState.step === 'connected' &&
+    networkState.network === 'mainnet';
   useEffect(() => {
-    if (hasSession) void pollarClient.passkeySigning().then(setPasskeySigning);
+    if (hasSession) void pollarClient.getSignInMethods().then(setSignIn);
   }, [pollarClient, hasSession]);
 
   // A wallet without a way back in is opened its recovery methods once per
@@ -1087,6 +1106,7 @@ export function PollarProvider({
       recovery,
       recoveryLocked,
       passkeySigning,
+      passkeyOnlySignIn,
       refreshRecovery,
       openRecoveryModal: () => setRecoveryModalOpen(true),
       custodyMigration,
@@ -1124,6 +1144,7 @@ export function PollarProvider({
     recovery,
     recoveryLocked,
     passkeySigning,
+    passkeyOnlySignIn,
     refreshRecovery,
     custodyMigration,
     refreshCustodyMigration,

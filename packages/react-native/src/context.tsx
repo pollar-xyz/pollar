@@ -10,6 +10,7 @@ import type {
   RampDirection,
   RampOrder,
   PasskeySigningState,
+  SignInMethodsState,
   RecoveryState,
 } from '@pollar/core';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -213,6 +214,11 @@ export type PollarContextValue = Methods &
     recoveryLocked: boolean;
     /** Whether the user signs with a passkey instead of a tap: null until read, or with nobody signed in. */
     passkeySigning: PasskeySigningState | null;
+    /**
+     * On mainnet, the user signs in with one passkey and nothing else. The receive
+     * modal asks them to add another way in before it shows an address.
+     */
+    passkeyOnlySignIn: boolean;
     /** Open the ways the user signs in: add a passkey or an email to the account, or remove one. */
     openSignInMethodsModal: () => void;
     /** Read the recovery state again (after a method changed elsewhere). */
@@ -435,10 +441,14 @@ function ClientProvider({
     };
   }, [client, signedIn, recoveryWallet, recoveryTick]);
   const recoveryLocked = !!recovery && recovery.required && !recovery.configured;
-  const [passkeySigning, setPasskeySigning] = useState<PasskeySigningState | null>(null);
-  useEffect(() => client.onPasskeySigningChange(setPasskeySigning), [client]);
+  const [signIn, setSignIn] = useState<SignInMethodsState | null>(null);
+  useEffect(() => client.onSignInMethodsChange(setSignIn), [client]);
+  const passkeySigning = signIn?.passkeySigning ?? null;
+  // On mainnet: losing that one passkey would leave no way to sign in, whatever recovers the wallet.
+  const passkeyOnlySignIn =
+    signIn?.methods.length === 1 && signIn.methods[0]?.provider === 'passkey' && client.getNetwork() === 'mainnet';
   useEffect(() => {
-    if (signedIn) void client.passkeySigning().then(setPasskeySigning);
+    if (signedIn) void client.getSignInMethods().then(setSignIn);
   }, [client, signedIn]);
 
   // A wallet without a way back in is opened its recovery methods once per
@@ -622,6 +632,7 @@ function ClientProvider({
     refreshRecovery,
     openRecoveryModal: () => setRecoveryModalOpen(true),
     passkeySigning,
+    passkeyOnlySignIn,
     openSignInMethodsModal: () => setSignInMethodsModalOpen(true),
     custodyMigration,
     refreshCustodyMigration,
