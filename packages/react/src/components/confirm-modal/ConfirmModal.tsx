@@ -110,7 +110,11 @@ export function ConfirmModal({ confirmation }: ConfirmModalProps) {
               detailsAction={{ label: copy.cancelAction, onClick: confirmation.reject }}
             />
             <button type="button" className="pollar-cosign-btn pollar-cosign-btn-primary" onClick={confirmation.confirm}>
-              {review.kind === 'activate_wallet' ? copy.activateWallet : copy.confirm}
+              {review.kind === 'activate_wallet'
+                ? copy.activateWallet
+                : confirmation.passkey
+                  ? copy.confirmWithPasskey
+                  : copy.confirm}
             </button>
           </div>
         )}

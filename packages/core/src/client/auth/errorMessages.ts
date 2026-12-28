@@ -127,6 +127,14 @@ const CATALOG: Record<string, CatalogEntry> = {
   },
 
   // -- Passkey ceremony and sign-in methods ------------------------------------
+  SDK_PASSKEY_SIGNING_ENFORCED: {
+    message: {
+      en: 'This app requires a passkey to sign, so it stays on.',
+      es: 'Esta app exige una passkey para firmar, así que sigue activa.',
+      pt: 'Este app exige uma passkey para assinar, então ela continua ativa.',
+    },
+    errorCode: AUTH_ERROR_CODES.AUTH_FAILED,
+  },
   SDK_SMART_WALLET_RETIRED: {
     message: {
       en: 'Smart wallets are no longer available. Sign in another way.',

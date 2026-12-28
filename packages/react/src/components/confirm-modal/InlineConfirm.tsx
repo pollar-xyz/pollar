@@ -31,7 +31,11 @@ export function InlineConfirm({
         detailsAction={{ label: copy.cancelAction, onClick: confirmation.reject }}
       />
       <button type="button" className="pollar-btn-primary pollar-tx-sign-btn" onClick={confirmation.confirm}>
-        {review.kind === 'activate_wallet' ? copy.activateWallet : copy.confirm}
+        {review.kind === 'activate_wallet'
+          ? copy.activateWallet
+          : confirmation.passkey
+            ? copy.confirmWithPasskey
+            : copy.confirm}
       </button>
     </div>
   );

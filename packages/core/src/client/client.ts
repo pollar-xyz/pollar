@@ -200,6 +200,7 @@ import {
   PasskeyMode,
   PasskeyRegistration,
   PasskeySigner,
+  PasskeySigningState,
   PollarApplicationConfigContent,
   PollarAuthProvider,
   PollarClientConfig,
@@ -254,6 +255,7 @@ import { passkeyFlow } from './auth/passkeyFlow';
 import { emailProvider, oauthProvider } from './auth/providers';
 import { loginWithSolanaAdapter } from './auth/solanaWalletFlow';
 import { loginWithAdapter, requestWalletChallenge } from './auth/walletFlow';
+import { PasskeyApprover } from './passkey-signing';
 import { SignInMethods } from './sign-in-methods';
 import {
   dpopClockOffsetStorageKey,
@@ -443,7 +445,8 @@ function notifySiblingClients(origin: PollarClient, apiKey: string, log: PollarL
 const REFRESH_SKEW_SECONDS = 60;
 
 /** The `/auth/*` paths that act on a session and are authenticated by its token. */
-const SESSION_AUTH_PATH = /^\/auth\/(refresh|logout|sessions(\/[^/]+)?|session\/resume|identities(\/[^/]+)?)$/;
+const SESSION_AUTH_PATH =
+  /^\/auth\/(refresh|logout|sessions(\/[^/]+)?|session\/resume|identities(\/[^/]+)?|passkeys\/(approval|signing))$/;
 
 /**
  * Whether a request belongs to a login in progress: any other `/auth/*` path
@@ -762,10 +765,13 @@ export class PollarClient {
   readonly cosign: CosignManager;
   /** The ways the signed-in user can sign in: list, add a passkey or an email, remove one. */
   readonly signInMethods: SignInMethods;
+  private readonly _passkeyApprover: PasskeyApprover;
   private _cosignState: CosignState = { pending: [] };
   private _cosignStateListeners = new Set<(state: CosignState) => void>();
   private _deviceNotEnrolledListeners = new Set<() => void>();
   private _walletRecoveryRequiredListeners = new Set<() => void>();
+  private _passkeySetupListeners = new Set<() => void>();
+  private _passkeySigningListeners = new Set<(state: PasskeySigningState | null) => void>();
 
   /** The confirmation policy; see `PollarClientConfig.confirmation` and `cosignManual`. */
   private readonly _confirmation: ConfirmationPolicy | undefined;
@@ -933,6 +939,12 @@ export class PollarClient {
       ...(config.recoveryPasskey ? { recoveryPasskey: config.recoveryPasskey } : {}),
       ...(this._fetch ? { fetch: this._fetch } : {}),
       confirmExport: () => this._confirmWalletExport(),
+      passkeyStamp: (body) => this._passkeyApprover.stamp(body),
+    });
+    this._passkeyApprover = new PasskeyApprover({
+      api: () => this._api,
+      ceremony: () => this.cosign.recovery.ceremony,
+      onChange: (state) => this._emit(this._passkeySigningListeners, 'onPasskeySigningChange', state),
     });
 
     this.signInMethods = new SignInMethods({
@@ -942,6 +954,7 @@ export class PollarClient {
         if (!this._session?.token?.accessToken) throw new PollarApiError('NO_SESSION', { reason: 'nobody is signed in' });
       },
       passkey: () => this._passkey,
+      onState: (state) => this._passkeyApprover.remember(state.passkeySigning),
       onPasskeyCreated: (registration) => {
         this.cosign.recovery.holdPasskey(registration);
         void this.cosign.recovery.status().catch(() => undefined);
@@ -1199,6 +1212,8 @@ export class PollarClient {
     this._cosignStateListeners.clear();
     this._deviceNotEnrolledListeners.clear();
     this._walletRecoveryRequiredListeners.clear();
+    this._passkeySetupListeners.clear();
+    this._passkeySigningListeners.clear();
   }
 
   // --- Middlewares (DPoP + auto-refresh) ------------------------------------
@@ -1249,6 +1264,22 @@ export class PollarClient {
             if (snapshot.byteLength > 0) self._requestBodyCache.set(request, snapshot);
           } catch (err) {
             this._log.warn('[PollarClient] Could not snapshot request body for retry', err);
+          }
+          // Before the DPoP proof, whose life is seconds: the user may take a while at the prompt.
+          if (self._session?.token?.accessToken) {
+            const body = new TextDecoder().decode(self._requestBodyCache.get(request) ?? new ArrayBuffer(0));
+            try {
+              const approval = await self._passkeyApprover.approve(cacheMethod, request.url, body);
+              if (approval) request.headers.set('x-pollar-passkey', approval);
+            } catch (err) {
+              if (!(err instanceof PollarApiError)) throw err;
+              // Nothing was sent. Answered here as the server would refuse it, so every
+              // signing call reports it with its code, like any other refusal.
+              return new Response(JSON.stringify({ code: err.code, success: false }), {
+                status: 409,
+                headers: { 'content-type': 'application/json' },
+              });
+            }
           }
         }
         // The refresh endpoint must not wait on its own in-flight refresh -
@@ -1348,7 +1379,13 @@ export class PollarClient {
           );
         }
 
-        if (response.status === 409 && (await responseErrorCode(response)) === 'SDK_WALLET_RECOVERY_REQUIRED') {
+        const conflict = response.status === 409 ? await responseErrorCode(response) : undefined;
+        // Turned on from another device since it was read here: the next attempt prompts.
+        if (conflict === 'SDK_PASSKEY_SIGNATURE_REQUIRED') self._passkeyApprover.remember(null);
+        if (conflict === 'SDK_PASSKEY_SETUP_REQUIRED' || conflict === 'SDK_PASSKEY_NOT_IN_WALLET') {
+          self._emit(self._passkeySetupListeners, 'onPasskeySetupRequired');
+        }
+        if (conflict === 'SDK_WALLET_RECOVERY_REQUIRED') {
           self._emitWalletRecoveryRequired();
         }
 
@@ -3991,6 +4028,35 @@ export class PollarClient {
    * Refuse a vote this device cannot cast before stamping it. A failed check
    * lets the vote go ahead: the relay refuses a key that is not enrolled anyway.
    */
+  /**
+   * Whether the signed-in user signs with a passkey instead of a click, read once
+   * per session. Null while nobody is signed in or it cannot be read.
+   */
+  async passkeySigning(): Promise<PasskeySigningState | null> {
+    await this._initialized;
+    return this._session ? this._passkeyApprover.state() : null;
+  }
+
+  /** Subscribe to {@link passkeySigning}: read, turned on or off, or null at sign-out. No replay. */
+  onPasskeySigningChange(cb: (state: PasskeySigningState | null) => void): () => void {
+    this._passkeySigningListeners.add(cb);
+    return () => {
+      this._passkeySigningListeners.delete(cb);
+    };
+  }
+
+  /**
+   * Called when a signature was refused because the user has to create a passkey
+   * that signs: the app requires one, or their wallet does not hold the one they
+   * chose. `@pollar/react` opens the sign-in methods on it.
+   */
+  onPasskeySetupRequired(cb: () => void): () => void {
+    this._passkeySetupListeners.add(cb);
+    return () => {
+      this._passkeySetupListeners.delete(cb);
+    };
+  }
+
   private async _assertDeviceEnrolled(): Promise<void> {
     const enrolled = await this.cosign.isDeviceEnrolled().catch(() => true);
     if (!enrolled)
@@ -4040,14 +4106,21 @@ export class PollarClient {
    * passkey ceremony asks.
    */
   private async _confirm(input: Omit<ConfirmationRequest, 'id' | 'createdAt'>): Promise<ConfirmationAnswer> {
+    // The wallet's own setup takes no passkey (see CosignManager), so it follows the app's policy.
+    const setup = input.operation === 'change_trust' || input.operation === 'create_account';
+    const passkey = !setup && !!(await this._passkeyApprover.state())?.active;
     const policy: ConfirmationPolicy =
-      this._rampSigning > 0 ? 'prompt' : effectivePolicy(this._confirmation, await this._appSignConfirmation());
+      // A passkey is asked for every signature, and the user reads what it signs first
+      // wherever something can show it.
+      this._rampSigning > 0 || (passkey && this._confirmationListeners.size > 0)
+        ? 'prompt'
+        : effectivePolicy(this._confirmation, await this._appSignConfirmation());
     if (policy === 'auto') return { ok: true };
     if (policy !== 'prompt' && this._confirmWindow.isOpen(policy.window.seconds, Date.now())) {
       const usd = usdValueOf(input, await this._usdPrices());
       if (this._confirmWindow.take(usd, policy.window.maxUsd)) return { ok: true };
     }
-    const answer = await this._askUser(input);
+    const answer = await this._askUser(passkey ? { ...input, passkey } : input);
     if (answer.ok && policy !== 'prompt') this._confirmWindow.open(Date.now());
     return answer;
   }
@@ -7327,6 +7400,7 @@ export class PollarClient {
     this._sessionGeneration++;
     const gen = this._sessionGeneration;
     this.cosign.recovery.holdPasskey(null);
+    this._passkeyApprover.remember(null);
     this._resumeController?.abort();
     this._resumeController = null;
     this._resetResumeBackoff();

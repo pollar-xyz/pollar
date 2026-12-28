@@ -7,6 +7,8 @@ export const CONFIRM_COPY: Record<
     whyBody: string;
     cancelAction: string;
     confirm: string;
+    /** For a user who signs with a passkey: the button opens its prompt. */
+    confirmWithPasskey: string;
     activateWallet: string;
     close: string;
     closeTitle: string;
@@ -26,6 +28,7 @@ export const CONFIRM_COPY: Record<
     whyBody: 'The app asks you to sign this with your wallet. Nothing is signed until you confirm.',
     cancelAction: 'Cancel this action',
     confirm: 'Confirm',
+    confirmWithPasskey: 'Confirm with passkey',
     activateWallet: 'Activate wallet',
     close: 'Close',
     closeTitle: 'Close without signing?',
@@ -64,6 +67,7 @@ export const CONFIRM_COPY: Record<
     whyBody: 'La app te pide firmar esto con tu billetera. No se firma nada hasta que confirmes.',
     cancelAction: 'Cancelar esta acción',
     confirm: 'Confirmar',
+    confirmWithPasskey: 'Confirmar con passkey',
     activateWallet: 'Activar billetera',
     close: 'Cerrar',
     closeTitle: '¿Cerrar sin firmar?',
@@ -102,6 +106,7 @@ export const CONFIRM_COPY: Record<
     whyBody: 'O app pede que você assine isto com sua carteira. Nada é assinado até você confirmar.',
     cancelAction: 'Cancelar esta ação',
     confirm: 'Confirmar',
+    confirmWithPasskey: 'Confirmar com passkey',
     activateWallet: 'Ativar carteira',
     close: 'Fechar',
     closeTitle: 'Fechar sem assinar?',

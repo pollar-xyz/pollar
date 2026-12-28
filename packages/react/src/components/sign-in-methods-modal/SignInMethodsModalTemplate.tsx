@@ -1,14 +1,17 @@
 'use client';
 
-import type { PollarLanguage, SignInMethod } from '@pollar/core';
+import type { PasskeySigningState, PollarLanguage, SignInMethod } from '@pollar/core';
 import { useInheritedLanguage } from '../../language-context';
 import { PollarModalFooter } from '../commons';
 import { dialogProps } from '../dialog-props';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
 import { SIGN_IN_METHODS_COPY } from './sign-in-methods-copy';
 
-/** The email being added: typed, then waiting for its code. */
-export type SignInEmailStep = 'closed' | 'email' | 'code';
+/**
+ * The email form: typing the one to add, waiting for its code, or waiting for the
+ * code that lets a user who lost the passkey sign with a click again.
+ */
+export type SignInEmailStep = 'closed' | 'email' | 'code' | 'lost';
 
 export interface SignInMethodsModalTemplateProps {
   theme: string;
@@ -16,6 +19,8 @@ export interface SignInMethodsModalTemplateProps {
   styleOverrides?: ModalStyleOverrides;
   /** Null while they load. */
   methods: SignInMethod[] | null;
+  /** Whether the user signs with a passkey; null while it loads. */
+  signing: PasskeySigningState | null;
   passkeyAvailable: boolean;
   /** What is running: `passkey`, `email`, `code`, or the id being removed. */
   busy: string | null;
@@ -30,6 +35,9 @@ export interface SignInMethodsModalTemplateProps {
   onSendCode: () => void;
   onConfirmCode: () => void;
   onRemove: (id: string) => void;
+  onSignWithPasskey: (id: string) => void;
+  onSignWithClick: () => void;
+  onLostPasskey: (email: string) => void;
   onClose: () => void;
   /** Language of the modal's text. Defaults to the user's device; the modal passes the resolved one. */
   language?: PollarLanguage | undefined;
@@ -40,6 +48,7 @@ export function SignInMethodsModalTemplate({
   accentColor,
   styleOverrides,
   methods,
+  signing,
   passkeyAvailable,
   busy,
   error,
@@ -53,12 +62,16 @@ export function SignInMethodsModalTemplate({
   onSendCode,
   onConfirmCode,
   onRemove,
+  onSignWithPasskey,
+  onSignWithClick,
+  onLostPasskey,
   onClose,
   language: languageProp,
 }: SignInMethodsModalTemplateProps) {
   const language = useInheritedLanguage(languageProp);
   const copy = SIGN_IN_METHODS_COPY[language];
-  const hasEmail = !!methods?.some((m) => m.provider === 'email');
+  const linkedEmail = methods?.find((m) => m.provider === 'email')?.email ?? null;
+  const hasEmail = linkedEmail !== null;
 
   return (
     <div
@@ -74,7 +87,7 @@ export function SignInMethodsModalTemplate({
           ✕
         </button>
       </div>
-      <p className="pollar-sign-in-methods-note">{copy.subtitle}</p>
+      <p className="pollar-sign-in-methods-note">{signing?.setupRequired ? copy.setupNote : copy.subtitle}</p>
 
       {!methods && !error && (
         <div className="pollar-loading-block">
@@ -90,6 +103,17 @@ export function SignInMethodsModalTemplate({
             <div>
               <strong>{name}</strong>
               <span>{m.email ?? copy.addedOn(new Date(m.createdAt).toLocaleDateString(language))}</span>
+              {m.signs && signing?.active && <span>{copy.signs}</span>}
+              {m.provider === 'passkey' && !m.signs && signing && signing.mode !== 'DISABLED' && (
+                <button
+                  type="button"
+                  className="pollar-sign-in-methods-link"
+                  disabled={!!busy}
+                  onClick={() => onSignWithPasskey(m.id)}
+                >
+                  {copy.signWithIt}
+                </button>
+              )}
             </div>
             {m.removable && (
               <button
@@ -122,6 +146,22 @@ export function SignInMethodsModalTemplate({
           {copy.addEmail}
         </button>
       )}
+      {signing?.active && signing.mode !== 'REQUIRED' && emailStep !== 'lost' && (
+        <button type="button" className="pollar-sign-in-methods-link" disabled={!!busy} onClick={onSignWithClick}>
+          {copy.signWithClick}
+        </button>
+      )}
+      {signing?.active && linkedEmail && emailStep === 'closed' && (
+        <button
+          type="button"
+          className="pollar-sign-in-methods-link"
+          disabled={!!busy}
+          onClick={() => onLostPasskey(linkedEmail)}
+        >
+          {copy.lostPasskey}
+        </button>
+      )}
+      {emailStep === 'lost' && <p className="pollar-sign-in-methods-note">{copy.lostPasskeyNote(email)}</p>}
       {emailStep !== 'closed' && (
         <form
           onSubmit={(e) => {

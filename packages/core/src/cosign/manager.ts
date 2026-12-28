@@ -60,6 +60,8 @@ export interface CosignManagerDeps {
   onRequest: (request: CosignRequest) => void;
   /** The passkey ceremony recovery uses; injected by the runtime layer. */
   recoveryPasskey?: RecoveryPasskeyCeremony;
+  /** The passkey's stamp of a signature, for a user who signs with one; null for the device's key. */
+  passkeyStamp?: (body: string) => Promise<string | null>;
   /** PollarClientConfig.fetch, for the recovery calls that go out without the API client. */
   fetch?: typeof fetch;
   /** Asks the user before the recovery phrase is revealed; rejects when they decline. Without it nothing is exported. */
@@ -98,6 +100,11 @@ function accountsOf(value: unknown): { walletId: string; accounts: Array<Record<
     accounts.push(entry);
   }
   return { walletId, accounts };
+}
+
+/** Opening the wallet's account or a trustline, as sdk-api labels it. A wrong label only makes the server refuse the stamp. */
+function isWalletSetup(request: CosignRequest): boolean {
+  return request.intent === 'account_create' || request.operation === 'change_trust';
 }
 
 export class CosignManager {
@@ -211,13 +218,20 @@ export class CosignManager {
   private async relay(
     path: CosignRelayPath,
     body: Record<string, unknown>,
-    options?: { requestId?: string },
+    options?: { requestId?: string; passkey?: boolean },
   ): Promise<CosignRelayContent> {
     const json = JSON.stringify(body);
-    const stamp = await this.stamp(json);
+    const passkeyStamp = options?.passkey ? await this.deps.passkeyStamp?.(json) : null;
+    const stamp = passkeyStamp ?? (await this.stamp(json));
     const result = content(
       await this.deps.api.POST('/cosign/relay', {
-        body: { path, body: json, stamp, ...(options?.requestId ? { requestId: options.requestId } : {}) },
+        body: {
+          path,
+          body: json,
+          stamp,
+          ...(passkeyStamp ? { stampHeader: 'X-Stamp-WebAuthn' as const } : {}),
+          ...(options?.requestId ? { requestId: options.requestId } : {}),
+        },
         // A vote on a request runs the signing activity, Pollar's approver and, for an
         // intent that submits, the transaction itself: well over the 10s default.
         ...(options?.requestId ? { headers: { 'x-pollar-timeout-ms': String(REQUEST_VOTE_TIMEOUT_MS) } } : {}),
@@ -455,7 +469,11 @@ export class CosignManager {
     if (!verification.ok) throw new PollarApiError('SDK_COSIGN_VERIFICATION_FAILED', { verification });
     let res: CosignRelayContent;
     try {
-      res = await this.relay(verification.proposal.path, verification.proposal.body, { requestId: request.id });
+      res = await this.relay(verification.proposal.path, verification.proposal.body, {
+        requestId: request.id,
+        // The wallet's own setup moves nothing and takes the device's key, passkey or not.
+        passkey: request.kind !== 'ACCOUNT' && !isWalletSetup(request),
+      });
     } catch (err) {
       // Proposed in the meantime (this client's own setup pass, another tab):
       // the vote already happened, so its outcome is read back, not reported as a failure.

@@ -528,6 +528,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/passkeys/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask what a request needs to be approved with a passkey
+         * @description For a user who signs with a passkey: the challenge that approves exactly this request, once, for two minutes. Send the request with the `x-pollar-passkey` header: base64url JSON of `{ approvalId, credentialId, authenticatorData, clientDataJson, signature }`. Without it the request answers 409 `SDK_PASSKEY_SIGNATURE_REQUIRED`. `required: false` means the request goes out as it is.
+         */
+        post: operations["postAuthPasskeysApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/passkeys/signing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn signing with a passkey on or off for the user
+         * @description On: names the passkey, whose approval the request carries. Off: carries the approval of a passkey that signs, or a `clientSessionId` of a sign-in the user just completed another way. 409 `SDK_PASSKEY_NOT_IN_WALLET` when a co-signed or self-custody wallet does not hold that passkey.
+         */
+        post: operations["postAuthPasskeysSigning"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/login": {
         parameters: {
             query?: never;
@@ -6844,7 +6884,22 @@ export interface operations {
                                 createdAt: string;
                                 /** @description False for the last method left, and for a wallet login. */
                                 removable: boolean;
+                                /** @description The user confirms signatures with this passkey. */
+                                signs: boolean;
                             }[];
+                            passkeySigning: {
+                                /**
+                                 * @description The app's setting.
+                                 * @enum {string}
+                                 */
+                                mode: "DISABLED" | "OPTIONAL" | "REQUIRED";
+                                /** @description Every signature of this user takes a passkey. */
+                                active: boolean;
+                                /** @description The app requires a passkey and the user has none that signs: create one first. */
+                                setupRequired: boolean;
+                                /** @description The passkeys that sign, by WebAuthn credential id. */
+                                credentialIds: string[];
+                            };
                         };
                     };
                 };
@@ -7037,7 +7092,22 @@ export interface operations {
                                 createdAt: string;
                                 /** @description False for the last method left, and for a wallet login. */
                                 removable: boolean;
+                                /** @description The user confirms signatures with this passkey. */
+                                signs: boolean;
                             }[];
+                            passkeySigning: {
+                                /**
+                                 * @description The app's setting.
+                                 * @enum {string}
+                                 */
+                                mode: "DISABLED" | "OPTIONAL" | "REQUIRED";
+                                /** @description Every signature of this user takes a passkey. */
+                                active: boolean;
+                                /** @description The app requires a passkey and the user has none that signs: create one first. */
+                                setupRequired: boolean;
+                                /** @description The passkeys that sign, by WebAuthn credential id. */
+                                credentialIds: string[];
+                            };
                         };
                     };
                 };
@@ -7208,6 +7278,8 @@ export interface operations {
                     response: {
                         [key: string]: unknown;
                     };
+                    /** @description Confirm signatures with it too. With signing already on, the request needs the approval of a passkey that signs. */
+                    signs?: boolean;
                 };
             };
         };
@@ -7233,7 +7305,22 @@ export interface operations {
                                 createdAt: string;
                                 /** @description False for the last method left, and for a wallet login. */
                                 removable: boolean;
+                                /** @description The user confirms signatures with this passkey. */
+                                signs: boolean;
                             }[];
+                            passkeySigning: {
+                                /**
+                                 * @description The app's setting.
+                                 * @enum {string}
+                                 */
+                                mode: "DISABLED" | "OPTIONAL" | "REQUIRED";
+                                /** @description Every signature of this user takes a passkey. */
+                                active: boolean;
+                                /** @description The app requires a passkey and the user has none that signs: create one first. */
+                                setupRequired: boolean;
+                                /** @description The passkeys that sign, by WebAuthn credential id. */
+                                credentialIds: string[];
+                            };
                         };
                     };
                 };
@@ -7422,7 +7509,431 @@ export interface operations {
                                 createdAt: string;
                                 /** @description False for the last method left, and for a wallet login. */
                                 removable: boolean;
+                                /** @description The user confirms signatures with this passkey. */
+                                signs: boolean;
                             }[];
+                            passkeySigning: {
+                                /**
+                                 * @description The app's setting.
+                                 * @enum {string}
+                                 */
+                                mode: "DISABLED" | "OPTIONAL" | "REQUIRED";
+                                /** @description Every signature of this user takes a passkey. */
+                                active: boolean;
+                                /** @description The app requires a passkey and the user has none that signs: create one first. */
+                                setupRequired: boolean;
+                                /** @description The passkeys that sign, by WebAuthn credential id. */
+                                credentialIds: string[];
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Gone (expired) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unprocessable */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Upstream provider error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+        };
+    };
+    postAuthPasskeysApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    method: "POST" | "DELETE";
+                    /** @description The path of the request to approve, version included. */
+                    path: string;
+                    /** @description Its body, the exact string that will be sent. Empty for none. */
+                    body: string;
+                };
+            };
+        };
+        responses: {
+            /** @description What approving it takes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "SDK_PASSKEY_APPROVAL";
+                        /** @constant */
+                        success: true;
+                        content: {
+                            required: boolean;
+                            approvalId: string | null;
+                            /** @description base64url; the `get()` ceremony signs it with user verification required. */
+                            challenge: string | null;
+                            /** @description The passkeys that can approve it. */
+                            credentialIds: string[];
+                        };
+                    };
+                };
+            };
+            /** @description Validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Gone (expired) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unprocessable */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Upstream provider error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+        };
+    };
+    postAuthPasskeysSigning: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @constant */
+                    enabled: true;
+                    identityId: string;
+                } | {
+                    /** @constant */
+                    enabled: false;
+                    /** @description A client session the user just brought to READY another way, for one who lost the passkey. */
+                    clientSessionId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "SDK_PASSKEY_SIGNING_UPDATED";
+                        /** @constant */
+                        success: true;
+                        content: {
+                            methods: {
+                                id: string;
+                                /** @enum {string} */
+                                provider: "email" | "google" | "github" | "oidc" | "wallet" | "passkey";
+                                /** @description The address of an email method, null for the others. */
+                                email: string | null;
+                                createdAt: string;
+                                /** @description False for the last method left, and for a wallet login. */
+                                removable: boolean;
+                                /** @description The user confirms signatures with this passkey. */
+                                signs: boolean;
+                            }[];
+                            passkeySigning: {
+                                /**
+                                 * @description The app's setting.
+                                 * @enum {string}
+                                 */
+                                mode: "DISABLED" | "OPTIONAL" | "REQUIRED";
+                                /** @description Every signature of this user takes a passkey. */
+                                active: boolean;
+                                /** @description The app requires a passkey and the user has none that signs: create one first. */
+                                setupRequired: boolean;
+                                /** @description The passkeys that sign, by WebAuthn credential id. */
+                                credentialIds: string[];
+                            };
                         };
                     };
                 };
@@ -14323,6 +14834,8 @@ export interface operations {
                                     windowSeconds: number;
                                     maxUsd: string;
                                 };
+                                /** @enum {string} */
+                                passkeySigning?: "DISABLED" | "OPTIONAL" | "REQUIRED";
                                 support?: {
                                     email: string;
                                     url: string | null;

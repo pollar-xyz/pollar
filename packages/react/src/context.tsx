@@ -64,7 +64,7 @@ import { CosignModal } from './components/cosign-modal/CosignModal';
 import { CustodyMigrationModal } from './components/custody-migration-modal/CustodyMigrationModal';
 import { RecoveryModal } from './components/recovery-modal/RecoveryModal';
 import { ConfirmModal } from './components/confirm-modal/ConfirmModal';
-import type { CosignState, CustodyMigrationState, PendingConfirmation, RecoveryState } from '@pollar/core';
+import type { CosignState, CustodyMigrationState, PasskeySigningState, PendingConfirmation, RecoveryState } from '@pollar/core';
 import { TransactionModal } from './components/transaction-modal/TransactionModal';
 import { TxHistoryModal, type TxHistoryModalOptions } from './components/tx-history-modal/TxHistoryModal';
 import { useModalOptions } from './modal-options';
@@ -184,6 +184,8 @@ interface PollarContextValue {
    */
   recovery: RecoveryState | null;
   recoveryLocked: boolean;
+  /** Whether the user signs with a passkey instead of a click: null until read, or with nobody signed in. */
+  passkeySigning: PasskeySigningState | null;
   /** Read the recovery state again (after a method changed elsewhere). */
   refreshRecovery: () => void;
   /** Open the recovery methods modal: passkeys, email, devices, export. */
@@ -789,6 +791,7 @@ export function PollarProvider({
   // where it gets added (another device, a passkey or the email).
   useEffect(() => pollarClient.onCosignDeviceNotEnrolled(() => setRecoveryModalOpen(true)), [pollarClient]);
   useEffect(() => pollarClient.onWalletRecoveryRequired(() => setRecoveryModalOpen(true)), [pollarClient]);
+  useEffect(() => pollarClient.onPasskeySetupRequired(() => setSignInMethodsModalOpen(true)), [pollarClient]);
   const [distributionRulesModalOpen, setDistributionRulesModalOpen] = useState(false);
 
   // When the session ends (logout, revoked, ended in another tab) every modal that
@@ -867,6 +870,12 @@ export function PollarProvider({
     };
   }, [pollarClient, hasSession, walletAddress, recoveryTick]);
   const recoveryLocked = !!recovery && recovery.required && !recovery.configured;
+
+  const [passkeySigning, setPasskeySigning] = useState<PasskeySigningState | null>(null);
+  useEffect(() => pollarClient.onPasskeySigningChange(setPasskeySigning), [pollarClient]);
+  useEffect(() => {
+    if (hasSession) void pollarClient.passkeySigning().then(setPasskeySigning);
+  }, [pollarClient, hasSession]);
 
   // A wallet without a way back in is opened its recovery methods once per
   // session, at sign-in, before it is asked to hold funds: the user adds one
@@ -1077,6 +1086,7 @@ export function PollarProvider({
       setCosignNextStep,
       recovery,
       recoveryLocked,
+      passkeySigning,
       refreshRecovery,
       openRecoveryModal: () => setRecoveryModalOpen(true),
       custodyMigration,
@@ -1113,6 +1123,7 @@ export function PollarProvider({
     walletsKey,
     recovery,
     recoveryLocked,
+    passkeySigning,
     refreshRecovery,
     custodyMigration,
     refreshCustodyMigration,

@@ -133,7 +133,7 @@ const TRANSPORTS: Record<string, string> = {
 };
 
 /** The challenge a passkey signs for a signing request: the hex SHA-256 of the body, as bytes. */
-function webauthnChallenge(body: string): Uint8Array {
+export function webauthnChallenge(body: string): Uint8Array {
   return new TextEncoder().encode(bytesToHex(sha256(new TextEncoder().encode(body))));
 }
 
@@ -241,6 +241,11 @@ export class CosignRecovery {
       throw new PollarApiError('SDK_COSIGN_REQUEST_NOT_FOUND', { reason: 'this user has no co-signed wallet' });
     }
     return state as RecoveryState & { subOrgId: string; endUserId: string };
+  }
+
+  /** The ceremony the runtime gave, for the signer that asks for a passkey on each signature. */
+  get ceremony(): RecoveryPasskeyCeremony | undefined {
+    return this.deps.passkey;
   }
 
   private requirePasskey(): RecoveryPasskeyCeremony {

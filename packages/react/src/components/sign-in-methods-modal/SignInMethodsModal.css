@@ -66,3 +66,19 @@
   color: var(--pollar-error-text, #dc2626);
   font-size: 0.8125rem;
 }
+
+.pollar-sign-in-methods-link {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--pollar-accent);
+  font-size: 0.8125rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pollar-sign-in-methods-link:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

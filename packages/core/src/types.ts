@@ -464,6 +464,8 @@ export interface ConfirmationRequest {
   buildData?: TxBuildContent;
   operation?: string;
   details?: Record<string, unknown>;
+  /** The user signs with a passkey: confirming opens its prompt, and nothing is signed until it is answered. */
+  passkey?: boolean;
   createdAt: string;
 }
 
@@ -516,8 +518,12 @@ export interface RecoveryPasskeyCeremony {
     attestationObject: string;
     transports: string[];
   }>;
-  /** Sign `challenge` with one of `allowCredentials`. */
-  get(options: { challenge: string; allowCredentials: string[] }): Promise<{
+  /**
+   * Sign `challenge` with one of `allowCredentials`. `userVerification: 'required'`
+   * comes with a signature: the server refuses one made without a fingerprint, a
+   * face or the device's PIN.
+   */
+  get(options: { challenge: string; allowCredentials: string[]; userVerification?: 'required' }): Promise<{
     credentialId: string;
     authenticatorData: string;
     clientDataJson: string;
@@ -598,8 +604,18 @@ export interface PasskeyRegistration {
 }
 
 /** One way the user can sign in (`client.signInMethods`). */
-export type SignInMethod =
-  pollarPaths['/auth/identities']['get']['responses'][200]['content']['application/json']['content']['methods'][number];
+export type SignInMethod = SignInMethodsState['methods'][number];
+
+/** The ways the user signs in, and whether they sign with a passkey. */
+export type SignInMethodsState =
+  pollarPaths['/auth/identities']['get']['responses'][200]['content']['application/json']['content'];
+
+/**
+ * Signing with a passkey instead of a click. `mode` is the app's setting;
+ * `active` whether this user does it; `setupRequired` that the app requires it
+ * and the user has no passkey that signs yet.
+ */
+export type PasskeySigningState = SignInMethodsState['passkeySigning'];
 
 export type PasskeyCeremony = (ctx: {
   challenge: string;

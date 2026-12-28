@@ -1,6 +1,6 @@
 'use client';
 
-import { authErrorMessage, isPollarApiError, type SignInMethod } from '@pollar/core';
+import { authErrorMessage, isPollarApiError, type SignInMethodsState, transactionErrorMessage } from '@pollar/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
@@ -22,7 +22,7 @@ export function SignInMethodsModal({ onClose }: { onClose: () => void }) {
   const language = useModalLanguage();
   const copy = SIGN_IN_METHODS_COPY[language];
 
-  const [methods, setMethods] = useState<SignInMethod[] | null>(null);
+  const [state, setState] = useState<SignInMethodsState | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [emailStep, setEmailStep] = useState<SignInEmailStep>('closed');
@@ -38,7 +38,9 @@ export function SignInMethodsModal({ onClose }: { onClose: () => void }) {
       await action();
     } catch (err) {
       const { copy, language } = copyRef.current;
-      const known = isPollarApiError(err) ? authErrorMessage(err.code, language) : null;
+      const known = isPollarApiError(err)
+        ? (authErrorMessage(err.code, language) ?? transactionErrorMessage(err.code, language))
+        : null;
       // The browser's answer when the user closes the passkey prompt or lets it time out.
       const dismissed = err instanceof Error && err.name === 'NotAllowedError';
       setError(known ?? (dismissed ? copy.cancelled : copy.failed));
@@ -48,7 +50,7 @@ export function SignInMethodsModal({ onClose }: { onClose: () => void }) {
   }, []);
 
   useEffect(() => {
-    void run('load', async () => setMethods(await getClient().signInMethods.list()));
+    void run('load', async () => setState(await getClient().signInMethods.list()));
   }, [getClient, run]);
 
   const api = () => getClient().signInMethods;
@@ -58,7 +60,8 @@ export function SignInMethodsModal({ onClose }: { onClose: () => void }) {
         theme={theme}
         accentColor={accentColor}
         styleOverrides={styleOverrides}
-        methods={methods}
+        methods={state?.methods ?? null}
+        signing={state?.passkeySigning ?? null}
         passkeyAvailable={api().passkeyAvailable}
         busy={busy}
         error={error}
@@ -68,7 +71,7 @@ export function SignInMethodsModal({ onClose }: { onClose: () => void }) {
         onEmailStep={setEmailStep}
         onEmail={setEmail}
         onCode={setCode}
-        onAddPasskey={() => void run('passkey', async () => setMethods(await api().addPasskey()))}
+        onAddPasskey={() => void run('passkey', async () => setState(await api().addPasskey()))}
         onSendCode={() =>
           void run('email', async () => {
             await api().startEmail(email.trim());
@@ -77,12 +80,23 @@ export function SignInMethodsModal({ onClose }: { onClose: () => void }) {
         }
         onConfirmCode={() =>
           void run('code', async () => {
-            setMethods(await api().confirmEmail(code.trim()));
+            const proven = code.trim();
+            setState(await (emailStep === 'lost' ? api().signWithClickByEmail(proven) : api().confirmEmail(proven)));
             setEmailStep('closed');
             setCode('');
           })
         }
-        onRemove={(id) => void run(id, async () => setMethods(await api().remove(id)))}
+        onRemove={(id) => void run(id, async () => setState(await api().remove(id)))}
+        onSignWithPasskey={(id) => void run('signing', async () => setState(await api().signWithPasskey(id)))}
+        onSignWithClick={() => void run('signing', async () => setState(await api().signWithClick()))}
+        onLostPasskey={(linked) =>
+          void run('email', async () => {
+            await api().startEmail(linked);
+            setEmail(linked);
+            setCode('');
+            setEmailStep('lost');
+          })
+        }
         onClose={onClose}
         language={language}
       />

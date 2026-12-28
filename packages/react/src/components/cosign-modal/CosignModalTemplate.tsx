@@ -52,6 +52,8 @@ export interface CosignModalTemplateProps {
   nextStep?: string | null;
   /** Language of the modal's text; the device's when not given. */
   language?: PollarLanguage | undefined;
+  /** The user signs with a passkey: approving opens its prompt. */
+  passkey?: boolean;
   /** The app's network, shown next to the chain in the details. */
   network?: StellarNetwork | undefined;
   onSelect: (request: CosignRequest) => void;
@@ -163,6 +165,7 @@ export function CosignModalTemplate({
   closesIn = null,
   nextStep = null,
   language: languageProp,
+  passkey = false,
   network,
   onSelect,
   onApprove,
@@ -396,7 +399,13 @@ export function CosignModalTemplate({
                 disabled={!canVote}
                 onClick={() => onApprove(current)}
               >
-                {busy === 'approving' ? copy.approving : review.kind === 'activate_wallet' ? copy.activateWallet : copy.approve}
+                {busy === 'approving'
+                  ? copy.approving
+                  : review.kind === 'activate_wallet'
+                    ? copy.activateWallet
+                    : passkey
+                      ? copy.approveWithPasskey
+                      : copy.approve}
               </button>
             </div>
           )}

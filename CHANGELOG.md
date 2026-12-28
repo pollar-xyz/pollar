@@ -27,6 +27,14 @@
 > and `openSignInMethodsModal()` (`<SignInMethodsModal>`) add a passkey or an
 > email to an account that signs in another way, and remove one. Web only.
 >
+> **Signing with a passkey.** A user can confirm every signature with a
+> fingerprint, a face or a PIN instead of a click, and an app can require it or
+> turn it off from the dashboard. Who signs up with a passkey starts with it on;
+> `signInMethods.signWithPasskey(id)` and `signWithClick()` change it. The server
+> refuses a signature that comes without it (`SDK_PASSKEY_SIGNATURE_REQUIRED`), a
+> closed prompt ends in `SDK_PASSKEY_CANCELLED`, and
+> `onPasskeySetupRequired(cb)` says when the user has to create one.
+>
 > What an app on 0.12.0 can notice, each with its step in
 > [UPGRADE.md](./UPGRADE.md#0120---0121):
 >
@@ -38,6 +46,9 @@
 > - `client.stellar.sep53.signMessage` and `cosign.recovery.exportWallet` ask
 >   the user first; `cosign.relay`, `relayStamped` and `stamp` are private;
 >   `ConfirmationRequest.kind` gains `sign_message` and `export_wallet`.
+> - A user who signs with a passkey cannot sign from an app on an older SDK, nor
+>   from React Native without a `recoveryPasskey` ceremony. For them the
+>   confirmation always shows, `'auto'` included, where something can show it.
 > - Smart wallets are retired: `loginSmartWallet()` and `createSmartWallet()` end
 >   in `SDK_SMART_WALLET_RETIRED`, and the login modal has no Smart Wallet button.
 > - Closed unions gain a member, so an exhaustive `switch` or a `Record` over

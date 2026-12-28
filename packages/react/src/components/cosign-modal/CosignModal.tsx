@@ -55,7 +55,7 @@ export function CosignModal(props: CosignModalProps) {
  * no card, no close button; the flow's own X and screens frame it.
  */
 export function CosignPrompt({ nextStep = null, onClose, inline = false }: CosignModalProps & { inline?: boolean }) {
-  const { getClient, styles, network, openRecoveryModal, recovery } = usePollar();
+  const { getClient, styles, network, openRecoveryModal, recovery, passkeySigning } = usePollar();
   const { theme, accentColor, styleOverrides } = modalChrome(styles);
   const { pending, lastResolved, loaded, loadFailed, refresh, approve, reject, verify, inspectQuorum } = useCosign();
   const language = useModalLanguage();
@@ -224,6 +224,8 @@ export function CosignPrompt({ nextStep = null, onClose, inline = false }: Cosig
   return (
     <CosignModalTemplate
       inline={inline}
+      // Opening the account or a trustline takes the device's key, passkey or not.
+      passkey={!!passkeySigning?.active && current?.intent !== 'account_create' && current?.operation !== 'change_trust'}
       theme={theme}
       accentColor={accentColor}
       styleOverrides={styleOverrides}
