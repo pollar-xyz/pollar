@@ -4,6 +4,24 @@
   padding: 1.5rem;
 }
 
+.pollar-receive-funding {
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.pollar-receive-funding summary {
+  cursor: pointer;
+}
+
+.pollar-receive-funding a {
+  display: block;
+  padding: 0.375rem 0;
+  color: inherit;
+  text-decoration: underline;
+}
+
 /* ---- QR section ------------------------------------------------------------- */
 .pollar-receive-qr {
   display: flex;

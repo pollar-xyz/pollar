@@ -17,6 +17,8 @@ import { PollarOverlay } from '../PollarOverlay';
 /** Where the receive modal opens: the network whose address it shows. A network the app does not offer is left out. */
 export interface ReceiveModalOptions {
   chain?: WalletChain;
+  /** Offer external funding instructions for a Polygon mainnet receive address. Off by default. */
+  polygonFunding?: 'bitpont';
 }
 
 interface ReceiveModalProps {
@@ -25,14 +27,14 @@ interface ReceiveModalProps {
 }
 
 export function ReceiveModal({ onClose, initial }: ReceiveModalProps) {
-  const { wallet, wallets, styles, recoveryLocked, openRecoveryModal } = usePollar();
+  const { wallet, wallets, styles, verified, recovery, recoveryLocked, openRecoveryModal, network, appConfig } = usePollar();
   const { theme, accentColor, styleOverrides, overlayStyle } = modalChrome(styles);
   const language = useModalLanguage();
   const [copied, setCopied] = useState(false);
   const [evmCopied, setEvmCopied] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const { chains } = useChains();
+  const { chains, ready } = useChains();
   const [selectedChain, setSelectedChain] = useState<WalletChain | null>(null);
   // Default to the app's first configured network. Runs as an effect because
   // `wallets` is empty on the first render of a cold-start session.
@@ -92,6 +94,20 @@ export function ReceiveModal({ onClose, initial }: ReceiveModalProps) {
           setSelectedChain(chain);
         }}
         notReadyReason={notReadyReason}
+        showPolygonFunding={
+          initial?.polygonFunding === 'bitpont' &&
+          ready &&
+          verified &&
+          recovery != null &&
+          !recoveryLocked &&
+          network === 'mainnet' &&
+          appConfig.application.network === 'mainnet' &&
+          appConfig.application.chains?.includes('POLYGON') === true &&
+          chains.includes('POLYGON') &&
+          selectedChain === 'POLYGON' &&
+          /^0x[0-9a-f]{40}$/i.test(walletAddress) &&
+          !/^0x0{40}$/i.test(walletAddress)
+        }
         recoveryLocked={recoveryLocked}
         onSetupRecovery={() => {
           onClose();

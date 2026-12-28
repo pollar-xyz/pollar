@@ -48,6 +48,7 @@ export interface ReceiveModalTemplateProps {
    * funds a lost phone would take with it. Optional for custom templates.
    */
   recoveryLocked?: boolean;
+  showPolygonFunding?: boolean;
   onSetupRecovery?: () => void;
   onCopy: () => void;
   /**
@@ -73,6 +74,7 @@ export function ReceiveModalTemplate({
   copied,
   notReadyReason,
   recoveryLocked,
+  showPolygonFunding,
   onSetupRecovery,
   onCopy,
   evmAddress,
@@ -171,6 +173,22 @@ export function ReceiveModalTemplate({
             </svg>
             <span>{copy.onlySend.replace('{chain}', chainName)}</span>
           </p>
+          {showPolygonFunding && selectedChain === 'POLYGON' && !notReadyReason && (
+            <details className="pollar-receive-funding">
+              <summary>{copy.fundingTitle}</summary>
+              <p>{copy.fundingHint}</p>
+              <a href="https://www.bitpont.com/swap/polygon/pol/usdc/#swap-workspace" target="_blank" rel="noopener noreferrer">
+                {copy.swap}
+              </a>
+              <a
+                href="https://www.bitpont.com/bridge/base/usdc/polygon/usdc/#bridgeTicket"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {copy.bridge}
+              </a>
+            </details>
+          )}
         </>
       ) : (
         <div className="pollar-modal-empty">{copy.noWallet}</div>

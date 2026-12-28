@@ -98,7 +98,7 @@ function fixture(overrides = {}) {
   return { client, calls };
 }
 
-async function mount(client) {
+async function mount(client, chains = ['STELLAR', 'SOLANA']) {
   let ctx;
   const Host = () => {
     ctx = usePollar();
@@ -114,7 +114,7 @@ async function mount(client) {
         {
           client,
           appConfig: {
-            application: { name: 'Fixture', network: 'mainnet', chains: ['STELLAR', 'SOLANA'] },
+            application: { name: 'Fixture', network: 'mainnet', chains },
             styles: {},
           },
         },
@@ -212,6 +212,53 @@ const assetShown = () => document.querySelector('.pollar-send-asset-selector')?.
     assert.equal(calls.filter(([name]) => name === 'fetchTxHistory').at(-1)[1].chain, 'SOLANA');
     await ui.open('openTxHistoryModal');
     assert.equal(calls.filter(([name]) => name === 'fetchTxHistory').at(-1)[1].chain, 'STELLAR', 'no options: default');
+    await ui.unmount();
+    client.destroy();
+  }
+
+  // An external funding choice is per opening. The receive address stays local.
+  for (const scenario of ['mainnet', 'testnet', 'unverified', 'locked', 'zero']) {
+    const address = '0x' + (scenario === 'zero' ? '0' : '1').repeat(40);
+    const polygon = { address, chain: 'POLYGON', custody: 'embedded' };
+    const { client, calls } = fixture({
+      getNetworkState: () => ({ step: 'connected', network: scenario === 'testnet' ? 'testnet' : 'mainnet' }),
+      onAuthStateChange: (cb) => {
+        cb({ step: 'authenticated', verified: scenario !== 'unverified', session: { wallet: polygon } });
+        return () => {};
+      },
+      getWallets: () => [{ address: STELLAR, chain: 'STELLAR', custody: 'embedded' }, polygon],
+    });
+    client.cosign.recovery.status = async () => ({ required: scenario === 'locked', configured: false });
+    const ui = await mount(client, ['STELLAR', 'POLYGON']);
+    const links = () => [...document.querySelectorAll('.pollar-receive-modal a[href*="bitpont.com"]')];
+    await ui.open('openReceiveModal', { chain: 'POLYGON' });
+    assert.equal(links().length, 0);
+    await ui.open('openReceiveModal', { chain: 'POLYGON', polygonFunding: 'bitpont' });
+    if (scenario === 'mainnet') {
+      assert.equal(document.querySelector('.pollar-receive-funding').open, false);
+      assert.match(document.body.textContent, /Bitpont may earn fees/);
+      assert.deepEqual(
+        links().map((a) => a.href),
+        [
+          'https://www.bitpont.com/swap/polygon/pol/usdc/#swap-workspace',
+          'https://www.bitpont.com/bridge/base/usdc/polygon/usdc/#bridgeTicket',
+        ],
+      );
+      for (const a of links()) {
+        assert.equal(a.rel, 'noopener noreferrer');
+        assert.equal(a.target, '_blank');
+      }
+    } else {
+      assert.equal(links().length, 0);
+    }
+    await ui.open('openReceiveModal', { chain: 'STELLAR', polygonFunding: 'bitpont' });
+    assert.equal(links().length, 0);
+    await ui.open('openReceiveModal', { chain: 'POLYGON' });
+    assert.equal(links().length, 0);
+    assert.equal(
+      calls.some(([name]) => name === 'sendPayment'),
+      false,
+    );
     await ui.unmount();
     client.destroy();
   }
