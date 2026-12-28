@@ -2,23 +2,42 @@
 
 ## 0.12.0 -> 0.12.1
 
-0.12.1 is mostly additive on 0.12.0: x402 signing with the Pollar wallet
-(`client.stellar.authEntrySigner()`, the auth-entry adapter step), hash memos,
-swaps on Solana (and toward Polygon), Earn on Solana, USDC between the user's
-own wallets (`client.bridge`, `<BridgeModal>`), card funding from Solana and
-from co-signed wallets, modals in English, Spanish and Portuguese that open on
-options, one transaction review in every approval and status screen, and the
-sign-in and KYC inline in a page (`<LoginFlow>`, `<KycFlow>`). The
-[CHANGELOG](./CHANGELOG.md#0121) lists everything. Upgrade `@pollar/core`, `@pollar/react` and
-`@pollar/react-native` together: `@pollar/react@0.12.1` and
-`@pollar/react-native@0.12.1` require `@pollar/core@^0.12.1`. Upgrade the wallet adapters with them:
-`@pollar/stellar-wallets-kit-adapter@0.12.1` and
-`@pollar/solana-wallet-standard-adapter@0.12.1` require `@pollar/core@^0.12.1`
-(their 0.12.0 releases accept core 0.12.1 too), and the kit adapter requires
-`@creit.tech/stellar-wallets-kit@^2.2.0`: an app on kit 2.0 or 2.1 updates the
-kit in the same install.
-`@pollar/privy-adapter` has no 0.12 release yet, and `@pollar/accesly-adapter`
-is deprecated and has no 0.12 release.
+### Passkeys
+
+- Smart wallets are retired. Replace `loginSmartWallet()` with `loginWithPasskey()`
+  and `createSmartWallet()` with `signUpWithPasskey()`: they open an account with
+  the app's ordinary wallets, not a `C...` contract. In `LoginModalTemplate`,
+  `smartWallet`, `onLoginSmartWallet` and `onCreateSmartWallet` are ignored; use
+  `passkeyLogin`, `onLoginWithPasskey` and `onSignUpWithPasskey`.
+- A user can confirm signatures with a passkey, from the wallet menu or because
+  the app requires it (dashboard, Wallets > Settings). From then on they cannot
+  sign from an app on an older SDK: upgrade the web and the mobile app together.
+- A headless app shows `confirmation.passkey` as "a passkey prompt comes next",
+  handles `SDK_PASSKEY_CANCELLED`, and subscribes with `onPasskeySetupRequired`.
+- React Native: install `react-native-passkey` and spread `createNativePasskeys({ rpId })`,
+  from `@pollar/core/adapters/react-native-passkey`, into the client config.
+- `RecoveryPasskeyCeremony.get` receives `userVerification: 'required'` for a
+  signature. A ceremony of your own has to pass it on: the server refuses a
+  signature made without it.
+- `PollarAuthMethod` gains `'passkey'`.
+
+  0.12.1 is mostly additive on 0.12.0: x402 signing with the Pollar wallet
+  (`client.stellar.authEntrySigner()`, the auth-entry adapter step), hash memos,
+  swaps on Solana (and toward Polygon), Earn on Solana, USDC between the user's
+  own wallets (`client.bridge`, `<BridgeModal>`), card funding from Solana and
+  from co-signed wallets, modals in English, Spanish and Portuguese that open on
+  options, one transaction review in every approval and status screen, and the
+  sign-in and KYC inline in a page (`<LoginFlow>`, `<KycFlow>`). The
+  [CHANGELOG](./CHANGELOG.md#0121) lists everything. Upgrade `@pollar/core`, `@pollar/react` and
+  `@pollar/react-native` together: `@pollar/react@0.12.1` and
+  `@pollar/react-native@0.12.1` require `@pollar/core@^0.12.1`. Upgrade the wallet adapters with them:
+  `@pollar/stellar-wallets-kit-adapter@0.12.1` and
+  `@pollar/solana-wallet-standard-adapter@0.12.1` require `@pollar/core@^0.12.1`
+  (their 0.12.0 releases accept core 0.12.1 too), and the kit adapter requires
+  `@creit.tech/stellar-wallets-kit@^2.2.0`: an app on kit 2.0 or 2.1 updates the
+  kit in the same install.
+  `@pollar/privy-adapter` has no 0.12 release yet, and `@pollar/accesly-adapter`
+  is deprecated and has no 0.12 release.
 
 Closed unions gain a member, and code that covers every case of one stops
 compiling until it handles the new one:
