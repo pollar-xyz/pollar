@@ -9,6 +9,7 @@ import type {
   InteractiveAuthAdapter,
   RampDirection,
   RampOrder,
+  PasskeySigningState,
   RecoveryState,
 } from '@pollar/core';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -28,6 +29,7 @@ import { CosignModal } from './components/cosign-modal/CosignModal';
 import { CustodyMigrationModal } from './components/custody-migration-modal/CustodyMigrationModal';
 import { LoginModal } from './components/login-modal/LoginModal';
 import { RecoveryModal } from './components/recovery-modal/RecoveryModal';
+import { SignInMethodsModal } from './components/sign-in-methods-modal/SignInMethodsModal';
 import { RampWidget, type RampModalOptions } from './components/ramp-widget/RampWidget';
 import { TransactionModal } from './components/transaction-modal/TransactionModal';
 import { TxHistoryModal, type TxHistoryModalOptions } from './components/tx-history-modal/TxHistoryModal';
@@ -209,6 +211,10 @@ export type PollarContextValue = Methods &
      */
     recovery: RecoveryState | null;
     recoveryLocked: boolean;
+    /** Whether the user signs with a passkey instead of a tap: null until read, or with nobody signed in. */
+    passkeySigning: PasskeySigningState | null;
+    /** Open the ways the user signs in: add a passkey or an email to the account, or remove one. */
+    openSignInMethodsModal: () => void;
     /** Read the recovery state again (after a method changed elsewhere). */
     refreshRecovery: () => void;
     /** Open the recovery methods modal: passkeys, email, devices, export. */
@@ -323,6 +329,7 @@ function ClientProvider({
   const [cosignModalOpen, setCosignModalOpen] = useState(false);
   const [cosignNextStep, setCosignNextStep] = useState<string | null>(null);
   const [recoveryModalOpen, setRecoveryModalOpen] = useState(false);
+  const [signInMethodsModalOpen, setSignInMethodsModalOpen] = useState(false);
   const [remote, setRemote] = useState<PollarConfig>(appConfig ?? emptyConfig);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(appConfig ? 'ready' : 'loading');
   const [retry, setRetry] = useState(0);
@@ -378,6 +385,7 @@ function ClientProvider({
       setModal(null);
       setCosignModalOpen(false);
       setRecoveryModalOpen(false);
+      setSignInMethodsModalOpen(false);
     }
     previousAuthStep.current = auth.step;
   }, [auth.step]);
@@ -393,6 +401,7 @@ function ClientProvider({
   // where it gets added (another device, a passkey or the email).
   useEffect(() => client.onCosignDeviceNotEnrolled(() => setRecoveryModalOpen(true)), [client]);
   useEffect(() => client.onWalletRecoveryRequired(() => setRecoveryModalOpen(true)), [client]);
+  useEffect(() => client.onPasskeySetupRequired(() => setSignInMethodsModalOpen(true)), [client]);
   // The recovery state of a co-signed or self-custody wallet, read once signed in and again when
   // the wallet changes, so a locked wallet says so before the user tries to
   // send. A user without a co-signed or self-custody wallet reads `required: false`.
@@ -426,6 +435,11 @@ function ClientProvider({
     };
   }, [client, signedIn, recoveryWallet, recoveryTick]);
   const recoveryLocked = !!recovery && recovery.required && !recovery.configured;
+  const [passkeySigning, setPasskeySigning] = useState<PasskeySigningState | null>(null);
+  useEffect(() => client.onPasskeySigningChange(setPasskeySigning), [client]);
+  useEffect(() => {
+    if (signedIn) void client.passkeySigning().then(setPasskeySigning);
+  }, [client, signedIn]);
 
   // A wallet without a way back in is opened its recovery methods once per
   // session, at sign-in, before it is asked to hold funds: the user adds one
@@ -607,6 +621,8 @@ function ClientProvider({
     recoveryLocked,
     refreshRecovery,
     openRecoveryModal: () => setRecoveryModalOpen(true),
+    passkeySigning,
+    openSignInMethodsModal: () => setSignInMethodsModalOpen(true),
     custodyMigration,
     refreshCustodyMigration,
     confirmations,
@@ -673,6 +689,11 @@ function ClientProvider({
                   refreshRecovery();
                 }}
               />
+            </ModalErrorBoundary>
+          )}
+          {signInMethodsModalOpen && (
+            <ModalErrorBoundary onClose={() => setSignInMethodsModalOpen(false)}>
+              <SignInMethodsModal onClose={() => setSignInMethodsModalOpen(false)} />
             </ModalErrorBoundary>
           )}
           {firstConfirmation && confirmationHosts === 0 && (

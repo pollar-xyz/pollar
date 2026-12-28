@@ -33,7 +33,7 @@ interface CosignModalProps {
  * against the signing provider before enabling Approve.
  */
 export function CosignModal({ nextStep = null, onClose }: CosignModalProps) {
-  const { getClient, styles, cosign, copyText, network, openRecoveryModal, recovery } = usePollar();
+  const { getClient, styles, cosign, copyText, network, openRecoveryModal, recovery, passkeySigning } = usePollar();
   const { theme = 'light', accentColor = '#005DB4' } = styles;
   const { pending, lastResolved } = cosign;
   const language = useModalLanguage();
@@ -205,6 +205,8 @@ export function CosignModal({ nextStep = null, onClose }: CosignModalProps) {
   return (
     <PollarOverlay onCancel={requestClose} dismissOnBackdrop={false}>
       <CosignModalTemplate
+        // Opening the account or a trustline takes the device's key, passkey or not.
+        passkey={!!passkeySigning?.active && current?.intent !== 'account_create' && current?.operation !== 'change_trust'}
         theme={theme}
         accentColor={accentColor}
         pending={pending}

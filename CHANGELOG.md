@@ -25,7 +25,9 @@
 > dashboard turns it on (`styles.passkeyLogin`). The same passkey recovers a
 > co-signed or self-custody wallet, with no second prompt. `client.signInMethods`
 > and `openSignInMethodsModal()` (`<SignInMethodsModal>`) add a passkey or an
-> email to an account that signs in another way, and remove one. Web only.
+> email to an account that signs in another way, and remove one. On React Native, spread
+> `createNativePasskeys({ rpId })` from `@pollar/core/adapters/react-native-passkey`
+> into the client config; it needs `react-native-passkey` 3 and the app's domain.
 >
 > **Signing with a passkey.** A user can confirm every signature with a
 > fingerprint, a face or a PIN instead of a click, and an app can require it or
@@ -47,7 +49,7 @@
 >   the user first; `cosign.relay`, `relayStamped` and `stamp` are private;
 >   `ConfirmationRequest.kind` gains `sign_message` and `export_wallet`.
 > - A user who signs with a passkey cannot sign from an app on an older SDK, nor
->   from React Native without a `recoveryPasskey` ceremony. For them the
+>   from React Native without `createNativePasskeys`. For them the
 >   confirmation always shows, `'auto'` included, where something can show it.
 > - Smart wallets are retired: `loginSmartWallet()` and `createSmartWallet()` end
 >   in `SDK_SMART_WALLET_RETIRED`, and the login modal has no Smart Wallet button.

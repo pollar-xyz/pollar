@@ -34,6 +34,8 @@ export const COSIGN_COPY: Record<
     reject: string;
     rejecting: string;
     approve: string;
+    /** For a user who signs with a passkey: the button opens its prompt. */
+    approveWithPasskey: string;
     approving: string;
     genericError: string;
     /** The request never reached Pollar (offline, or a server mid-deploy): nothing was voted, approving again is safe. */
@@ -74,6 +76,7 @@ export const COSIGN_COPY: Record<
     reject: 'Reject',
     rejecting: 'Rejecting...',
     approve: 'Approve',
+    approveWithPasskey: 'Approve with passkey',
     approving: 'Approving...',
     genericError: 'Something went wrong. Please try again.',
     unreachable: 'We could not reach Pollar, so nothing was approved. Check your connection and approve again.',
@@ -131,6 +134,7 @@ export const COSIGN_COPY: Record<
     reject: 'Rechazar',
     rejecting: 'Rechazando...',
     approve: 'Aprobar',
+    approveWithPasskey: 'Aprobar con passkey',
     approving: 'Aprobando...',
     genericError: 'Algo salió mal. Intenta de nuevo.',
     unreachable: 'No pudimos conectar con Pollar, así que no se aprobó nada. Revisa tu conexión y aprueba de nuevo.',
@@ -188,6 +192,7 @@ export const COSIGN_COPY: Record<
     reject: 'Rejeitar',
     rejecting: 'Rejeitando...',
     approve: 'Aprovar',
+    approveWithPasskey: 'Aprovar com passkey',
     approving: 'Aprovando...',
     genericError: 'Algo deu errado. Tente novamente.',
     unreachable: 'Não conseguimos conectar à Pollar, então nada foi aprovado. Verifique sua conexão e aprove novamente.',

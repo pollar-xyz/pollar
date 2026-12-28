@@ -49,6 +49,12 @@ export interface LoginModalTemplateProps {
   onEmailChange?: (email: string) => void;
   onEmailSubmit?: () => void;
   onSocialLogin?: (provider: 'google' | 'github') => void;
+  /** Show the passkey sign-in. Off when absent. */
+  passkeyLogin?: boolean;
+  /** Sign in with a passkey the user has. */
+  onLoginWithPasskey?: () => void;
+  /** Create a passkey and a new account with it. */
+  onSignUpWithPasskey?: () => void;
   /** @deprecated Unused: the React Native login offers no browser wallet. */
   onFreighterConnect?: () => void;
   /** @deprecated Unused: the React Native login offers no browser wallet. */
@@ -80,11 +86,15 @@ export function LoginModalTemplate({
   onBack,
   onCancel,
   onRetry,
+  passkeyLogin = false,
+  onLoginWithPasskey,
+  onSignUpWithPasskey,
   language: languageProp,
 }: LoginModalTemplateProps) {
   const language = useInheritedLanguage(languageProp);
   const copy = LOGIN_COPY[language];
   const [code, setCode] = useState('');
+  const [choosingPasskey, setChoosingPasskey] = useState(false);
 
   const isDark = theme === 'dark';
   const enabledSocial = Object.entries(providers).filter(([, enabled]) => enabled);
@@ -155,6 +165,25 @@ export function LoginModalTemplate({
               <Text style={styles.primaryBtnText}>{copy.verifyCode}</Text>
             </TouchableOpacity>
           </View>
+        ) : choosingPasskey ? (
+          <View style={{ width: '100%', gap: 12 }}>
+            <BackButton onClick={() => setChoosingPasskey(false)} />
+            <TouchableOpacity
+              style={[styles.primaryBtn, { backgroundColor: accentColor, opacity: isLoading ? 0.5 : 1 }]}
+              disabled={isLoading}
+              onPress={onLoginWithPasskey}
+            >
+              <Text style={styles.primaryBtnText}>{copy.passkeyLogin}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.passkeyBtn, { borderColor: colors.border }]}
+              disabled={isLoading}
+              onPress={onSignUpWithPasskey}
+            >
+              <Text style={[styles.socialBtnText, { color: colors.text }]}>{copy.passkeyCreate}</Text>
+            </TouchableOpacity>
+            <Text style={{ color: colors.muted, textAlign: 'center' }}>{copy.passkeyCreateHint}</Text>
+          </View>
         ) : (
           <View style={{ width: '100%' }}>
             {emailEnabled && (
@@ -210,6 +239,16 @@ export function LoginModalTemplate({
                   </TouchableOpacity>
                 )}
               </View>
+            )}
+
+            {passkeyLogin && (
+              <TouchableOpacity
+                style={[styles.passkeyBtn, { borderColor: colors.border }]}
+                disabled={isLoading}
+                onPress={() => setChoosingPasskey(true)}
+              >
+                <Text style={[styles.socialBtnText, { color: colors.text }]}>{copy.passkey}</Text>
+              </TouchableOpacity>
             )}
           </View>
         )}
@@ -320,6 +359,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 10,
     marginBottom: 16,
+  },
+  passkeyBtn: {
+    width: '100%',
+    height: 44,
+    borderWidth: 1,
+    borderRadius: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   socialBtn: {
     flex: 1,

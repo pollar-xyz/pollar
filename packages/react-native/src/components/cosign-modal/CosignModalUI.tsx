@@ -41,6 +41,8 @@ export interface CosignModalTemplateProps {
   explorerUrlOf?: (request: CosignRequest) => string | null;
   /** Language of the modal's text; the device's when not given. */
   language?: PollarLanguage | undefined;
+  /** The user signs with a passkey: approving opens its prompt. */
+  passkey?: boolean;
   /** The app's network, shown next to the chain in the details. */
   network?: StellarNetwork | undefined;
   /** Puts a value on the clipboard, for the copy buttons in the details. */
@@ -206,6 +208,7 @@ export function CosignModalTemplate({
   history = [],
   explorerUrlOf,
   language: languageProp,
+  passkey = false,
   network,
   copyText,
   onSelect,
@@ -489,7 +492,9 @@ export function CosignModalTemplate({
                     ? copy.approving
                     : review.kind === 'activate_wallet'
                       ? copy.activateWallet
-                      : copy.approve}
+                      : passkey
+                        ? copy.approveWithPasskey
+                        : copy.approve}
                 </Text>
               </TouchableOpacity>
             </View>

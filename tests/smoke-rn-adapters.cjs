@@ -10,11 +10,12 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 const DIST = path.resolve(__dirname, '../packages/core/dist');
-const ADAPTERS = ['expo-secure-store', 'react-native-keychain', 'react-native-appstate'];
+const ADAPTERS = ['expo-secure-store', 'react-native-keychain', 'react-native-appstate', 'react-native-passkey'];
 const PEERS = {
   'expo-secure-store': 'expo-secure-store',
   'react-native-keychain': 'react-native-keychain',
   'react-native-appstate': 'react-native',
+  'react-native-passkey': 'react-native-passkey',
 };
 
 // Each fake is CommonJS with named exports, so `require`, `import * as` and `import()` all see them.
@@ -48,6 +49,13 @@ const FAKES = {
     };
     exports.getGenericPassword = async (options) => { calls.push(['get', options]); return store.get(options.service) ?? false; };
     exports.resetGenericPassword = async (options) => { calls.push(['reset', options]); return store.delete(options.service); };
+  `,
+  'react-native-passkey': `
+    exports.Passkey = {
+      isSupported: () => globalThis.__passkey.supported,
+      create: async (request) => { globalThis.__fakeCalls.push(['create', request]); return globalThis.__passkey.create(); },
+      get: async (request) => { globalThis.__fakeCalls.push(['get', request]); return globalThis.__passkey.get(); },
+    };
   `,
   'react-native': `
     const listeners = new Set();
@@ -162,10 +170,46 @@ async function checkAppState(mod, label) {
   assert.deepEqual(seen, [false, true], label);
 }
 
+async function checkPasskey(mod, label) {
+  reset();
+  const calls = globalThis.__fakeCalls;
+  const created = { id: 'c1', response: { clientDataJSON: 'cd', attestationObject: 'ao' } };
+  const got = { id: 'c1', response: { authenticatorData: 'ad', clientDataJSON: 'cd', signature: 'sg' } };
+  globalThis.__passkey = { supported: true, create: () => created, get: () => got };
+  const { passkey, recoveryPasskey } = mod.createNativePasskeys({ rpId: 'app.example' });
+
+  assert.deepEqual(await passkey({ challenge: 'ch', mode: 'register' }), { kind: 'register', response: created }, label);
+  const request = calls.at(-1)[1];
+  assert.deepEqual([request.challenge, request.rp.id], ['ch', 'app.example'], label);
+  assert.deepEqual(request.authenticatorSelection, { residentKey: 'required', userVerification: 'required' }, label);
+  assert.deepEqual(await passkey({ challenge: 'ch', mode: 'login' }), { kind: 'login', response: got }, label);
+  assert.deepEqual(calls.at(-1)[1], { challenge: 'ch', rpId: 'app.example', userVerification: 'required' }, label);
+
+  const signed = await recoveryPasskey.get({ challenge: 'ch', allowCredentials: ['c1'], userVerification: 'required' });
+  assert.deepEqual(signed, { credentialId: 'c1', authenticatorData: 'ad', clientDataJson: 'cd', signature: 'sg' }, label);
+  assert.deepEqual(calls.at(-1)[1].allowCredentials, [{ id: 'c1', type: 'public-key' }], label);
+  const registered = await recoveryPasskey.create({ challenge: 'ch', userName: 'me' });
+  assert.deepEqual(registered.transports, [], `${label}: the library may not name the transports`);
+
+  // The library rejects with a plain object; the SDK knows a closed prompt by its WebAuthn name.
+  globalThis.__passkey.get = () => Promise.reject({ error: 'UserCancelled', message: 'closed' });
+  await assert.rejects(passkey({ challenge: 'ch', mode: 'login' }), { name: 'NotAllowedError' }, label);
+  globalThis.__passkey.get = () => Promise.reject({ error: 'BadConfiguration', message: 'no assetlinks' });
+  await assert.rejects(
+    passkey({ challenge: 'ch', mode: 'login' }),
+    { name: 'BadConfiguration', message: 'no assetlinks' },
+    label,
+  );
+
+  globalThis.__passkey.supported = false;
+  assert.deepEqual(mod.createNativePasskeys({ rpId: 'app.example' }), {}, `${label}: nothing to offer on an old device`);
+}
+
 const CHECKS = {
   'expo-secure-store': checkSecureStore,
   'react-native-keychain': checkKeychain,
   'react-native-appstate': checkAppState,
+  'react-native-passkey': checkPasskey,
 };
 
 (async () => {
@@ -182,7 +226,7 @@ const CHECKS = {
   // Web and the main entries never reach the native peers.
   for (const entry of ['index.js', 'index.mjs', 'index.rn.js', 'index.rn.mjs']) {
     const code = fs.readFileSync(path.join(DIST, entry), 'utf8');
-    for (const peer of ['expo-secure-store', 'react-native-keychain']) {
+    for (const peer of ['expo-secure-store', 'react-native-keychain', 'react-native-passkey']) {
       assert.ok(!code.includes(`"${peer}"`) && !code.includes(`'${peer}'`), `${entry} does not import ${peer}`);
     }
   }

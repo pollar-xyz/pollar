@@ -9,6 +9,7 @@ import { KycModal } from '../src/components/kyc-modal/KycModal';
 import { ProviderRegistrationModal } from '../src/components/provider-registration-modal/ProviderRegistrationModal';
 import { AppKycFlow } from '../src/components/kyc-modal/AppKycFlow';
 import { TxReview } from '../src/components/tx-review/TxReview';
+import { LoginModal } from '../src/components/login-modal/LoginModal';
 import { LoginModalTemplate } from '../src/components/login-modal/LoginModalUI';
 import { ActionButton, ActionState, useAction } from '../src/components/native-ui';
 import { ReceiveModal } from '../src/components/FeatureModal';
@@ -69,7 +70,14 @@ function fakeClient() {
     confirmationListeners.add(cb);
     return () => confirmationListeners.delete(cb);
   });
-  for (const name of ['onCosignDeviceNotEnrolled', 'onWalletRecoveryRequired']) {
+  client.passkeySigning = jest.fn(async () => null);
+  client.signInMethods = { passkeyAvailable: false };
+  for (const name of [
+    'onCosignDeviceNotEnrolled',
+    'onWalletRecoveryRequired',
+    'onPasskeySetupRequired',
+    'onPasskeySigningChange',
+  ]) {
     listeners.set(name, new Set());
     client[name] = jest.fn((cb) => {
       listeners.get(name).add(cb);
@@ -564,7 +572,7 @@ test('Strict Mode creates one owned client and destroys it on unmount', async ()
   );
   await waitFor(() => expect(view.getByTestId('auth')).toBeTruthy());
   expect(PollarClient).toHaveBeenCalledTimes(1);
-  expect(client.listenerCount()).toBe(11);
+  expect(client.listenerCount()).toBe(13);
   await view.unmountAsync();
   expect(client.destroy).toHaveBeenCalledTimes(1);
   expect(client.listenerCount()).toBe(0);
@@ -788,7 +796,7 @@ test('provider replaces configuration and platform/Privy adapters and cleans up 
       <Probe />
     </PollarProvider>,
   );
-  expect(first.listenerCount()).toBe(11);
+  expect(first.listenerCount()).toBe(13);
   const second = fakeClient();
   const storage = { get: jest.fn(), set: jest.fn(), remove: jest.fn() };
   const adapter = { type: 'privy', chains: ['STELLAR'] };
@@ -800,7 +808,7 @@ test('provider replaces configuration and platform/Privy adapters and cleans up 
   expect(first.cancelLogin).toHaveBeenCalledTimes(1);
   expect(first.destroy).toHaveBeenCalledTimes(1);
   expect(first.listenerCount()).toBe(0);
-  expect(second.listenerCount()).toBe(11);
+  expect(second.listenerCount()).toBe(13);
   expect(PollarClient).toHaveBeenLastCalledWith(
     expect.objectContaining({ apiKey: 'second', storage, walletAdapters: [adapter] }),
   );
@@ -1316,4 +1324,67 @@ test('a wallet that waits for its app to fund it says so, and a Stellar payment 
   );
   expect(plain.queryByText(/waiting for the app/)).toBeNull();
   await plain.unmountAsync();
+});
+
+test('the login offers a passkey only when the app shows it and the device can make one', async () => {
+  const client = fakeClient();
+  client.signInMethods = { passkeyAvailable: true };
+  client.loginWithPasskey = jest.fn();
+  client.signUpWithPasskey = jest.fn();
+  PollarClient.mockImplementation(() => client);
+  const shown = { ...config, styles: { ...config.styles, passkeyLogin: true } };
+  const open = (appConfig) =>
+    renderAsync(
+      <PollarProvider config={{ apiKey: 'test' }} appConfig={appConfig}>
+        <LoginModal onClose={() => undefined} />
+      </PollarProvider>,
+    );
+  const view = await open(shown);
+  await act(async () => fireEvent.press(view.getByText('Passkey')));
+  await act(async () => fireEvent.press(view.getByText('Sign in with my passkey')));
+  expect(client.loginWithPasskey).toHaveBeenCalledTimes(1);
+  await act(async () => fireEvent.press(view.getByText('Create an account with a passkey')));
+  expect(client.signUpWithPasskey).toHaveBeenCalledTimes(1);
+  await view.unmountAsync();
+
+  client.signInMethods = { passkeyAvailable: false };
+  const without = await open(shown);
+  expect(without.queryByText('Passkey')).toBeNull();
+  await without.unmountAsync();
+});
+
+test('the sign-in methods turn signing with a passkey on, and an app that needs one opens them', async () => {
+  const client = fakeClient();
+  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
+  const methods = [
+    { id: 'g', provider: 'google', email: null, createdAt: '2026-01-01T00:00:00Z', removable: true, signs: false },
+    { id: 'p', provider: 'passkey', email: null, createdAt: '2026-01-02T00:00:00Z', removable: true, signs: false },
+  ];
+  const signing = { mode: 'OPTIONAL', active: false, setupRequired: false, credentialIds: [] };
+  client.signInMethods = {
+    passkeyAvailable: true,
+    list: jest.fn(async () => ({ methods, passkeySigning: signing })),
+    signWithPasskey: jest.fn(async () => ({
+      methods: [methods[0], { ...methods[1], signs: true }],
+      passkeySigning: { ...signing, active: true, credentialIds: ['c'] },
+    })),
+  };
+  let needed;
+  client.onPasskeySetupRequired = jest.fn((cb) => {
+    needed = cb;
+    return () => undefined;
+  });
+  PollarClient.mockImplementation(() => client);
+  const view = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <></>
+    </PollarProvider>,
+  );
+  await act(async () => needed());
+  await waitFor(() => expect(view.getByText('Sign with it')).toBeTruthy());
+  await act(async () => fireEvent.press(view.getByText('Sign with it')));
+  expect(client.signInMethods.signWithPasskey).toHaveBeenCalledWith('p');
+  await waitFor(() => expect(view.getByText('Signs your transactions')).toBeTruthy());
+  expect(view.getByText('Go back to signing with a click')).toBeTruthy();
+  await view.unmountAsync();
 });

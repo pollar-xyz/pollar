@@ -20,6 +20,8 @@ export interface WalletButtonTemplateProps {
   onTxHistory: () => void;
   /** Present when the wallet has recovery methods to manage. */
   onRecovery?: () => void;
+  /** Open the ways the user signs in; the item shows only when set. */
+  onSignInMethods?: () => void;
   recoveryLocked?: boolean;
   /** Why the wallet cannot act on chain yet (it waits for the app to fund it), shown in the menu. */
   notReadyReason?: string | null;
@@ -54,6 +56,7 @@ export function WalletButtonTemplate({
   onWalletBalance,
   onTxHistory,
   onRecovery,
+  onSignInMethods,
   recoveryLocked,
   notReadyReason,
   onLogout,
@@ -214,6 +217,16 @@ export function WalletButtonTemplate({
                     <Text style={[styles.notReadyNotice, { color: itemColor }]} accessibilityRole="text">
                       {notReadyReason}
                     </Text>
+                  )}
+                  {onSignInMethods && (
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel={copy.signInMethods}
+                      style={styles.menuItem}
+                      onPress={onSignInMethods}
+                    >
+                      <Text style={[styles.menuItemText, { color: itemColor }]}>{copy.signInMethods}</Text>
+                    </TouchableOpacity>
                   )}
                   {onRecovery && (
                     <TouchableOpacity

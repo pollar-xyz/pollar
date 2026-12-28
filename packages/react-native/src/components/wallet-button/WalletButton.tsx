@@ -19,6 +19,7 @@ export function WalletButton() {
     recovery,
     recoveryLocked,
     openRecoveryModal,
+    openSignInMethodsModal,
     isAuthenticated,
     appConfig,
     createWallet,
@@ -119,6 +120,15 @@ export function WalletButton() {
       onTxHistory={handleTxHistory}
       {...(recovery?.required ? { onRecovery: handleRecovery } : {})}
       recoveryLocked={recoveryLocked}
+      // A user who brought their own wallet has that one way in.
+      {...(styles.passkeyLogin && wallets[0]?.custody !== 'external'
+        ? {
+            onSignInMethods: () => {
+              setOpen(false);
+              openSignInMethodsModal();
+            },
+          }
+        : {})}
       notReadyReason={walletUnfundedReason(wallets, wallets[0]?.chain ?? 'STELLAR', language)}
       onLogout={handleLogout}
       onLogin={openLoginModal}

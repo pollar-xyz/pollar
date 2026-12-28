@@ -45,7 +45,13 @@ export function InlineConfirm({
         onPress={confirmation.confirm}
         accessibilityRole="button"
       >
-        <Text style={styles.buttonText}>{review.kind === 'activate_wallet' ? copy.activateWallet : copy.confirm}</Text>
+        <Text style={styles.buttonText}>
+          {review.kind === 'activate_wallet'
+            ? copy.activateWallet
+            : confirmation.passkey
+              ? copy.confirmWithPasskey
+              : copy.confirm}
+        </Text>
       </TouchableOpacity>
     </View>
   );

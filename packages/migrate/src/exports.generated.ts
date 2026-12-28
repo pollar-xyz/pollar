@@ -704,6 +704,7 @@ export const TARGET_EXPORTS: Record<string, readonly string[]> = {
     'SendPanel',
     'SessionsModal',
     'SessionsPanel',
+    'SignInMethodsModal',
     'SwapModal',
     'SwapModalOptions',
     'SwapPanel',

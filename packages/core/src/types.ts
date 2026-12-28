@@ -385,8 +385,8 @@ export interface PollarClientConfig {
    * runtime layer (`@pollar/react` implements it with `@simplewebauthn/browser`).
    * `@pollar/core` stays runtime-agnostic and never touches `navigator.credentials`
    * directly. Required by `loginWithPasskey()`, `signUpWithPasskey()` and
-   * `signInMethods.addPasskey()`. Browser-only for now;
-   * React Native needs a native passkey provider.
+   * `signInMethods.addPasskey()`. On React Native, `createNativePasskeys` of
+   * `@pollar/core/adapters/react-native-passkey` gives it.
    */
   passkey?: PasskeyCeremony;
   /**

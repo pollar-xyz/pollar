@@ -72,6 +72,7 @@ export type { EarnModalOptions, ReceiveModalOptions, SendModalOptions, SwapModal
 export type { TxHistoryModalOptions } from './components/tx-history-modal/TxHistoryModal';
 export { CosignModal } from './components/cosign-modal/CosignModal';
 export { RecoveryModal } from './components/recovery-modal/RecoveryModal';
+export { SignInMethodsModal } from './components/sign-in-methods-modal/SignInMethodsModal';
 export { CustodyMigrationModal } from './components/custody-migration-modal/CustodyMigrationModal';
 export { CustodyMigrationModalTemplate } from './components/custody-migration-modal/CustodyMigrationModalUI';
 export type { CustodyMigrationModalTemplateProps } from './components/custody-migration-modal/CustodyMigrationModalUI';

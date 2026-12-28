@@ -99,7 +99,11 @@ export function ConfirmModal({ confirmation }: ConfirmModalProps) {
               style={[localStyles.btn, { backgroundColor: accentColor, borderColor: accentColor }]}
             >
               <Text style={{ color: '#fff', fontWeight: '600' }}>
-                {review.kind === 'activate_wallet' ? copy.activateWallet : copy.confirm}
+                {review.kind === 'activate_wallet'
+                  ? copy.activateWallet
+                  : confirmation.passkey
+                    ? copy.confirmWithPasskey
+                    : copy.confirm}
               </Text>
             </TouchableOpacity>
           </View>

@@ -115,6 +115,10 @@ export function LoginModal({ onClose }: LoginModalProps) {
               onEmailChange={setEmail}
               onEmailSubmit={handleEmailSubmit}
               onSocialLogin={handleSocialLogin}
+              // Without the native ceremony in the client config there is no passkey to offer.
+              passkeyLogin={!!styles.passkeyLogin && getClient().signInMethods.passkeyAvailable}
+              onLoginWithPasskey={() => getClient().loginWithPasskey()}
+              onSignUpWithPasskey={() => getClient().signUpWithPasskey()}
               authState={authState}
               codeInputKey={codeInputKey}
               onCodeSubmit={handleVerifyCode}

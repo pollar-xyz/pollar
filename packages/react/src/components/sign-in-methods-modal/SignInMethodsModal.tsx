@@ -39,7 +39,7 @@ export function SignInMethodsModal({ onClose }: { onClose: () => void }) {
     } catch (err) {
       const { copy, language } = copyRef.current;
       const known = isPollarApiError(err)
-        ? (authErrorMessage(err.code, language) ?? transactionErrorMessage(err.code, language))
+        ? (authErrorMessage(err.code, language) ?? transactionErrorMessage(err.code, null, language))
         : null;
       // The browser's answer when the user closes the passkey prompt or lets it time out.
       const dismissed = err instanceof Error && err.name === 'NotAllowedError';
