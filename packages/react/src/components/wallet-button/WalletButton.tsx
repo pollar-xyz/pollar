@@ -24,6 +24,7 @@ export function WalletButton() {
     openSendModal,
     openReceiveModal,
     openSessionsModal,
+    openSignInMethodsModal,
     openKycModal,
     openRampModal,
     openDistributionRulesModal,
@@ -175,6 +176,11 @@ export function WalletButton() {
     openSessionsModal();
   }
 
+  function handleSignInMethods() {
+    setOpen(false);
+    openSignInMethodsModal();
+  }
+
   function handleRecovery() {
     setOpen(false);
     openRecoveryModal();
@@ -222,6 +228,8 @@ export function WalletButton() {
       onSend={handleSend}
       onReceive={handleReceive}
       onSessions={handleSessions}
+      // A user who brought their own wallet has that one way in.
+      {...(styles.passkeyLogin && wallet?.custody !== 'external' ? { onSignInMethods: handleSignInMethods } : {})}
       recoveryLocked={recoveryLocked}
       // Only a co-signed or self-custody wallet has recovery methods to manage.
       {...(recovery?.required ? { onRecovery: handleRecovery } : {})}

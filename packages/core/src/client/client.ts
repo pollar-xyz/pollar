@@ -197,6 +197,8 @@ import {
   ProviderRegistrationSubmitted,
   NetworkState,
   PasskeyCeremony,
+  PasskeyMode,
+  PasskeyRegistration,
   PasskeySigner,
   PollarApplicationConfigContent,
   PollarAuthProvider,
@@ -248,10 +250,11 @@ import { createAuthSession } from './auth/deps';
 import { resolveAuthError } from './auth/errorMessages';
 import { initEmailSession, sendEmailCode, verifyAndAuthenticate } from './auth/emailFlow';
 import { defaultWebOAuthOpener, loginOAuth } from './auth/oauthFlow';
-import { smartWalletFlow } from './auth/passkeyFlow';
+import { passkeyFlow } from './auth/passkeyFlow';
 import { emailProvider, oauthProvider } from './auth/providers';
 import { loginWithSolanaAdapter } from './auth/solanaWalletFlow';
 import { loginWithAdapter, requestWalletChallenge } from './auth/walletFlow';
+import { SignInMethods } from './sign-in-methods';
 import {
   dpopClockOffsetStorageKey,
   isWalletProvisioning,
@@ -440,7 +443,7 @@ function notifySiblingClients(origin: PollarClient, apiKey: string, log: PollarL
 const REFRESH_SKEW_SECONDS = 60;
 
 /** The `/auth/*` paths that act on a session and are authenticated by its token. */
-const SESSION_AUTH_PATH = /^\/auth\/(refresh|logout|sessions(\/[^/]+)?|session\/resume)$/;
+const SESSION_AUTH_PATH = /^\/auth\/(refresh|logout|sessions(\/[^/]+)?|session\/resume|identities(\/[^/]+)?)$/;
 
 /**
  * Whether a request belongs to a login in progress: any other `/auth/*` path
@@ -757,6 +760,8 @@ export class PollarClient {
   readonly solana: SolanaApi;
   /** The user's half of a co-signed wallet: pending requests, votes, devices. */
   readonly cosign: CosignManager;
+  /** The ways the signed-in user can sign in: list, add a passkey or an email, remove one. */
+  readonly signInMethods: SignInMethods;
   private _cosignState: CosignState = { pending: [] };
   private _cosignStateListeners = new Set<(state: CosignState) => void>();
   private _deviceNotEnrolledListeners = new Set<() => void>();
@@ -928,6 +933,19 @@ export class PollarClient {
       ...(config.recoveryPasskey ? { recoveryPasskey: config.recoveryPasskey } : {}),
       ...(this._fetch ? { fetch: this._fetch } : {}),
       confirmExport: () => this._confirmWalletExport(),
+    });
+
+    this.signInMethods = new SignInMethods({
+      api: this._api,
+      requireSession: async () => {
+        await this._initialized;
+        if (!this._session?.token?.accessToken) throw new PollarApiError('NO_SESSION', { reason: 'nobody is signed in' });
+      },
+      passkey: () => this._passkey,
+      onPasskeyCreated: (registration) => {
+        this.cosign.recovery.holdPasskey(registration);
+        void this.cosign.recovery.status().catch(() => undefined);
+      },
     });
 
     // Stellar SEP ownership-proof namespace. Thin object over the private
@@ -2437,35 +2455,52 @@ export class PollarClient {
   }
 
   /**
-   * "Smart Wallet" login: runs the passkey (WebAuthn) `get()` ceremony for a
-   * returning user and signs them in. Use {@link createSmartWallet} for a new
-   * user. Requires the `passkey` ceremony to be configured (e.g. via
-   * `@pollar/react`).
+   * Sign in with a passkey the user already has. The wallets are the ones of
+   * their account, as with any other login. Requires the `passkey` ceremony
+   * (`@pollar/react` installs the browser's).
    */
-  loginSmartWallet(): void {
-    if (!isClientRuntime) {
-      warnServerSide('loginSmartWallet');
-      return;
-    }
-    const controller = this._newController();
-    smartWalletFlow(this._flowDeps(controller.signal), 'login').catch((err) => this._handleFlowError(err, controller.signal));
+  loginWithPasskey(): void {
+    this._startPasskeyFlow('loginWithPasskey', 'login');
   }
 
   /**
-   * "Smart Wallet" registration: runs the passkey (WebAuthn) `create()` ceremony
-   * for a new user and deploys a sponsored smart-account C-address. Use
-   * {@link loginSmartWallet} for a returning user. Requires the `passkey`
-   * ceremony to be configured (e.g. via `@pollar/react`).
+   * Create a passkey and a new account with it; the login then creates the
+   * wallets the app is set to create. Someone who already has an account signs
+   * in and calls `signInMethods.addPasskey()` instead: here they would get a
+   * second account, with other wallets.
    */
-  createSmartWallet(): void {
+  signUpWithPasskey(): void {
+    this._startPasskeyFlow('signUpWithPasskey', 'register');
+  }
+
+  private _startPasskeyFlow(method: string, mode: PasskeyMode): void {
     if (!isClientRuntime) {
-      warnServerSide('createSmartWallet');
+      warnServerSide(method);
       return;
     }
     const controller = this._newController();
-    smartWalletFlow(this._flowDeps(controller.signal), 'register').catch((err) =>
-      this._handleFlowError(err, controller.signal),
-    );
+    passkeyFlow(this._flowDeps(controller.signal), mode)
+      .then(async () => {
+        // The new passkey also recovers the wallet the login just created.
+        if (mode === 'register' && this._session) await this.cosign.recovery.status().catch(() => undefined);
+      })
+      .catch((err) => this._handleFlowError(err, controller.signal));
+  }
+
+  /** @deprecated Smart wallets are retired: it ends in an error. Use {@link loginWithPasskey}. */
+  loginSmartWallet(): void {
+    this._smartWalletRetired();
+  }
+
+  /** @deprecated Smart wallets are retired: it ends in an error. Use {@link signUpWithPasskey}. */
+  createSmartWallet(): void {
+    this._smartWalletRetired();
+  }
+
+  private _smartWalletRetired(): void {
+    const code = 'SDK_SMART_WALLET_RETIRED';
+    const { message, errorCode } = resolveAuthError(code, 'Smart wallets are retired');
+    this._setAuthState({ step: 'error', previousStep: this._authState.step, message, errorCode, code });
   }
 
   /**
@@ -6792,6 +6827,9 @@ export class PollarClient {
       clearSession: async () => {
         if (!signal.aborted) await this._clearSession();
       },
+      onPasskeyCreated: (registration: PasskeyRegistration | null) => {
+        if (!signal.aborted) this.cosign.recovery.holdPasskey(registration);
+      },
       getPublicJwk: async () => {
         const jwk = await this._keyManager.getPublicJwk();
         // The login is about to bind its tokens to this key (`cnf.jkt`). Verify
@@ -7288,6 +7326,7 @@ export class PollarClient {
     // `authenticated` after we go `idle`.
     this._sessionGeneration++;
     const gen = this._sessionGeneration;
+    this.cosign.recovery.holdPasskey(null);
     this._resumeController?.abort();
     this._resumeController = null;
     this._resetResumeBackoff();

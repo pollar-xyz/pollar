@@ -35,7 +35,7 @@ export type WalletProvisioning = 'READY' | 'CREATING' | 'FAILED' | 'NONE';
 export interface PollarPersistedWallet {
   type: 'internal' | 'smart' | 'external';
   // The login method, 1:1 with `type` (fixed at account creation server-side):
-  //   internal -> 'email' | 'google' | 'github' | 'oidc'
+  //   internal -> 'email' | 'google' | 'github' | 'oidc' | 'passkey'
   //   smart    -> 'passkey'
   //   external -> 'wallet'
   // Optional: a session persisted by an older SDK may lack it. For
@@ -118,10 +118,9 @@ export interface PollarPersistedSession {
 
 /**
  * Embedded-wallet login methods - the providers that map to an `internal` wallet.
- * Mirrors the backend `AuthProvider` enum minus passkey (-> smart) and
- * wallet/external (-> external).
+ * Mirrors the backend `AuthProvider` enum minus wallet/external (-> external).
  */
-export type PollarAuthMethod = 'email' | 'google' | 'github' | 'oidc';
+export type PollarAuthMethod = 'email' | 'google' | 'github' | 'oidc' | 'passkey';
 
 /**
  * The authenticated user's wallet, as a discriminated union over `custody`.
@@ -382,10 +381,11 @@ export interface PollarClientConfig {
    */
   oauthRedirectUri?: string;
   /**
-   * The passkey (WebAuthn) ceremony for "Smart Wallet" login, injected by the
+   * The passkey (WebAuthn) ceremony of the passkey sign-in, injected by the
    * runtime layer (`@pollar/react` implements it with `@simplewebauthn/browser`).
    * `@pollar/core` stays runtime-agnostic and never touches `navigator.credentials`
-   * directly. Required to use `loginSmartWallet()`. Browser-only for now;
+   * directly. Required by `loginWithPasskey()`, `signUpWithPasskey()` and
+   * `signInMethods.addPasskey()`. Browser-only for now;
    * React Native needs a native passkey provider.
    */
   passkey?: PasskeyCeremony;
@@ -580,13 +580,26 @@ export type CosignQuorumReport =
  * the result to forward to the backend: a registration response for a new user
  * (`create()`) or an authentication assertion for a returning one (`get()`).
  * `mode` tells the ceremony which to run: `'login'` runs `get()` only (returning
- * user) and `'register'` runs `create()` only (new wallet) - the caller picks via
- * the "Log in" / "Create wallet" buttons, so there's no ambiguous autodetect that
- * could create a wallet when the user merely cancelled a login prompt. `response`
+ * user) and `'register'` runs `create()` only (new account) - the user picks, so
+ * there's no ambiguous autodetect that could open a second account when they
+ * merely cancelled a login prompt. `response`
  * is the browser's PublicKeyCredential serialized to JSON - forwarded verbatim to
- * `/auth/passkey/{register,login}`.
+ * `/auth/passkeys/{register,login}`.
  */
 export type PasskeyMode = 'login' | 'register';
+
+/** A passkey the user just created, as the wallet's signing provider takes it. Binary fields are base64url. */
+export interface PasskeyRegistration {
+  challenge: string;
+  credentialId: string;
+  clientDataJson: string;
+  attestationObject: string;
+  transports: string[];
+}
+
+/** One way the user can sign in (`client.signInMethods`). */
+export type SignInMethod =
+  pollarPaths['/auth/identities']['get']['responses'][200]['content']['application/json']['content']['methods'][number];
 
 export type PasskeyCeremony = (ctx: {
   challenge: string;
@@ -1070,9 +1083,9 @@ export type AuthState =
   | { step: 'signing_wallet_challenge'; walletType: WalletId }
   | { step: 'wallet_not_installed'; walletType: WalletId }
   | { step: 'authenticating_wallet' }
-  // Passkey (Smart Wallet) login: device ceremony, then (new user) the
-  // sponsored on-chain deploy of the C-address.
+  // Passkey login: the device ceremony.
   | { step: 'creating_passkey' }
+  // Never emitted: smart wallets are retired. Kept so an exhaustive switch still compiles.
   | { step: 'deploying_smart_account' }
   | { step: 'authenticating' }
   | {

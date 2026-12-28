@@ -59,6 +59,7 @@ import { BridgeModal, type BridgeModalOptions } from './components/bridge-modal/
 import { EarnModal, type EarnModalOptions } from './components/earn-modal/EarnModal';
 import { CardModal, type CardModalOptions } from './components/card-modal/CardModal';
 import { SessionsModal } from './components/sessions-modal/SessionsModal';
+import { SignInMethodsModal } from './components/sign-in-methods-modal/SignInMethodsModal';
 import { CosignModal } from './components/cosign-modal/CosignModal';
 import { CustodyMigrationModal } from './components/custody-migration-modal/CustodyMigrationModal';
 import { RecoveryModal } from './components/recovery-modal/RecoveryModal';
@@ -163,6 +164,8 @@ interface PollarContextValue {
   sessions: SessionsState;
   /** Open the active-sessions modal. */
   openSessionsModal: () => void;
+  /** Open the ways the user signs in: add a passkey or an email to the account, or remove one. */
+  openSignInMethodsModal: () => void;
   // cosign (co-signed wallets)
   /** Requests waiting for this device's vote. */
   cosign: CosignState;
@@ -404,7 +407,7 @@ interface PollarProviderProps {
    * ignored. To swap clients, unmount and remount the provider.
    *
    * Either form gets the web passkey ceremony installed (a pre-built instance
-   * is filled in via `setPasskeyDefaults`), so the "Smart Wallet" login works
+   * is filled in via `setPasskeyDefaults`), so the passkey sign-in works
    * without the consumer wiring WebAuthn. A ceremony you configured yourself is
    * always kept.
    */
@@ -433,7 +436,7 @@ interface PollarProviderProps {
    *   name         absent -> 'Pollar'
    *   theme        absent -> 'light'
    *   accentColor  absent -> '#005DB4'
-   *   emailEnabled, providers, embeddedWallets, smartWallet
+   *   emailEnabled, providers, embeddedWallets, passkeyLogin
    *                absent -> false. NOTE: that means EVERY login method is off
    *                         and the login modal renders with no way in.
    *
@@ -495,8 +498,8 @@ export function PollarProvider({
   onStorageDegrade,
   children,
 }: PollarProviderProps) {
-  // Inject the browser passkey ceremony so `loginSmartWallet()` /
-  // `createSmartWallet()` work out of the box on web, whichever way the client
+  // Inject the browser passkey ceremony so `loginWithPasskey()` /
+  // `signUpWithPasskey()` work out of the box on web, whichever way the client
   // arrives: built here from a config, or handed over ready-made (a consumer
   // singleton shared with non-React code). The consumer can override it (e.g. a
   // React Native native provider) via `client.passkey`; `??` keeps an explicit
@@ -766,6 +769,7 @@ export function PollarProvider({
   const [cardModalKey, setCardModalKey] = useState(0);
   const [receiveModalOpen, setReceiveModalOpen] = useState(false);
   const [sessionsModalOpen, setSessionsModalOpen] = useState(false);
+  const [signInMethodsModalOpen, setSignInMethodsModalOpen] = useState(false);
   const [cosignModalOpen, setCosignModalOpen] = useState(false);
   const [cosignNextStep, setCosignNextStep] = useState<string | null>(null);
   const [cosignHosts, setCosignHosts] = useState(0);
@@ -808,6 +812,7 @@ export function PollarProvider({
         setCardModalOpen(false);
         setReceiveModalOpen(false);
         setSessionsModalOpen(false);
+        setSignInMethodsModalOpen(false);
         setCosignModalOpen(false);
         setRecoveryModalOpen(false);
         setDistributionRulesModalOpen(false);
@@ -1065,6 +1070,7 @@ export function PollarProvider({
       // sessions
       sessions,
       openSessionsModal: () => setSessionsModalOpen(true),
+      openSignInMethodsModal: () => setSignInMethodsModalOpen(true),
       // cosign
       cosign,
       openCosignModal: () => setCosignModalOpen(true),
@@ -1219,6 +1225,11 @@ export function PollarProvider({
         {receiveModalOpen && (
           <ModalErrorBoundary key={`receive:${receiveSeed.key}`} onClose={() => setReceiveModalOpen(false)}>
             <ReceiveModal onClose={() => setReceiveModalOpen(false)} initial={receiveSeed.options} />
+          </ModalErrorBoundary>
+        )}
+        {signInMethodsModalOpen && (
+          <ModalErrorBoundary onClose={() => setSignInMethodsModalOpen(false)}>
+            <SignInMethodsModal onClose={() => setSignInMethodsModalOpen(false)} />
           </ModalErrorBoundary>
         )}
         {sessionsModalOpen && (

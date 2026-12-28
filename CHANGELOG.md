@@ -19,6 +19,14 @@
 > `@creit.tech/stellar-wallets-kit@^2.2.0`. `@pollar/privy-adapter` has no 0.12 release yet, and
 > `@pollar/accesly-adapter` is deprecated and has no 0.12 release.
 >
+> **Passkey sign-in.** `client.loginWithPasskey()` and `client.signUpWithPasskey()`
+> sign a user in with a fingerprint, a face or a PIN, and the login creates the
+> app's wallets as any other does; the login modal shows the option when the
+> dashboard turns it on (`styles.passkeyLogin`). The same passkey recovers a
+> co-signed or self-custody wallet, with no second prompt. `client.signInMethods`
+> and `openSignInMethodsModal()` (`<SignInMethodsModal>`) add a passkey or an
+> email to an account that signs in another way, and remove one. Web only.
+>
 > What an app on 0.12.0 can notice, each with its step in
 > [UPGRADE.md](./UPGRADE.md#0120---0121):
 >
@@ -30,6 +38,8 @@
 > - `client.stellar.sep53.signMessage` and `cosign.recovery.exportWallet` ask
 >   the user first; `cosign.relay`, `relayStamped` and `stamp` are private;
 >   `ConfirmationRequest.kind` gains `sign_message` and `export_wallet`.
+> - Smart wallets are retired: `loginSmartWallet()` and `createSmartWallet()` end
+>   in `SDK_SMART_WALLET_RETIRED`, and the login modal has no Smart Wallet button.
 > - Closed unions gain a member, so an exhaustive `switch` or a `Record` over
 >   them needs the new case: `WalletChain`, `RampChain` and `RampAdapterChain`
 >   gain `HEDERA`; `StellarMessageProof`, `Sep10Proof`, `SignAuthEntryOutcome`

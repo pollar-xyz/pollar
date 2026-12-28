@@ -8,6 +8,7 @@ import type {
   CosignDevicesContent,
   CosignRelayContent,
   CosignRelayPath,
+  PasskeyRegistration,
   RecoveryPasskeyCeremony,
   RecoveryState,
 } from '../types';
@@ -148,6 +149,9 @@ export class CosignRecovery {
   private deps: CosignRecoveryDeps;
   /** The OTP an email flow is waiting a code for. */
   private otp: { otpId: string; targetBundle: string; email: string; purpose: 'confirm' | 'recover' } | null = null;
+  /** A passkey the user created to sign in, until a wallet takes it as a recovery method. */
+  private held: PasskeyRegistration | null = null;
+  private registering: Promise<RecoveryState> | null = null;
   /** When each address (lowercased) may get its next code. */
   private nextCodeAt = new Map<string, number>();
 
@@ -167,7 +171,68 @@ export class CosignRecovery {
 
   /** Whether the wallet can be recovered without this device, and the methods it has. */
   async status(): Promise<RecoveryState> {
+    const state = await this.read();
+    // A read that lands while the passkey is being added waits for it: answering
+    // "no method" then would open the recovery modal for nothing.
+    if (this.registering) return this.registering;
+    if (!this.held || !state.required || !state.subOrgId || !state.endUserId) return state;
+    this.registering = this.registerHeld(state.subOrgId, state.endUserId, state).finally(() => {
+      this.registering = null;
+    });
+    return this.registering;
+  }
+
+  /**
+   * Keep the passkey the user signs in with, so the next {@link status} that
+   * finds a co-signed or self-custody wallet adds it as a way to recover it,
+   * with no second prompt. It waits here because the wallet may not exist yet:
+   * an app can create it on demand. `null` drops it.
+   */
+  holdPasskey(registration: PasskeyRegistration | null): void {
+    this.held = registration;
+  }
+
+  private async read(): Promise<RecoveryState> {
     return content(await this.deps.api.GET('/cosign/recovery'), 'SDK_COSIGN_UPSTREAM_ERROR');
+  }
+
+  /** One attempt: if it fails the wallet still has no method, and the recovery modal asks for one. */
+  private async registerHeld(subOrgId: string, endUserId: string, state: RecoveryState): Promise<RecoveryState> {
+    const held = this.held;
+    this.held = null;
+    if (!held || state.passkeys.some((p) => p.credentialId === held.credentialId)) return state;
+    try {
+      await this.registerPasskey(subOrgId, endUserId, held, 'Passkey');
+    } catch {
+      return state;
+    }
+    return this.read();
+  }
+
+  private async registerPasskey(
+    subOrgId: string,
+    endUserId: string,
+    passkey: PasskeyRegistration,
+    name: string,
+  ): Promise<void> {
+    const { challenge, credentialId, clientDataJson, attestationObject } = passkey;
+    const transports = passkey.transports.map((t) => TRANSPORTS[t]).filter((t): t is string => !!t);
+    const result = await this.deps.relay('/public/v1/submit/create_authenticators', {
+      type: 'ACTIVITY_TYPE_CREATE_AUTHENTICATORS_V2',
+      timestampMs: String(Date.now()),
+      organizationId: subOrgId,
+      parameters: {
+        userId: endUserId,
+        authenticators: [
+          {
+            authenticatorName: name,
+            challenge,
+            attestation: { credentialId, clientDataJson, attestationObject, transports },
+          },
+        ],
+      },
+    });
+    relayActivity(result);
   }
 
   private async requireWallet(): Promise<RecoveryState & { subOrgId: string; endUserId: string }> {
@@ -194,28 +259,7 @@ export class CosignRecovery {
     const { subOrgId, endUserId } = await this.requireWallet();
     const challenge = base64urlEncode(randomBytes(32));
     const attestation = await this.requirePasskey().create({ challenge, userName: options?.name ?? 'Pollar wallet' });
-    await this.deps
-      .relay('/public/v1/submit/create_authenticators', {
-        type: 'ACTIVITY_TYPE_CREATE_AUTHENTICATORS_V2',
-        timestampMs: String(Date.now()),
-        organizationId: subOrgId,
-        parameters: {
-          userId: endUserId,
-          authenticators: [
-            {
-              authenticatorName: options?.name ?? 'Passkey',
-              challenge,
-              attestation: {
-                credentialId: attestation.credentialId,
-                clientDataJson: attestation.clientDataJson,
-                attestationObject: attestation.attestationObject,
-                transports: attestation.transports.map((t) => TRANSPORTS[t]).filter((t): t is string => !!t),
-              },
-            },
-          ],
-        },
-      })
-      .then(relayActivity);
+    await this.registerPasskey(subOrgId, endUserId, { challenge, ...attestation }, options?.name ?? 'Passkey');
     return this.status();
   }
 

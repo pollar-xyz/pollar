@@ -126,7 +126,47 @@ const CATALOG: Record<string, CatalogEntry> = {
     errorCode: AUTH_ERROR_CODES.AUTH_FAILED,
   },
 
-  // -- Passkey ceremony --------------------------------------------------------
+  // -- Passkey ceremony and sign-in methods ------------------------------------
+  SDK_SMART_WALLET_RETIRED: {
+    message: {
+      en: 'Smart wallets are no longer available. Sign in another way.',
+      es: 'Las smart wallets ya no están disponibles. Entra de otra forma.',
+      pt: 'As smart wallets não estão mais disponíveis. Entre de outra forma.',
+    },
+    errorCode: AUTH_ERROR_CODES.PASSKEY_FAILED,
+  },
+  SDK_IDENTITY_IN_USE: {
+    message: {
+      en: 'That sign-in method already belongs to another account.',
+      es: 'Ese método de acceso ya pertenece a otra cuenta.',
+      pt: 'Esse método de acesso já pertence a outra conta.',
+    },
+    errorCode: AUTH_ERROR_CODES.AUTH_FAILED,
+  },
+  SDK_IDENTITY_ALREADY_LINKED: {
+    message: {
+      en: 'Your account already has a method of that kind.',
+      es: 'Tu cuenta ya tiene un método de ese tipo.',
+      pt: 'Sua conta já tem um método desse tipo.',
+    },
+    errorCode: AUTH_ERROR_CODES.AUTH_FAILED,
+  },
+  SDK_IDENTITY_LINK_UNSUPPORTED: {
+    message: {
+      en: "This account can't have other sign-in methods.",
+      es: 'Esta cuenta no puede tener otros métodos de acceso.',
+      pt: 'Esta conta não pode ter outros métodos de acesso.',
+    },
+    errorCode: AUTH_ERROR_CODES.AUTH_FAILED,
+  },
+  SDK_LAST_SIGN_IN_METHOD: {
+    message: {
+      en: "You can't remove your only way to sign in.",
+      es: 'No puedes quitar tu única forma de entrar.',
+      pt: 'Você não pode remover sua única forma de entrar.',
+    },
+    errorCode: AUTH_ERROR_CODES.AUTH_FAILED,
+  },
   PASSKEY_ALREADY_REGISTERED: {
     message: {
       en: 'A passkey is already registered for this account. Try signing in instead.',

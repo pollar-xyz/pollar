@@ -69,6 +69,8 @@ export interface WalletButtonTemplateProps {
   onSend: () => void;
   onReceive: () => void;
   onSessions: () => void;
+  /** Open the ways the user signs in; the item shows only when set. */
+  onSignInMethods?: () => void;
   onKyc: () => void;
   onRamp: () => void;
   onDistributionRules: () => void;
@@ -106,6 +108,7 @@ export function WalletButtonTemplate({
   onSend,
   onReceive,
   onSessions,
+  onSignInMethods,
   onKyc,
   onRamp,
   onDistributionRules,
@@ -217,6 +220,11 @@ export function WalletButtonTemplate({
             <button className="pollar-wallet-dropdown-item" onClick={onSessions}>
               {copy.activeSessions}
             </button>
+            {onSignInMethods && (
+              <button className="pollar-wallet-dropdown-item" onClick={onSignInMethods}>
+                {copy.signInMethods}
+              </button>
+            )}
             <div className="pollar-wallet-dropdown-divider" />
             <button className="pollar-wallet-dropdown-item pollar-danger" onClick={onLogout}>
               {copy.logout}
@@ -480,6 +488,24 @@ export function WalletButtonTemplate({
             </svg>
             {copy.activeSessions}
           </button>
+          {onSignInMethods && (
+            <button className="pollar-wallet-dropdown-item" onClick={onSignInMethods}>
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <circle cx="8" cy="15" r="4" />
+                <path d="m11 12 9-9m-4 4 3 3" />
+              </svg>
+              {copy.signInMethods}
+            </button>
+          )}
           {onRecovery && (
             <button className={`pollar-wallet-dropdown-item${recoveryLocked ? ' pollar-danger' : ''}`} onClick={onRecovery}>
               <svg

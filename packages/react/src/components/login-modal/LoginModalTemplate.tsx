@@ -29,7 +29,7 @@ function WalletAdapterButtons({
   isLoading: boolean;
   // 'list'  -> borderless rows for inside a group sub-picker (large icon + name).
   // 'entry' -> bordered buttons that match the root-level entries (Google, Wallet,
-  //           Smart Wallet) so a root adapter like Privy doesn't read as bare text.
+  //           Passkey) so a root adapter like Privy doesn't read as bare text.
   variant?: 'list' | 'entry';
 }) {
   if (variant === 'entry') {
@@ -117,8 +117,10 @@ export interface LoginModalTemplateProps {
   logoUrl: string | null;
   emailEnabled: boolean;
   embeddedWallets: boolean;
-  /** Show the "Smart Wallet" (passkey) option. Optional and off by default, so a
-   *  template consumer that does not pass it keeps compiling. */
+  /** Show the passkey sign-in. Optional and off by default, so a template
+   *  consumer that does not pass it keeps compiling. */
+  passkeyLogin?: boolean;
+  /** @deprecated Ignored: smart wallets are retired. */
   smartWallet?: boolean;
   providers: {
     google: boolean;
@@ -135,9 +137,13 @@ export interface LoginModalTemplateProps {
   onEmailSubmit?: () => void;
   onSocialLogin?: (provider: 'google' | 'github') => void;
   onWalletConnect?: (id: WalletId) => void;
-  /** Log in with an existing passkey (returning user). */
+  /** Sign in with a passkey the user has. */
+  onLoginWithPasskey?: () => void;
+  /** Create a passkey and a new account with it. */
+  onSignUpWithPasskey?: () => void;
+  /** @deprecated Never called: smart wallets are retired. */
   onLoginSmartWallet?: () => void;
-  /** Create a new passkey + smart wallet (new user). */
+  /** @deprecated Never called: smart wallets are retired. */
   onCreateSmartWallet?: () => void;
   authState: AuthState;
   codeInputKey?: number;
@@ -158,7 +164,7 @@ export function LoginModalTemplate({
   logoUrl,
   emailEnabled,
   embeddedWallets,
-  smartWallet = false,
+  passkeyLogin = false,
   providers,
   walletAdapters,
   appName,
@@ -167,8 +173,8 @@ export function LoginModalTemplate({
   onEmailSubmit,
   onSocialLogin,
   onWalletConnect,
-  onLoginSmartWallet,
-  onCreateSmartWallet,
+  onLoginWithPasskey,
+  onSignUpWithPasskey,
   authState,
   codeInputKey,
   onCodeSubmit,
@@ -267,12 +273,13 @@ export function LoginModalTemplate({
         <>
           <BackButton onClick={() => setShowPasskeyChooser(false)} />
           <div className="pollar-wallet-section">
-            <button type="button" disabled={isLoading} className="pollar-btn-primary" onClick={onCreateSmartWallet}>
-              {copy.createNewWallet}
+            <button type="button" disabled={isLoading} className="pollar-btn-primary" onClick={onLoginWithPasskey}>
+              {copy.passkeyLogin}
             </button>
-            <button type="button" disabled={isLoading} className="pollar-wallet-entry-btn" onClick={onLoginSmartWallet}>
-              {copy.loginExistingWallet}
+            <button type="button" disabled={isLoading} className="pollar-wallet-entry-btn" onClick={onSignUpWithPasskey}>
+              {copy.passkeyCreate}
             </button>
+            <p className="pollar-subtitle">{copy.passkeyCreateHint}</p>
           </div>
         </>
       ) : (
@@ -320,7 +327,7 @@ export function LoginModalTemplate({
             </div>
           )}
 
-          {(embeddedWallets || smartWallet) && (
+          {(embeddedWallets || passkeyLogin) && (
             <div className="pollar-wallet-section">
               {embeddedWallets && (
                 <>
@@ -358,7 +365,7 @@ export function LoginModalTemplate({
                 </>
               )}
 
-              {smartWallet && (
+              {passkeyLogin && (
                 <button
                   type="button"
                   disabled={isLoading}
@@ -377,7 +384,7 @@ export function LoginModalTemplate({
                   >
                     <path d="M16 8V6a4 4 0 00-8 0v2M5 8h14a1 1 0 011 1v10a1 1 0 01-1 1H5a1 1 0 01-1-1V9a1 1 0 011-1zm7 5v2" />
                   </svg>
-                  Smart Wallet
+                  {copy.passkey}
                 </button>
               )}
             </div>

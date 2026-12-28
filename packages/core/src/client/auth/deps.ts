@@ -1,7 +1,7 @@
 import { PollarApiClient } from '../../api/client';
 import type { PublicEcJwk } from '../../keys/types';
 import type { PollarLogger } from '../../lib/logger';
-import { AUTH_ERROR_CODES, AuthState, PasskeyCeremony, PollarApplicationConfigContent } from '../../types';
+import { AUTH_ERROR_CODES, AuthState, PasskeyCeremony, PasskeyRegistration, PollarApplicationConfigContent } from '../../types';
 import { WalletAdapter, WalletId } from '../../wallets';
 import { logApiError } from './logging';
 import { authErrorMessage, extractErrorCode } from './errorMessages';
@@ -52,10 +52,12 @@ export type FlowDeps = {
    *  returning session restores it. Keyed by `adapter.type`. */
   storeWalletAdapter: (adapter: WalletAdapter, id: WalletId) => void | Promise<void>;
   /**
-   * The passkey (WebAuthn) ceremony for `loginSmartWallet()`, injected from the
+   * The passkey (WebAuthn) ceremony of the passkey sign-in, injected from the
    * client config. Undefined when the consumer didn't configure passkey support.
    */
   passkey?: PasskeyCeremony;
+  /** The passkey a sign-up just created, for the wallet to take it as a recovery method. */
+  onPasskeyCreated?: (registration: PasskeyRegistration | null) => void;
   /**
    * Returns the public JWK of the SDK's DPoP keypair. Auth
    * completion calls (`/auth/login`) pass it as `dpopJwk` so the server

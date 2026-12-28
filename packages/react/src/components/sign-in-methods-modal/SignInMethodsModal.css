@@ -1,0 +1,68 @@
+.pollar-sign-in-methods {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 420px;
+  max-width: calc(100vw - 2rem);
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}
+
+.pollar-sign-in-methods form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.pollar-sign-in-methods-note {
+  margin: 0;
+  color: var(--pollar-muted);
+  font-size: 0.8125rem;
+}
+
+.pollar-sign-in-methods-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem;
+  border: 1px solid var(--pollar-border);
+  border-radius: var(--pollar-card-border-radius, 10px);
+}
+
+.pollar-sign-in-methods-row > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--pollar-text);
+  font-size: 0.875rem;
+}
+
+.pollar-sign-in-methods-row span {
+  overflow: hidden;
+  color: var(--pollar-muted);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+}
+
+.pollar-sign-in-methods-row > button {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--pollar-buttons-border-radius, 8px);
+  background: transparent;
+  color: var(--pollar-muted);
+  cursor: pointer;
+}
+
+.pollar-sign-in-methods-row > button:focus-visible {
+  outline: 2px solid var(--pollar-accent);
+  outline-offset: 2px;
+}
+
+.pollar-sign-in-methods-error {
+  margin: 0;
+  color: var(--pollar-error-text, #dc2626);
+  font-size: 0.8125rem;
+}

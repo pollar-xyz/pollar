@@ -22,7 +22,7 @@ function randomUserId(): string {
 }
 
 /**
- * Browser passkey ceremony for the smart-wallet flow.
+ * Browser passkey ceremony of the passkey sign-in.
  *
  * `mode` is set explicitly by the caller's button, so there's no ambiguous
  * autodetect:
@@ -30,9 +30,9 @@ function randomUserId(): string {
  *                    picker for discoverable credentials on this domain). A
  *                    failure here is surfaced as-is; it never falls through to
  *                    registration, so cancelling the prompt can't accidentally
- *                    create a second wallet.
- *   - `'register'` -> `create()` only (new user -> the server deploys the
- *                    C-address).
+ *                    open a second account.
+ *   - `'register'` -> `create()` only (a new account, or one more way into the
+ *                    signed-in one).
  *
  * rpId = the current page's hostname (the customer app's domain), which is what
  * the passkey is bound to - the anti-phishing guarantee.
@@ -52,8 +52,8 @@ export const browserPasskeyCeremony: PasskeyCeremony = async ({ challenge, mode 
     optionsJSON: {
       challenge,
       rp: { id: rpId, name: rpId },
-      user: { id: userId, name: 'Smart Wallet', displayName: 'Smart Wallet' },
-      // ES256 (secp256r1) - the curve the on-chain WebAuthn verifier expects.
+      user: { id: userId, name: rpId, displayName: rpId },
+      // ES256: the one algorithm the sign-in and the wallet's signing provider both take.
       pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
       authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
       attestation: 'none',
@@ -108,7 +108,7 @@ export const browserRecoveryPasskey: RecoveryPasskeyCeremony = {
           { type: 'public-key', alg: -7 },
           { type: 'public-key', alg: -257 },
         ],
-        authenticatorSelection: { residentKey: 'preferred', userVerification: 'preferred' },
+        authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' },
         attestation: 'none',
         timeout: 60_000,
       },
@@ -127,6 +127,7 @@ export const browserRecoveryPasskey: RecoveryPasskeyCeremony = {
         challenge,
         rpId,
         allowCredentials: allowCredentials.map((id) => ({ id, type: 'public-key' as const })),
+        // Not 'required': a passkey registered on a device without a screen lock could not recover the wallet.
         userVerification: 'preferred',
       },
     });

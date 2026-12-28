@@ -57,6 +57,7 @@ export { EarnModal } from './components/earn-modal/EarnModal';
 export { CardModal } from './components/card-modal/CardModal';
 export { ReceiveModal } from './components/receive-modal/ReceiveModal';
 export { SessionsModal } from './components/sessions-modal/SessionsModal';
+export { SignInMethodsModal } from './components/sign-in-methods-modal/SignInMethodsModal';
 export { CosignModal } from './components/cosign-modal/CosignModal';
 export { RecoveryModal } from './components/recovery-modal/RecoveryModal';
 export { DistributionRulesModal } from './components/distribution-rules-modal/DistributionRulesModal';
@@ -98,6 +99,7 @@ export type { BridgeModalTemplateProps, BridgeModalStep } from './components/bri
 export { ReceiveModalTemplate } from './components/receive-modal/ReceiveModalTemplate';
 export type { ReceiveModalTemplateProps } from './components/receive-modal/ReceiveModalTemplate';
 export { SessionsModalTemplate } from './components/sessions-modal/SessionsModalTemplate';
+export { SignInMethodsModalTemplate } from './components/sign-in-methods-modal/SignInMethodsModalTemplate';
 export { CosignModalTemplate } from './components/cosign-modal/CosignModalTemplate';
 export type { CosignModalTemplateProps } from './components/cosign-modal/CosignModalTemplate';
 export { CustodyMigrationModal } from './components/custody-migration-modal/CustodyMigrationModal';
@@ -105,6 +107,10 @@ export { CustodyMigrationModalTemplate } from './components/custody-migration-mo
 export type { CustodyMigrationModalTemplateProps } from './components/custody-migration-modal/CustodyMigrationModalTemplate';
 export { RecoveryModalTemplate } from './components/recovery-modal/RecoveryModalTemplate';
 export type { RecoveryModalTemplateProps, RecoveryView } from './components/recovery-modal/RecoveryModalTemplate';
+export type {
+  SignInEmailStep,
+  SignInMethodsModalTemplateProps,
+} from './components/sign-in-methods-modal/SignInMethodsModalTemplate';
 export type { SessionsModalTemplateProps, SessionsState } from './components/sessions-modal/SessionsModalTemplate';
 export { DistributionRulesModalTemplate } from './components/distribution-rules-modal/DistributionRulesModalTemplate';
 export type { DistributionRulesModalTemplateProps } from './components/distribution-rules-modal/DistributionRulesModalTemplate';

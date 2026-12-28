@@ -35,6 +35,7 @@ export const WALLET_BUTTON_COPY: Record<
     distributionRules: string;
     setUpRecovery: string;
     walletRecovery: string;
+    signInMethods: string;
     disconnect: string;
     disconnectWallet: string;
     provisioningDisabled: string;
@@ -80,6 +81,7 @@ export const WALLET_BUTTON_COPY: Record<
     distributionRules: 'Distribution rules',
     setUpRecovery: 'Set up wallet recovery',
     walletRecovery: 'Wallet recovery',
+    signInMethods: 'Ways to sign in',
     disconnect: 'Disconnect',
     disconnectWallet: 'Disconnect wallet',
     provisioningDisabled: 'This app does not create wallets.',
@@ -124,6 +126,7 @@ export const WALLET_BUTTON_COPY: Record<
     distributionRules: 'Reglas de distribución',
     setUpRecovery: 'Configurar la recuperación',
     walletRecovery: 'Recuperación de la billetera',
+    signInMethods: 'Formas de entrar',
     disconnect: 'Desconectar',
     disconnectWallet: 'Desconectar billetera',
     provisioningDisabled: 'Esta app no crea billeteras.',
@@ -168,6 +171,7 @@ export const WALLET_BUTTON_COPY: Record<
     distributionRules: 'Regras de distribuição',
     setUpRecovery: 'Configurar a recuperação',
     walletRecovery: 'Recuperação da carteira',
+    signInMethods: 'Formas de entrar',
     disconnect: 'Desconectar',
     disconnectWallet: 'Desconectar carteira',
     provisioningDisabled: 'Este app não cria carteiras.',
