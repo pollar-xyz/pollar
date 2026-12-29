@@ -1409,15 +1409,46 @@ test('a wallet that waits for its app to fund it says so, and a Stellar payment 
   expect(client.sendPayment).not.toHaveBeenCalled();
   await view.unmountAsync();
 
-  // A wallet that failed for another reason, or one that is ready, shows no such notice.
-  client.getWallets = () => [stellar, solana];
+  // A wallet that is ready shows no notice.
+  client.getWallets = () => [{ ...stellar, provisioning: 'READY' }, solana];
   const plain = await renderAsync(
     <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
       <SendPanel />
     </PollarProvider>,
   );
-  expect(plain.queryByText(/waiting for the app/)).toBeNull();
+  expect(plain.queryByText(/waiting for the app|could not be created|still being prepared/)).toBeNull();
   await plain.unmountAsync();
+});
+test.each([
+  ['CREATING', 'Your wallet is still being prepared on the network. This usually takes a few seconds.'],
+  ['FAILED', 'Your wallet could not be created on the network. Sign in again to retry.'],
+])('a Stellar wallet that is %s is not offered a payment, and Receive says why', async (provisioning, sentence) => {
+  const client = fakeClient();
+  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
+  const stellar = { chain: 'STELLAR', address: 'GNOTREADY', custody: 'internal', provider: 'email', provisioning };
+  client.getWallets = () => [stellar];
+  client.getWallet = () => stellar;
+  client.refreshWalletState = jest.fn(async () => provisioning);
+  const send = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <SendPanel />
+    </PollarProvider>,
+  );
+  expect(send.getByText(sentence)).toBeTruthy();
+  fireEvent.changeText(send.getByLabelText('Destination address'), 'GDEST');
+  fireEvent.changeText(send.getByLabelText(/^Amount/), '1');
+  await act(async () => fireEvent.press(send.getByText('Review payment')));
+  expect(send.queryByText('Confirm payment')).toBeNull();
+  expect(client.sendPayment).not.toHaveBeenCalled();
+  await send.unmountAsync();
+
+  const receive = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <ReceiveModal onClose={() => {}} />
+    </PollarProvider>,
+  );
+  expect(receive.getByText(sentence)).toBeTruthy();
+  await receive.unmountAsync();
 });
 
 test('the login offers a passkey only when the app shows it and the device can make one', async () => {

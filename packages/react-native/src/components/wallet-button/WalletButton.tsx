@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
-import { walletUnfundedReason } from '../../wallet-unfunded';
+import { stellarNotReadyReason } from '../../wallet-not-ready';
 import { WalletButtonTemplate } from './WalletButtonUI';
 import { WALLET_BUTTON_COPY } from './wallet-button-copy';
 
@@ -129,7 +129,7 @@ export function WalletButton() {
             },
           }
         : {})}
-      notReadyReason={walletUnfundedReason(wallets, wallets[0]?.chain ?? 'STELLAR', language)}
+      notReadyReason={stellarNotReadyReason(wallets, wallets[0]?.chain ?? 'STELLAR', language)}
       onLogout={handleLogout}
       onLogin={openLoginModal}
       signedIn={isAuthenticated}

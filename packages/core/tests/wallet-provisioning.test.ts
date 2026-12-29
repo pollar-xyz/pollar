@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type Call, json, makeClient, memoryStorage, sessionKey, sessionRow, settle } from './helpers/client-runtime';
 import { transactionErrorMessage } from '../src/lib/tx-error-messages';
-import { isWalletNotReady } from '../src/types';
+import { walletNotReadyReason } from '../src/lib/wallet-not-ready';
+import { isWalletNotReady, WALLET_FAILED_REASON } from '../src/types';
 
 type Internals = {
   _session: { wallet: { provisioning?: string } } | null;
@@ -181,4 +182,55 @@ test('a wallet created unfunded carries the flag from the answer that created it
   assert.equal(made.client.getWallets()[0]?.unfunded, true);
   assert.equal((made.client as unknown as Internals)._provisioningWatchGen, null, 'nothing polls for it');
   made.client.destroy();
+});
+
+test('a transaction refused for a wallet whose creation failed says so, not "try again in a moment"', async () => {
+  const made = await start('FAILED', (call) => {
+    if (call.path === '/wallet/state') return json({ success: true, content: { provisioning: 'FAILED' } });
+    if (!call.path.startsWith('/tx/')) return json({ success: true, content: {} });
+    const message = 'Your wallet could not be created on the network. It is retried on your next sign-in.';
+    return json({ success: false, code: 'SDK_WALLET_NOT_READY', message, provisioning: 'FAILED' }, 409);
+  });
+  const outcome = await made.client.buildTx('payment', {
+    destination: 'GDEST',
+    amount: '1',
+    asset: { type: 'native' },
+  } as never);
+  assert.equal(outcome.status, 'error');
+  assert.ok(isWalletNotReady(outcome));
+  const failed = outcome as { code?: string; details?: string };
+  assert.equal(failed.details, WALLET_FAILED_REASON);
+  assert.match(transactionErrorMessage(failed.code, failed.details, 'en'), /could not be created.*Sign in again/);
+  assert.match(transactionErrorMessage(failed.code, failed.details, 'es'), /No se pudo crear tu billetera/);
+  assert.match(transactionErrorMessage(failed.code, failed.details, 'pt'), /Não foi possível criar sua carteira/);
+  made.client.destroy();
+});
+
+test('a transaction refused for a wallet still being created keeps the sentence that says to wait', async () => {
+  const made = await start('CREATING', (call) => {
+    if (call.path === '/wallet/state') return json({ success: true, content: { provisioning: 'CREATING' } });
+    if (!call.path.startsWith('/tx/')) return json({ success: true, content: {} });
+    return json({ success: false, code: 'SDK_WALLET_NOT_READY', message: 'Still preparing.', provisioning: 'CREATING' }, 409);
+  });
+  const outcome = (await made.client.buildTx('payment', { destination: 'GDEST', amount: '1' } as never)) as {
+    code?: string;
+    details?: string;
+  };
+  assert.equal(
+    transactionErrorMessage(outcome.code, outcome.details, 'en'),
+    'Your wallet is still being set up. Try again in a moment.',
+  );
+  made.client.destroy();
+});
+
+test('walletNotReadyReason gates the Stellar wallet alone, with a sentence for each state', () => {
+  const stellar = (provisioning: string, unfunded = false) =>
+    ({ address: 'GABC', custody: 'internal', provisioning, ...(unfunded ? { unfunded } : {}) }) as never;
+  assert.match(walletNotReadyReason(stellar('CREATING'), 'STELLAR') ?? '', /still being prepared/);
+  assert.match(walletNotReadyReason(stellar('FAILED'), 'STELLAR') ?? '', /Sign in again/);
+  assert.match(walletNotReadyReason(stellar('FAILED', true), 'STELLAR') ?? '', /waiting for the app/);
+  assert.match(walletNotReadyReason(stellar('FAILED'), 'STELLAR', 'es') ?? '', /Inicia sesión de nuevo/);
+  assert.equal(walletNotReadyReason(stellar('READY'), 'STELLAR'), null);
+  assert.equal(walletNotReadyReason(stellar('CREATING'), 'SOLANA'), null);
+  assert.equal(walletNotReadyReason(stellar('CREATING'), null), null);
 });

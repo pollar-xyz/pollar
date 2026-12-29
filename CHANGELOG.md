@@ -97,10 +97,26 @@
 >   so), and the co-sign prompt stays open on one.
 > - The wallet adapters at `0.12.1` require `@pollar/core@^0.12.1`, and the kit
 >   adapter `@creit.tech/stellar-wallets-kit@^2.2.0`.
+> - A transaction outcome with `code: 'SDK_WALLET_NOT_READY'` for a wallet whose
+>   creation failed carries `details: 'failed'`, where it carried the server's
+>   sentence.
 > - The card calls that wait on the provider, a ramp retry, a ramp wallet
 >   set-up, a bridge and a custody migration wait 30 to 90 seconds for their
 >   answer, where they failed at 10.
 
+- **React Native stops a Stellar wallet that is still being created, or whose
+  creation failed, before the server does.** The send panel, the receive panel
+  and the wallet button of `@pollar/react-native` held back only a wallet
+  waiting for its app to fund it: with one `CREATING` or `FAILED`, Send let the
+  user review and confirm a payment the server then refused, and Receive showed
+  the address with no warning. They now say what the web modals say and Send
+  offers no payment. `walletNotReadyReason(wallet, chain, language)` moves to
+  `@pollar/core` (still exported from `@pollar/react`). A transaction refused
+  with `SDK_WALLET_NOT_READY` for a wallet whose creation failed reads "Your
+  wallet could not be created on the network. Sign in again to retry." in
+  English, Spanish and Portuguese, where it read "still being set up, try again
+  in a moment": its outcome carries `details: 'failed'`
+  (`WALLET_FAILED_REASON`) in place of the server's sentence.
 - **A store that never answers no longer holds the client forever.**
   `client.ready()` waited on the app's storage and key manager with no limit,
   so a `localStorage`, Keychain or IndexedDB call that never settled left it

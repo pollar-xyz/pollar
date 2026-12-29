@@ -242,6 +242,12 @@ their peer statically. The factories are still async, but an app that imports
 an adapter without its peer installed fails when it is bundled, not when the
 factory runs: import only the adapters whose peer the app installs.
 
+A transaction refused with `SDK_WALLET_NOT_READY` because the wallet's creation
+failed returns `details: 'failed'` (`WALLET_FAILED_REASON`) where it returned
+the server's English sentence, as `'unfunded'` already does for a wallet its
+app has not funded. Code that showed `details` as text for that code shows
+`transactionErrorMessage(code, details, language)` instead.
+
 A custom `KeyManager` can implement the optional `storedKeyUnread()`: return
 `true` while the key in use was generated because the stored one could not be
 read. The client then keeps a session bound to another key in storage for the

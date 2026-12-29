@@ -304,6 +304,7 @@ export const TARGET_EXPORTS: Record<string, readonly string[]> = {
     'TxSignResponse',
     'TxSignSendResponse',
     'TxSubmitSignedBody',
+    'WALLET_FAILED_REASON',
     'WALLET_NOT_READY_CODE',
     'WALLET_REQUIRED_CODE',
     'WALLET_UNFUNDED_REASON',
@@ -462,6 +463,7 @@ export const TARGET_EXPORTS: Record<string, readonly string[]> = {
     'submitRequirementForm',
     'toBaseUnits',
     'transactionErrorMessage',
+    'walletNotReadyReason',
   ],
   '@pollar/core/ramps': [
     'RAMP_ADAPTER_CONTRACT_VERSION',

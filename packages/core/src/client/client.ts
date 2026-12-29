@@ -239,6 +239,7 @@ import {
   PollarApiError,
   WALLET_NOT_READY_CODE,
   WALLET_REQUIRED_CODE,
+  WALLET_FAILED_REASON,
   WALLET_UNFUNDED_REASON,
   WalletInfo,
   WalletProvisioning,
@@ -4642,6 +4643,10 @@ export class PollarClient {
     if (code === WALLET_NOT_READY_CODE && stringField(error ?? data, 'reason') === WALLET_UNFUNDED_REASON) {
       void this.refreshWalletState();
       return { code, message, details: WALLET_UNFUNDED_REASON };
+    }
+    // The same code for a creation that failed: "try again in a moment" is false for it.
+    if (code === WALLET_NOT_READY_CODE && stringField(error ?? data, 'provisioning') === 'FAILED') {
+      return { code, message, details: WALLET_FAILED_REASON };
     }
     return { code, message, ...(details && { details }) };
   }

@@ -1222,6 +1222,12 @@ export const WALLET_NOT_READY_CODE = 'SDK_WALLET_NOT_READY';
 export const WALLET_UNFUNDED_REASON = 'unfunded';
 
 /**
+ * The `details` of that refusal's outcome for a wallet whose creation failed: nothing is on its way, so
+ * trying again in a moment changes nothing. The server retries the creation on the next sign-in.
+ */
+export const WALLET_FAILED_REASON = 'failed';
+
+/**
  * True when a failure is "the wallet is still being prepared".
  *
  * Accepts either a thrown {@link PollarApiError} or a returned transaction
