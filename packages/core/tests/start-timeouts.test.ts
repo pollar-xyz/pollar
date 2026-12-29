@@ -204,11 +204,15 @@ test('the web key manager gives a key for this page when the database does not o
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
     const keys = new WebCryptoKeyManager(API_KEY);
-    const init = watch(keys.init());
+    const pending = keys.init();
+    const init = watch(pending);
     await settle(30);
     await tick(2_999);
     assert.equal(init.settled, false);
     await tick(2);
+    // Past the timeout, init still generates and exports a key with WebCrypto, which runs on
+    // real time: a fixed number of turns is not enough on a slow runner, so wait for it.
+    await pending;
     assert.equal(init.settled, true);
     assert.equal(typeof (await keys.getThumbprint()), 'string');
     assert.equal(keys.storedKeyUnread(), true, 'the key stands in for one that was not read');
