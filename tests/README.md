@@ -471,7 +471,10 @@ builds adapters for the modules the kit holds. `@pollar/solana-wallet-standard-a
 with fake wallets in the real Wallet Standard registry: only Solana wallets
 become adapters, `onSolanaWalletsChange` hands out a new list when one
 registers or goes away, and a signature uses the account the wallet lists after
-the user switched.
+the user switched. Sign In With Solana on that adapter: a wallet with
+`solana:signIn` signs the server's input itself, one with only
+`solana:signMessage` signs the same sign-in as its exact message text, and one
+with neither throws.
 
 #### `smoke-registration-fix.cjs`
 

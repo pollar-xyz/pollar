@@ -5,9 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   associatedTokenAddress,
-  base58Of,
   checkSolanaRequest,
-  LOOKUP_ACCOUNT_PREFIX,
   decodeSolanaTransaction,
   SOLANA_MAX_FEE_LAMPORTS,
   solanaMaxFeeLamports,
@@ -15,36 +13,33 @@ import {
 } from '../src/cosign/solana';
 import { CosignManager } from '../src/cosign/manager';
 import type { CosignRequest } from '../src/types';
+import {
+  COMPUTE_BUDGET,
+  GAS,
+  type Ix,
+  SYSTEM,
+  TITAN,
+  TOKEN,
+  USDC_MINT,
+  USER,
+  WSOL,
+  base58Decode,
+  closeIx,
+  createOwnAta,
+  key,
+  le,
+  loaded,
+  routerIx,
+  serializeSwap,
+  swapLimitIx,
+  syncIx,
+  wrapIx,
+} from './helpers/solana-swap-tx';
 
-const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
-
-function base58Decode(address: string): Uint8Array {
-  let n = 0n;
-  for (const ch of address) n = n * 58n + BigInt(BASE58.indexOf(ch));
-  const out = new Uint8Array(32);
-  for (let i = 31; i >= 0; i--) {
-    out[i] = Number(n & 0xffn);
-    n >>= 8n;
-  }
-  return out;
-}
-
-const key = (seed: number) => base58Of(Uint8Array.from({ length: 32 }, (_, i) => (seed * 7 + i) % 256));
-
-const USER = key(1);
-const GAS = key(2);
 const EVENT = key(3);
 const OTHER = key(4);
-const SYSTEM = '11111111111111111111111111111111';
-const COMPUTE_BUDGET = 'ComputeBudget111111111111111111111111111111';
 const DISC = [215, 60, 61, 46, 114, 55, 128, 176];
 const RECIPIENT = '22'.repeat(32);
-
-function le(value: bigint, bytes: number): number[] {
-  const out: number[] = [];
-  for (let i = 0; i < bytes; i++) out.push(Number((value >> BigInt(8 * i)) & 0xffn));
-  return out;
-}
 
 const CALLER = '09'.repeat(32);
 const MAX_FEE = 150n;
@@ -62,12 +57,6 @@ function burnData(amount: bigint, domain: number, recipientHex: string, callerHe
     ...le(maxFee, 8),
     ...le(2000n, 4),
   ];
-}
-
-interface Ix {
-  program: string;
-  accounts: string[];
-  data: number[];
 }
 
 /** A v0 transaction with `signers` empty signature slots, no lookup tables. */
@@ -276,7 +265,6 @@ test('a payload this reader does not know is not recognized', () => {
 
 // A transfer as the custody service compiles it: priority fee, then the SOL
 // transfer or the recipient's ATA (idempotent) and a transferChecked, then a memo.
-const TOKEN = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 const ATA_PROGRAM = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL';
 const MEMO = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr';
 const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
@@ -478,76 +466,6 @@ test('compute budget instructions beyond one unit limit and one unit price are r
 });
 
 // Swaps
-
-const JUPITER = 'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4';
-const TITAN = 'T1TANpTeScyeqVzzgNViGDNrkQ6qHz9KrSBS4aNXvGT';
-const ATA = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL';
-const WSOL = 'So11111111111111111111111111111111111111112';
-const USDC_MINT = key(20);
-const TABLE = key(21);
-/** An account the router loads from the lookup table, by its index there. */
-const loaded = (index: number) => `${LOOKUP_ACCOUNT_PREFIX}${TABLE}:${index}`;
-
-/**
- * A v0 swap transaction: the signers first (fee payer, then the user unless it
- * is the payer), every other account static unless it is `loaded(n)`, which
- * comes from one lookup table (writable entries in the order first used).
- */
-function serializeSwap(opts: { payer: string; user?: string; extraSigner?: string; instructions: Ix[] }): string {
-  const user = opts.user ?? USER;
-  const signerKeys = [opts.payer, ...(user !== opts.payer ? [user] : []), ...(opts.extraSigner ? [opts.extraSigner] : [])];
-  const keys = [...signerKeys];
-  const lookups: number[] = [];
-  for (const ix of opts.instructions) {
-    for (const k of [...ix.accounts, ix.program]) {
-      if (k.startsWith(LOOKUP_ACCOUNT_PREFIX)) {
-        const index = Number(k.split(':').pop());
-        if (!lookups.includes(index)) lookups.push(index);
-      } else if (!keys.includes(k)) keys.push(k);
-    }
-  }
-  const indexOf = (k: string) =>
-    k.startsWith(LOOKUP_ACCOUNT_PREFIX) ? keys.length + lookups.indexOf(Number(k.split(':').pop())) : keys.indexOf(k);
-  const bytes: number[] = [signerKeys.length, ...new Array(64 * signerKeys.length).fill(0)];
-  bytes.push(0x80, signerKeys.length, 0, 0);
-  bytes.push(keys.length);
-  for (const k of keys) bytes.push(...base58Decode(k));
-  bytes.push(...new Array(32).fill(5));
-  bytes.push(opts.instructions.length);
-  for (const ix of opts.instructions) {
-    bytes.push(indexOf(ix.program), ix.accounts.length, ...ix.accounts.map(indexOf));
-    bytes.push(ix.data.length, ...ix.data);
-  }
-  if (lookups.length) {
-    bytes.push(1, ...base58Decode(TABLE), lookups.length, ...lookups, 0);
-  } else {
-    bytes.push(0);
-  }
-  return bytes.map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-const swapLimitIx: Ix = { program: COMPUTE_BUDGET, accounts: [], data: [2, ...le(400_000n, 4)] };
-const createOwnAta = (payer: string, mint = USDC_MINT): Ix => ({
-  program: ATA,
-  accounts: [payer, associatedTokenAddress(USER, mint), USER, mint, SYSTEM, TOKEN],
-  data: [1],
-});
-const routerIx = (program = JUPITER): Ix => ({
-  program,
-  accounts: [USER, loaded(0), loaded(1), loaded(2)],
-  data: [9, 9, 9],
-});
-const wrapIx = (lamports: bigint, to = associatedTokenAddress(USER, WSOL)): Ix => ({
-  program: SYSTEM,
-  accounts: [USER, to],
-  data: [...le(2n, 4), ...le(lamports, 8)],
-});
-const syncIx: Ix = { program: TOKEN, accounts: [associatedTokenAddress(USER, WSOL)], data: [17] };
-const closeIx = (destination = USER): Ix => ({
-  program: TOKEN,
-  accounts: [associatedTokenAddress(USER, WSOL), destination, USER],
-  data: [9],
-});
 
 const swapRequest = (payload: string, details: Record<string, unknown> = {}) =>
   checkSolanaRequest(payload, {

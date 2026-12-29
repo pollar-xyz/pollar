@@ -127,7 +127,11 @@ async function stellarWalletsKit() {
   assert.equal(warnings.length, 1, 'the same call again warns about nothing');
 }
 
-function fakeSolanaWallet(name, addresses) {
+/**
+ * `signs` picks what the wallet can sign a login with: `'signIn'` (native Sign In With Solana), `'signMessage'`
+ * or neither.
+ */
+function fakeSolanaWallet(name, addresses, signs = []) {
   const account = (address) => ({ address, publicKey: new Uint8Array(32), chains: ['solana:devnet'], features: [] });
   const wallet = {
     version: '1.0.0',
@@ -136,6 +140,8 @@ function fakeSolanaWallet(name, addresses) {
     chains: ['solana:devnet'],
     accounts: [],
     signedWith: [],
+    signIns: [],
+    messages: [],
     switchTo(address) {
       wallet.accounts = [account(address)];
     },
@@ -154,6 +160,32 @@ function fakeSolanaWallet(name, addresses) {
           return [{ signedTransaction: transaction }];
         },
       },
+      ...(signs.includes('signIn') && {
+        'solana:signIn': {
+          version: '1.0.0',
+          signIn: async (input) => {
+            wallet.signIns.push(input);
+            wallet.accounts = addresses.map(account);
+            return [
+              {
+                account: wallet.accounts[0],
+                signedMessage: new Uint8Array([1, 2, 3]),
+                signature: new Uint8Array([4, 5, 6]),
+                signatureType: 'ed25519',
+              },
+            ];
+          },
+        },
+      }),
+      ...(signs.includes('signMessage') && {
+        'solana:signMessage': {
+          version: '1.0.0',
+          signMessage: async ({ account: signer, message }) => {
+            wallet.messages.push({ address: signer.address, text: new TextDecoder().decode(message) });
+            return [{ signedMessage: message, signature: new Uint8Array([7, 8, 9]) }];
+          },
+        },
+      }),
     },
   };
   return wallet;
@@ -197,12 +229,70 @@ async function solanaWalletStandard() {
   // A wallet that lists nothing (locked) keeps the connected account.
   phantom.accounts = [];
   assert.equal(await adapter.getPublicKey(), 'SoL9');
+
+  // Sign In With Solana, the input the server issues for a wallet login.
+  const input = {
+    domain: 'app.example',
+    statement: 'Sign in to Example.',
+    uri: 'https://app.example',
+    version: '1',
+    chainId: 'devnet',
+    nonce: 'n0nce123',
+    issuedAt: '2026-12-29T00:00:00.000Z',
+    resources: ['https://app.example/terms'],
+  };
+
+  // A wallet with `solana:signIn` signs the input itself, and the bytes come back as plain arrays.
+  const native = fakeSolanaWallet('Native', ['SoLnative'], ['signIn', 'signMessage']);
+  const nativeAdapter = new SolanaWalletStandardAdapter(native, 'solana:Native', { label: 'Native' });
+  assert.equal(nativeAdapter.supportsSignIn, true);
+  const signedIn = await nativeAdapter.signIn(input);
+  assert.deepEqual(native.signIns, [input], 'the wallet got the input as issued');
+  assert.deepEqual(native.messages, [], 'and no message was signed beside it');
+  assert.equal(signedIn.account.address, 'SoLnative');
+  assert.deepEqual([...signedIn.signedMessage], [1, 2, 3]);
+  assert.deepEqual([...signedIn.signature], [4, 5, 6]);
+  assert.equal(signedIn.signatureType, 'ed25519');
+  assert.equal(await nativeAdapter.getPublicKey(), 'SoLnative', 'the account that signed in is the connected one');
+
+  // A wallet with only `solana:signMessage` signs the same sign-in as its message text, to the letter.
+  const plain = fakeSolanaWallet('Plain', ['SoLplain'], ['signMessage']);
+  const plainAdapter = new SolanaWalletStandardAdapter(plain, 'solana:Plain', { label: 'Plain' });
+  assert.equal(plainAdapter.supportsSignIn, false);
+  await plainAdapter.connect();
+  const fallback = await plainAdapter.signIn(input);
+  const text = [
+    'app.example wants you to sign in with your Solana account:',
+    'SoLplain',
+    '',
+    'Sign in to Example.',
+    '',
+    'URI: https://app.example',
+    'Version: 1',
+    'Chain ID: devnet',
+    'Nonce: n0nce123',
+    'Issued At: 2026-12-29T00:00:00.000Z',
+    'Resources:',
+    '- https://app.example/terms',
+  ].join('\n');
+  assert.deepEqual(plain.messages, [{ address: 'SoLplain', text }]);
+  assert.equal(new TextDecoder().decode(fallback.signedMessage), text, 'the signed message is that text');
+  assert.deepEqual([...fallback.signature], [7, 8, 9]);
+  assert.equal(fallback.account.address, 'SoLplain');
+
+  // A wallet with neither cannot sign a login: it throws, and says which feature is missing.
+  const mute = fakeSolanaWallet('Mute', ['SoLmute']);
+  const muteAdapter = new SolanaWalletStandardAdapter(mute, 'solana:Mute', { label: 'Mute' });
+  await muteAdapter.connect();
+  await assert.rejects(() => muteAdapter.signIn(input), /does not support solana:signMessage/);
 }
 
 (async () => {
   await stellarWalletsKit();
   await solanaWalletStandard();
-  console.log('wallet adapters: the kit adapter names the network and its own address; the Solana one follows the wallet.');
+  console.log(
+    'wallet adapters: the kit adapter names the network and its own address; the Solana one follows the wallet and signs in natively, by message, or not at all.',
+  );
 })().catch((err) => {
   console.error(err);
   process.exit(1);
