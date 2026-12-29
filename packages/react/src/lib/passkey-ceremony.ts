@@ -120,15 +120,16 @@ export const browserRecoveryPasskey: RecoveryPasskeyCeremony = {
       transports: response.response.transports ?? [],
     };
   },
-  async get({ challenge, allowCredentials }) {
+  async get({ challenge, allowCredentials, userVerification }) {
     const rpId = window.location.hostname;
     const response = await startAuthentication({
       optionsJSON: {
         challenge,
         rpId,
         allowCredentials: allowCredentials.map((id) => ({ id, type: 'public-key' as const })),
-        // Not 'required': a passkey registered on a device without a screen lock could not recover the wallet.
-        userVerification: 'preferred',
+        // A signature asks for 'required': sdk-api refuses one whose authenticator did not verify the
+        // user. A recovery asks for nothing, or a passkey of a device with no screen lock could not recover.
+        userVerification: userVerification ?? 'preferred',
       },
     });
     return {

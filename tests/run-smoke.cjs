@@ -39,6 +39,7 @@ const STEPS = [
   ['node', 'tests/smoke-kyc-modal.cjs'],
   ['node', 'tests/smoke-email-code-input.cjs'],
   ['node', 'tests/smoke-login-modal.cjs'],
+  ['node', 'tests/smoke-passkey.cjs'],
   ['node', 'tests/smoke-rn-kyc.cjs'],
   ['node', 'tests/smoke-rn-adapters.cjs'],
   ['node', 'tests/smoke-wallet-adapters.cjs'],

@@ -52,7 +52,7 @@ first file that fails. It runs, in order: `smoke-keys`, `smoke-client`, `smoke-a
 `smoke-lifecycle` (with `--expose-gc`), `smoke-invariants`, `smoke-cross-document`,
 `smoke-react`, `smoke-card-secrets`, `smoke-card-stage`, `smoke-registration-fix`, `smoke-provider-registration`,
 `smoke-form-fields`, `smoke-kyc`, `smoke-kyc-modal`, `smoke-email-code-input`, `smoke-login-modal`,
-`smoke-rn-kyc`, `smoke-rn-adapters`, `smoke-wallet-adapters`, `smoke-rn-ramp`, `smoke-rn-modal-options`, `smoke-ramp-chain-types`,
+`smoke-passkey`, `smoke-rn-kyc`, `smoke-rn-adapters`, `smoke-wallet-adapters`, `smoke-rn-ramp`, `smoke-rn-modal-options`, `smoke-ramp-chain-types`,
 `smoke-ramp-client`, `smoke-ramp-stellar-signing`, `smoke-ramp-widget`,
 `smoke-modal-options`, `smoke-host-modal-portal`, `smoke-modal-keyboard`, `smoke-modal-details`,
 `smoke-clipboard-explorer`,
@@ -496,6 +496,20 @@ expired one and an address locked after too many wrong codes, the boxes are
 emptied and the reason is shown in English, Spanish and Portuguese. A failure
 with no backend code (a wallet challenge the server did not issue) reads in
 the modal's language too.
+
+#### `smoke-passkey.cjs`
+
+Passkeys in the browser, over a software authenticator behind
+`navigator.credentials` that verifies the user only when it is told to, as a real
+one may:
+
+- The ceremonies: a signature requires the user verified and a wallet recovery
+  only prefers it, with the domain, challenge and passkeys each one sends
+- A signature in English, Spanish and Portuguese: the review, the click, then the
+  passkey; closing it sends nothing
+- The sign-in, and the ways-to-sign-in modal: add, remove, turn signing on and
+  off, and get out after losing the passkey
+- The receive modal on mainnet of a user with one passkey and no other way in
 
 ### Ramps
 
