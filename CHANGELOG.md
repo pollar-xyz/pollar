@@ -101,6 +101,20 @@
 >   set-up, a bridge and a custody migration wait 30 to 90 seconds for their
 >   answer, where they failed at 10.
 
+- **A wallet login started before `logout()` finishes keeps its wallet and its
+  session.** Apps fire `logout()` without awaiting it and offer the login at
+  once (the login modal and the wallet button of `@pollar/react` do). The
+  registered adapters are one instance per wallet and the device key is one per
+  origin, so the logout, when its revoke came back, disconnected the adapter
+  the new login was signing with (`WALLET_CONNECT_FAILED`, or a session that
+  could not sign), dropped the adapter and the stored wallet type the login had
+  just saved, so `getWalletType()` read `null` and the wallet was not restored
+  after a reload, and rotated the key the new session was bound to, which ended
+  it on its next request. A logout now leaves the adapter and the key alone
+  while a login it did not abort is running or has landed, the new session
+  writes its wallet type again, and a session that lands while the old row is
+  being removed stays `authenticated`. A logout with no login behind it
+  disconnects the provider and rotates the key as before.
 - **Eight calls the server answers slowly are no longer cut at 10 seconds, and
   the card and custody-migration modals read what happened after a request
   with no answer.** `issueCard`, `submitCardKyc`, the card secrets read behind

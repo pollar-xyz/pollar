@@ -746,6 +746,12 @@ export class PollarClient {
   private _storageDegradeListeners = new Set<OnStorageDegrade>();
 
   private _walletAdapter: WalletAdapter | null = null;
+  /**
+   * Which login stored `_walletAdapter` and under which id, so a clear that
+   * belongs to an older logout leaves the adapter of the login that overtook it,
+   * and that login's session can write the wallet-type row again.
+   */
+  private _walletAdapterOwner: { login: AbortSignal | null; id: WalletId } | null = null;
   /** Registered wallet adapters, keyed by id. Seeded with the built-in
    *  Freighter/Albedo, then any `config.walletAdapters` (override by `type`). */
   private readonly _walletAdapters = new Map<WalletId, WalletAdapter>();
@@ -2597,6 +2603,9 @@ export class PollarClient {
    * remains unused until its natural expiry. The in-flight access token
    * stays valid until its own TTL elapses (<=10 min for DPoP-bound tokens).
    *
+   * A login the app begins before this logout finishes is left whole: its wallet
+   * adapter is not disconnected and the device key it binds to is not rotated.
+   *
    * Pass `everywhere: true` to revoke every active session for this user
    * across all devices.
    */
@@ -2637,6 +2646,10 @@ export class PollarClient {
     const adapter = this._walletAdapter;
     const superseded = (): boolean =>
       this._destroyed || (this._sessionGeneration !== gen && (this._session !== null || this._loginController !== null));
+    // This logout dropped its own login controller above, so one present from here on is a login the app began
+    // after it. Registered adapters are one instance per type and the key is the device's: that login may be
+    // connected through the same adapter and already bound to the same key, so neither is touched under it.
+    const overtaken = (): boolean => this._loginController !== null && !this._loginController.signal.aborted;
 
     const accessToken = this._session?.token?.accessToken;
     if (accessToken) {
@@ -2679,7 +2692,7 @@ export class PollarClient {
     // in the user-initiated logout path - not inside `_clearSession()`, which
     // also runs on transient refresh/resume failures where the provider session
     // must survive. Best-effort: a disconnect failure must not block the clear.
-    if (adapter) {
+    if (adapter && !overtaken()) {
       try {
         await adapter.disconnect();
       } catch (err) {
@@ -2723,6 +2736,10 @@ export class PollarClient {
     // storage pointing at a `cnf.jkt` that no longer exists locally, and get
     // cleared on its next restore with its refresh token still valid.
     if (!droppedOwnRow) return;
+    if (overtaken() || this._session !== null) {
+      this._log.info('[PollarClient] Logout overtaken by a newer login; the device key is kept for it');
+      return;
+    }
     try {
       await this._keyManager.reset();
     } catch (err) {
@@ -6947,6 +6964,7 @@ export class PollarClient {
         // aborted, so the happy path is unchanged.
         if (signal.aborted) return;
         this._walletAdapter = adapter;
+        this._walletAdapterOwner = { login: signal, id };
         try {
           await writeWalletType(this._storage, this.apiKeyHash, id);
         } catch (err) {
@@ -7094,8 +7112,10 @@ export class PollarClient {
         // (e.g. the consumer dropped the kit-adapter package), the session stays
         // valid; signing stays unavailable until the user reconnects the wallet.
         const restored = this._walletAdapters.get(storedType);
-        if (restored) this._walletAdapter = restored;
-        else this._log.warn('[PollarClient] No registered wallet adapter for stored id', { id: storedType });
+        if (restored) {
+          this._walletAdapter = restored;
+          this._walletAdapterOwner = { login: null, id: storedType };
+        } else this._log.warn('[PollarClient] No registered wallet adapter for stored id', { id: storedType });
       }
 
       // Cross-tab token rotation of the SAME already-verified session: another
@@ -7368,6 +7388,16 @@ export class PollarClient {
     // fixing getWalletType()/signing reporting a stale wallet after a switch.
     if (persisted.wallet.type !== 'external') {
       this._walletAdapter = null;
+      this._walletAdapterOwner = null;
+    } else if (this._walletAdapter && this._walletAdapterOwner) {
+      // The clear of a logout this login overtook removes the wallet-type row together with the old session's.
+      // Queued behind that removal, the row is written again.
+      const id = this._walletAdapterOwner.id;
+      this._persistQueue = this._persistQueue
+        .then(async () => {
+          if (!this._destroyed && this._sessionGeneration === gen) await writeWalletType(this._storage, this.apiKeyHash, id);
+        })
+        .catch((err: unknown) => this._log.warn('[PollarClient] Could not persist wallet type', err));
     }
     // Account switch without a logout (login-over-login) bypasses _clearSession,
     // so reset the read/tx stores here too - otherwise the previous user's
@@ -7423,7 +7453,14 @@ export class PollarClient {
     this._refreshRetryAt = 0;
     this._session = null;
     this._profile = null;
-    this._walletAdapter = null;
+    // A login that began after the logout this clear belongs to keeps the adapter it stored.
+    const newer = this._loginController;
+    const newerLoginAdapter =
+      newer !== null && newer !== loginAtStart && !newer.signal.aborted && this._walletAdapterOwner?.login === newer.signal;
+    if (!newerLoginAdapter) {
+      this._walletAdapter = null;
+      this._walletAdapterOwner = null;
+    }
     // The DPoP keypair deliberately SURVIVES this teardown. It is device-scoped,
     // not session-scoped: nothing about a dropped session invalidates the key,
     // and `_clearSession` also runs on failure paths (a rejected resume, a
@@ -7458,10 +7495,13 @@ export class PollarClient {
     // state from its first step on. Callers such as a login modal's retry fire
     // `logout()` and begin a login without awaiting, and `idle` here would land
     // over that login's step. `authenticated` is the cleared session's own
-    // state, so it is replaced either way.
+    // state, so it is replaced either way, unless a session is held: this clear
+    // dropped its own, so one held now landed while the row was being removed.
     const login = this._loginController;
     const loginBegan = login !== null && login !== loginAtStart && !login.signal.aborted;
-    if (!loginBegan || this._authState.step === 'authenticated') this._setAuthState({ step: 'idle' });
+    if (this._session === null && (!loginBegan || this._authState.step === 'authenticated')) {
+      this._setAuthState({ step: 'idle' });
+    }
     // Only now tell the same-document siblings, and only if we actually dropped
     // the shared row. They never see the `storage` event that removal emits -
     // browsers fire it at OTHER documents only - so a second instance in this
