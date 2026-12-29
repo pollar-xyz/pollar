@@ -98,10 +98,9 @@ const EN = {
     revoke: 'Revoke session',
   },
   kyc: {
-    title: 'Identity verification · Preview',
-    preview:
-      'Identity verification is a preview in this demo. No documents are collected and no verification status is changed.',
-    providers: 'Providers may request their own verification during a ramp transaction.',
+    title: 'Identity verification',
+    intro: 'Verify your identity to use what this app asks it for.',
+    start: 'Verify my identity',
   },
   swap: {
     title: 'Swap',
@@ -304,10 +303,9 @@ export const FEATURE_COPY: Record<PollarLanguage, typeof EN> = {
       revoke: 'Revocar sesión',
     },
     kyc: {
-      title: 'Verificación de identidad · Vista previa',
-      preview:
-        'La verificación de identidad es una vista previa en esta demo. No se recopilan documentos y no cambia ningún estado de verificación.',
-      providers: 'Los proveedores pueden pedir su propia verificación durante una transacción de rampa.',
+      title: 'Verificación de identidad',
+      intro: 'Verifica tu identidad para usar lo que esta app requiere con ella.',
+      start: 'Verificar mi identidad',
     },
     swap: {
       title: 'Intercambio',
@@ -506,10 +504,9 @@ export const FEATURE_COPY: Record<PollarLanguage, typeof EN> = {
       revoke: 'Revogar sessão',
     },
     kyc: {
-      title: 'Verificação de identidade · Prévia',
-      preview:
-        'A verificação de identidade é uma prévia nesta demo. Nenhum documento é coletado e nenhum status de verificação é alterado.',
-      providers: 'Os provedores podem pedir a própria verificação durante uma transação de rampa.',
+      title: 'Verificação de identidade',
+      intro: 'Verifique sua identidade para usar o que este app exige com ela.',
+      start: 'Verificar minha identidade',
     },
     swap: {
       title: 'Troca',

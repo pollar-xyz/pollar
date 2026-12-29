@@ -10,6 +10,7 @@ import {
   type SendModalOptions,
   type SwapModalOptions,
 } from './FeaturePanel';
+import { AppKycFlow } from './kyc-modal/AppKycFlow';
 import { ActionButton } from './native-ui';
 import { useSurfaceColors } from './layout';
 import { useModalLanguage } from '../language';
@@ -20,13 +21,16 @@ export interface FeatureModalProps {
   onClose: () => void;
   visible?: boolean;
 }
+type FeatureSheetProps = FeatureModalProps & { feature: FeatureName | null; initial?: FeatureInitial | undefined };
+
 /** Shared native modal chrome used by both provider openers and standalone components. */
-export function FeatureModal({
-  feature,
-  visible = true,
-  onClose,
-  initial,
-}: FeatureModalProps & { feature: FeatureName | null; initial?: FeatureInitial | undefined }) {
+export function FeatureModal(props: FeatureSheetProps) {
+  // The KYC flow brings its own overlay: inside the sheet it would open over the panel that only starts it.
+  if (props.feature === 'kyc') return props.visible === false ? null : <AppKycFlow onClose={props.onClose} />;
+  return <FeatureSheet {...props} />;
+}
+
+function FeatureSheet({ feature, visible = true, onClose, initial }: FeatureSheetProps) {
   const c = useSurfaceColors();
   const copy = FEATURE_COPY[useModalLanguage()];
   const { track, declineOnClose } = useDeclineOnClose();

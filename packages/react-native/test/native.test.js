@@ -12,7 +12,7 @@ import { TxReview } from '../src/components/tx-review/TxReview';
 import { LoginModal } from '../src/components/login-modal/LoginModal';
 import { LoginModalTemplate } from '../src/components/login-modal/LoginModalUI';
 import { ActionButton, ActionState, useAction } from '../src/components/native-ui';
-import { ReceiveModal } from '../src/components/FeatureModal';
+import { FeatureModal, ReceiveModal } from '../src/components/FeatureModal';
 import { WalletButton } from '../src/components/wallet-button/WalletButton';
 import { SendPanel } from '../src/components/FeaturePanel';
 import { CosignModal } from '../src/components/cosign-modal/CosignModal';
@@ -778,15 +778,44 @@ test('action lock blocks duplicate presses before rerender and allows retry afte
   expect(request).toHaveBeenCalledTimes(2);
   await act(async () => reject(new Error('Done')));
 });
-test('the kyc feature panel has no approval action', async () => {
-  const view = render(
-    <PollarProvider config={(fakeClient(), { apiKey: 'test' })} appConfig={config}>
+test("the kyc feature panel opens the app's KYC flow, and asks for a session first", async () => {
+  const client = fakeClient();
+  client.getAppRequirements = jest.fn(async () => ({ steps: [], next: null, completed: 0, total: 0 }));
+  const signedOut = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
       <FeaturePanel feature="kyc" />
     </PollarProvider>,
   );
-  await waitFor(() => expect(view.getByText('Identity verification · Preview')).toBeTruthy());
-  expect(view.queryByText('Start Verification')).toBeNull();
-  expect(view.queryByText('Verification Complete')).toBeNull();
+  expect(signedOut.queryByText('Verify my identity')).toBeNull();
+  expect(signedOut.getByText('Sign in')).toBeTruthy();
+  await signedOut.unmountAsync();
+
+  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 'kyc' } };
+  const view = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <FeaturePanel feature="kyc" />
+    </PollarProvider>,
+  );
+  expect(view.getByText('Identity verification')).toBeTruthy();
+  expect(view.queryByText(/preview/i)).toBeNull();
+  expect(client.getAppRequirements).not.toHaveBeenCalled();
+  await act(async () => fireEvent.press(view.getByText('Verify my identity')));
+  await waitFor(() => expect(client.getAppRequirements).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(client.getKycProviders).toHaveBeenCalled());
+  await view.unmountAsync();
+});
+test('the kyc feature modal is the flow itself, not a sheet with the flow over it', async () => {
+  const client = fakeClient();
+  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 'kyc' } };
+  client.getAppRequirements = jest.fn(async () => ({ steps: [], next: null, completed: 0, total: 0 }));
+  const view = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <FeatureModal feature="kyc" onClose={() => {}} />
+    </PollarProvider>,
+  );
+  await waitFor(() => expect(client.getAppRequirements).toHaveBeenCalledTimes(1));
+  expect(view.queryByText('Verify my identity')).toBeNull();
+  await view.unmountAsync();
 });
 test('email code remains actionable after the core enters entering_code', async () => {
   const client = fakeClient();

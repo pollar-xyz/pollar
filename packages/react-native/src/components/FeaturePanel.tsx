@@ -895,12 +895,13 @@ export function SessionsPanel() {
     </Card>
   );
 }
-function KycPreview() {
+function KycPanel() {
+  const p = usePollar();
   const copy = FEATURE_COPY[useModalLanguage()];
   return (
     <Card title={copy.kyc.title}>
-      <Label>{copy.kyc.preview}</Label>
-      <Label>{copy.kyc.providers}</Label>
+      <Label>{copy.kyc.intro}</Label>
+      <ActionButton title={copy.kyc.start} onPress={() => p.openKycModal()} />
     </Card>
   );
 }
@@ -2015,7 +2016,7 @@ const panels: Record<FeatureName, React.ComponentType<{ initial?: never }>> = {
   assets: AssetsPanel,
   history: HistoryPanel,
   sessions: SessionsPanel,
-  kyc: KycPreview,
+  kyc: KycPanel,
   ramp: RampPanel,
   swap: SwapPanel,
   earn: EarnPanel,
@@ -2034,7 +2035,7 @@ export function FeaturePanel({ feature, initial }: { feature: FeatureName; initi
       </Card>
     );
   if (p.configStatus === 'loading') return <Label>{copy.gate.loading}</Label>;
-  if (!p.verified && feature !== 'authentication' && feature !== 'kyc')
+  if (!p.verified && feature !== 'authentication')
     return (
       <Card title={copy.gate.connectTitle}>
         <Label>{p.isAuthenticated ? copy.gate.verifying : copy.gate.signInPrompt}</Label>

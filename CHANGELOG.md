@@ -104,6 +104,14 @@
 >   set-up, a bridge and a custody migration wait 30 to 90 seconds for their
 >   answer, where they failed at 10.
 
+- **`<FeaturePanel feature="kyc" />` in React Native opens the KYC flow.** It
+  rendered a card that called identity verification "a preview in this demo"
+  and did nothing. It is now a panel with a title, one line and "Verify my
+  identity", which opens the flow `openKycModal()` opens; like the other
+  panels it asks for a session first, where the placeholder showed signed
+  out. `<FeatureModal feature="kyc">` renders the flow itself, where it showed
+  the placeholder in a sheet. The three texts change in English, Spanish and
+  Portuguese.
 - **React Native stops a Stellar wallet that is still being created, or whose
   creation failed, before the server does.** The send panel, the receive panel
   and the wallet button of `@pollar/react-native` held back only a wallet
