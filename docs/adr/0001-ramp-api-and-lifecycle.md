@@ -1,6 +1,6 @@
 # ADR 0001: Ramp API, adapter contract, and transaction lifecycle
 
-- **Status:** Proposed — not a description of released functionality.
+- **Status:** Historical. The proposal the v3 ramp orders API grew from; it is kept as the record of that reasoning and does not describe the released API. For what ships, read `packages/core/README.md` (Ramps) and `docs/development/custom-ramp-adapters.md`.
 - **Date:** 2026-09-28. **Owner:** Developer A.
 - **Reviewers:** Developer B and DevOps; reviews pending.
 - **Decision inputs:** completed DEV-5 audit, informed by DEV-3 product requirements. Early findings support drafting; final agreement requires the completed audit.

@@ -1,6 +1,6 @@
 # DEV-8 — Generic Ramp Adapter and User Experience Design
 
-- **Status:** Proposed — written design only; not a released feature or accepted implementation specification.
+- **Status:** Historical. A design written before the v3 ramp orders API; it is kept as the record of that reasoning and does not describe the released widget or adapter contract. For what ships, read `packages/react/README.md` (RampWidget) and `docs/development/custom-ramp-adapters.md`.
 - **Date:** 2026-09-29.
 - **Audience:** adapter contributors, backend and frontend developers, and operations reviewers.
 - **Tracking:** [DEV-8](https://plane.pollar.dev/pollar-dev/browse/DEV-8/).
