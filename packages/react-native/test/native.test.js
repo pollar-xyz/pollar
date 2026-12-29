@@ -1388,3 +1388,29 @@ test('the sign-in methods turn signing with a passkey on, and an app that needs 
   expect(view.getByText('Go back to signing with a click')).toBeTruthy();
   await view.unmountAsync();
 });
+
+test.each([
+  [true, 'Confirm with passkey', 'Confirm'],
+  [undefined, 'Confirm', 'Confirm with passkey'],
+])('a signature that takes a passkey (%s) says "%s"', async (passkey, label, other) => {
+  const client = fakeClient();
+  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
+  const confirm = jest.fn();
+  const pending = { id: 'c1', kind: 'sign_message', network: 'STELLAR', message: 'hello', passkey, confirm, reject: jest.fn() };
+  client.getPendingConfirmations = () => [pending];
+  client.onConfirmationRequest = jest.fn((cb) => {
+    cb([pending]);
+    return () => undefined;
+  });
+  PollarClient.mockImplementation(() => client);
+  const view = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <></>
+    </PollarProvider>,
+  );
+  await waitFor(() => expect(view.getByText(label)).toBeTruthy());
+  expect(view.queryByText(other)).toBeNull();
+  await act(async () => fireEvent.press(view.getByText(label)));
+  expect(confirm).toHaveBeenCalledTimes(1);
+  await view.unmountAsync();
+});

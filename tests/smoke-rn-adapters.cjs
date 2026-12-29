@@ -188,12 +188,19 @@ async function checkPasskey(mod, label) {
   const signed = await recoveryPasskey.get({ challenge: 'ch', allowCredentials: ['c1'], userVerification: 'required' });
   assert.deepEqual(signed, { credentialId: 'c1', authenticatorData: 'ad', clientDataJson: 'cd', signature: 'sg' }, label);
   assert.deepEqual(calls.at(-1)[1].allowCredentials, [{ id: 'c1', type: 'public-key' }], label);
+  assert.equal(calls.at(-1)[1].userVerification, 'required', `${label}: a signature verifies the user`);
+  await recoveryPasskey.get({ challenge: 'ch', allowCredentials: ['c1'] });
+  assert.equal(calls.at(-1)[1].userVerification, 'preferred', `${label}: a recovery does not have to`);
   const registered = await recoveryPasskey.create({ challenge: 'ch', userName: 'me' });
   assert.deepEqual(registered.transports, [], `${label}: the library may not name the transports`);
 
   // The library rejects with a plain object; the SDK knows a closed prompt by its WebAuthn name.
   globalThis.__passkey.get = () => Promise.reject({ error: 'UserCancelled', message: 'closed' });
   await assert.rejects(passkey({ challenge: 'ch', mode: 'login' }), { name: 'NotAllowedError' }, label);
+  for (const error of ['NoCredentials', 'TimedOut', 'Aborted']) {
+    globalThis.__passkey.get = () => Promise.reject({ error, message: 'closed' });
+    await assert.rejects(recoveryPasskey.get({ challenge: 'ch', allowCredentials: [] }), { name: 'NotAllowedError' }, label);
+  }
   globalThis.__passkey.get = () => Promise.reject({ error: 'BadConfiguration', message: 'no assetlinks' });
   await assert.rejects(
     passkey({ challenge: 'ch', mode: 'login' }),
