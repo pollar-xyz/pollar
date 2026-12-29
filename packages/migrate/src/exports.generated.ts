@@ -28,6 +28,7 @@ export const TARGET_EXPORTS: Record<string, readonly string[]> = {
     'BridgeTransferStatus',
     'BuildOutcome',
     'BuildProofArgs',
+    'CUSTODY_MIGRATION_IN_PROGRESS_CODE',
     'CardBalance',
     'CardDepositAddress',
     'CardFunding',
@@ -72,6 +73,7 @@ export const TARGET_EXPORTS: Record<string, readonly string[]> = {
     'CosignVerification',
     'CustodyMigrationChain',
     'CustodyMigrationState',
+    'CustodyMoveOutcome',
     'DistributionClaimBody',
     'DistributionClaimContent',
     'DistributionRule',
@@ -466,6 +468,7 @@ export const TARGET_EXPORTS: Record<string, readonly string[]> = {
     'toBaseUnits',
     'transactionErrorMessage',
     'walletNotReadyReason',
+    'watchCustodyMove',
   ],
   '@pollar/core/ramps': [
     'RAMP_ADAPTER_CONTRACT_VERSION',

@@ -204,9 +204,16 @@
   card there means the issue went through, and when the cards cannot be read
   the modal offers "Check again" in its place, since `POST /cards` takes no
   idempotency key and a repeat issues a second card. In the custody-migration
-  modal the same failure reads the migration state: it closes when the wallets
-  moved, and otherwise says the funds may still be moving, in English, Spanish
-  and Portuguese, where it showed "Request timed out after 10000ms".
+  modal the same failure, and the server's 409
+  `SDK_CUSTODY_MIGRATION_IN_PROGRESS` for a wallet it is already moving, keep
+  "Move my wallets" disabled while the migration state is read every 5
+  seconds: the modal closes when the wallets moved, the button returns with
+  the server's reason when the move failed, and it returns after 3 minutes
+  when the state shows neither. Meanwhile it says the funds may still be
+  moving, in English, Spanish and Portuguese, where it showed "Request timed
+  out after 10000ms". `watchCustodyMove` and
+  `CUSTODY_MIGRATION_IN_PROGRESS_CODE` of `@pollar/core` give an app with its
+  own screen the same wait.
 - **A Stellar swap shows what is sold and the least that arrives, before the
   confirmation and after it.** The swap modal of `@pollar/react` and the swap
   panel of `@pollar/react-native` draw the review from the quote the user
