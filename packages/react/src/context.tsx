@@ -475,34 +475,101 @@ interface PollarProviderProps {
 }
 
 /**
- * Clients built from a `PollarClientConfig`, keyed by that exact config object.
+ * Clients built in a render that has not committed yet.
  *
- * React StrictMode double-invokes the `useState` initializer below on mount and
- * discards the FIRST pass's hook state entirely - the value the component keeps
- * comes from the second pass, and `useRef` carries nothing between the two. So
- * a ref guard cannot see the first construction, and without this map the
- * provider built TWO clients and only ever tore down the one React kept. The
- * orphan outlived the provider, holding a cross-tab `storage` listener, a
- * refresh loop and a live-client registry entry for the life of the page - and
- * two live clients on one API key share a session row and a DPoP keypair, which
- * is exactly the configuration `@pollar/core`'s session teardown has to defend
- * against. (See `tests/smoke-react.cjs`, which renders through jsdom because
- * `react-test-renderer` does not reproduce the double render at all.)
+ * The provider builds its client in a `useState` initializer, and React can run
+ * that initializer and throw the result away: StrictMode double-invokes it in
+ * development, and a child that suspends under a Suspense boundary above the
+ * provider's parent discards the whole first render, then renders again from
+ * scratch with a new props object. A client is live from its constructor (a
+ * cross-tab `storage` listener, a refresh loop, a session resume), and only the
+ * client React keeps is ever torn down by the provider, so every discarded
+ * render used to leave a second live client on the same API key: two clients
+ * share a session row and a DPoP keypair, which is the configuration
+ * `@pollar/core`'s session teardown has to defend against.
  *
- * Both passes receive the same props object - React re-invokes a component's
- * render function in place and reconciles children from the last pass - so
- * keying on the config makes the second pass reuse the first pass's client
- * instead of building another. Weak, so an abandoned config never keeps a
- * client alive; and the entry is dropped as soon as the mount effect claims the
- * client, so a later provider rendered with the same (retained) config object
- * builds its own rather than receiving one this provider is about to destroy.
- *
- * Two providers sharing one config OBJECT still share the client. That is the
- * better outcome of the two - one client per config identity, rather than two
- * fighting over the same session row - and it matches what the SDK already
- * warns about for multiple clients on one API key.
+ * So a client waits here until a mount effect claims it, and a later
+ * initializer whose config is the same takes the waiting one. "The same" is by
+ * content, not identity: `client={{ apiKey }}` is a new object on every render.
+ * One never claimed (the user left while the tree was suspended) is destroyed
+ * after {@link UNCLAIMED_CLIENT_TTL_MS}.
  */
-const clientByConfig = new WeakMap<PollarClientConfig, PollarClient>();
+const pendingClients: Array<{ client: PollarClient; config: PollarClientConfig; expire: ReturnType<typeof setTimeout> }> = [];
+/** Destroyed unclaimed: a render that commits later than that builds another. */
+const expiredClients = new WeakSet<PollarClient>();
+/** How many mounted providers hold each client they built, so two that share one do not destroy it under each other. */
+const clientHolders = new WeakMap<PollarClient, number>();
+const UNCLAIMED_CLIENT_TTL_MS = 5_000;
+
+function isPlainData(value: unknown): boolean {
+  if (value === null || typeof value !== 'object') return typeof value !== 'function';
+  if (Array.isArray(value)) return value.every(isPlainData);
+  const proto: unknown = Object.getPrototypeOf(value);
+  return (proto === Object.prototype || proto === null) && Object.values(value).every(isPlainData);
+}
+
+/**
+ * Whether two configs describe the same client: the same fields, each either
+ * the same reference or equal plain data. A storage, a key manager, a logger, a
+ * `fetch` or a wallet adapter of its own makes a different client, so those
+ * compare by reference.
+ */
+function sameClientConfig(a: PollarClientConfig, b: PollarClientConfig): boolean {
+  if (a === b) return true;
+  const left = a as unknown as Record<string, unknown>;
+  const right = b as unknown as Record<string, unknown>;
+  const keys = Object.keys(left).filter((key) => left[key] !== undefined);
+  if (keys.length !== Object.keys(right).filter((key) => right[key] !== undefined).length) return false;
+  return keys.every((key) => {
+    const x = left[key];
+    const y = right[key];
+    return Object.is(x, y) || (isPlainData(x) && isPlainData(y) && JSON.stringify(x) === JSON.stringify(y));
+  });
+}
+
+function buildClient(config: PollarClientConfig): PollarClient {
+  const waiting = pendingClients.find((entry) => sameClientConfig(entry.config, config));
+  if (waiting) return waiting.client;
+  // The browser passkey ceremonies are the default; a ceremony the consumer passes wins.
+  const client = new PollarClient({
+    ...config,
+    passkey: config.passkey ?? browserPasskeyCeremony,
+    passkeySign: config.passkeySign ?? browserPasskeySigner,
+    recoveryPasskey: config.recoveryPasskey ?? browserRecoveryPasskey,
+  });
+  // A server render never mounts: nothing would claim the client, and the client holds nothing there.
+  if (typeof window === 'undefined') return client;
+  const expire = setTimeout(() => {
+    const at = pendingClients.findIndex((entry) => entry.client === client);
+    if (at >= 0) pendingClients.splice(at, 1);
+    expiredClients.add(client);
+    client.destroy();
+  }, UNCLAIMED_CLIENT_TTL_MS);
+  pendingClients.push({ client, config, expire });
+  return client;
+}
+
+/** Takes the client out of the waiting list for a mounted provider. False when it was destroyed unclaimed. */
+function claimClient(client: PollarClient): boolean {
+  if (expiredClients.has(client)) return false;
+  const at = pendingClients.findIndex((entry) => entry.client === client);
+  if (at >= 0) {
+    clearTimeout(pendingClients[at]!.expire);
+    pendingClients.splice(at, 1);
+  }
+  clientHolders.set(client, (clientHolders.get(client) ?? 0) + 1);
+  return true;
+}
+
+function releaseClient(client: PollarClient): void {
+  const holders = (clientHolders.get(client) ?? 1) - 1;
+  if (holders > 0) {
+    clientHolders.set(client, holders);
+    return;
+  }
+  clientHolders.delete(client);
+  client.destroy();
+}
 
 export function PollarProvider({
   client,
@@ -518,7 +585,7 @@ export function PollarProvider({
   // singleton shared with non-React code). The consumer can override it (e.g. a
   // React Native native provider) via `client.passkey`; `??` keeps an explicit
   // ceremony winning while an absent/undefined one still gets the default.
-  const [pollarClient] = useState<PollarClient>(() => {
+  const [pollarClient, setPollarClient] = useState<PollarClient>(() => {
     if (isPollarClient(client)) {
       client.setPasskeyDefaults({
         passkey: browserPasskeyCeremony,
@@ -527,26 +594,14 @@ export function PollarProvider({
       });
       return client;
     }
-    // Reuse the instance a discarded render pass already built (see
-    // `clientByConfig`) instead of constructing a second one that nothing
-    // would ever tear down.
-    const alreadyBuilt = clientByConfig.get(client);
-    if (alreadyBuilt) return alreadyBuilt;
-    const built = new PollarClient({
-      ...client,
-      passkey: client.passkey ?? browserPasskeyCeremony,
-      passkeySign: client.passkeySign ?? browserPasskeySigner,
-      recoveryPasskey: client.recoveryPasskey ?? browserRecoveryPasskey,
-    });
-    clientByConfig.set(client, built);
-    return built;
+    return buildClient(client);
   });
   // Only a client WE constructed is ours to tear down on unmount; a client the
   // consumer passed in is theirs to manage. Captured once (the useState
   // initializer above made the same decision).
   const ownsClientRef = useRef(!isPollarClient(client));
   const destroyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /** The config this provider built from, until the mount effect claims it. */
+  /** The config this provider built from: `client` is locked at the first render. */
   const builtFromConfigRef = useRef<PollarClientConfig | null>(isPollarClient(client) ? null : client);
 
   // Tear down the client on a real unmount so its cross-tab storage listener,
@@ -554,24 +609,25 @@ export function PollarProvider({
   // provider is keyed (e.g. `key={apiKey}`) and remounts on network change.
   useEffect(() => {
     if (!ownsClientRef.current) return;
-    // Claim the client. Effects run after the double render, so the shared
-    // entry has done its job; dropping it keeps a future provider from being
-    // handed a client this one will destroy on unmount.
-    if (builtFromConfigRef.current) {
-      clientByConfig.delete(builtFromConfigRef.current);
-      builtFromConfigRef.current = null;
-    }
-    // This mount is live again - cancel any teardown scheduled by a prior
-    // (StrictMode dev) unmount before it can destroy the client we still use.
     if (destroyTimerRef.current) {
+      // This mount is live again - cancel the teardown scheduled by a prior
+      // (StrictMode dev) unmount before it can destroy the client we still use.
       clearTimeout(destroyTimerRef.current);
       destroyTimerRef.current = null;
+    } else if (!claimClient(pollarClient)) {
+      // The render that built this client committed after the client was given
+      // up as unclaimed and destroyed (a tree kept hidden, a commit held back).
+      if (builtFromConfigRef.current) setPollarClient(buildClient(builtFromConfigRef.current));
+      return;
     }
     return () => {
       // Defer to a macrotask: React StrictMode unmounts then synchronously
       // remounts in dev, and the remount's effect (above) cancels this before it
       // runs. On a real unmount nothing re-mounts to cancel it, so it fires.
-      destroyTimerRef.current = setTimeout(() => pollarClient.destroy(), 0);
+      destroyTimerRef.current = setTimeout(() => {
+        destroyTimerRef.current = null;
+        releaseClient(pollarClient);
+      }, 0);
     };
   }, [pollarClient]);
   const [networkState, setNetworkState] = useState<NetworkState>(() => pollarClient.getNetworkState());

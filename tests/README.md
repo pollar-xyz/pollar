@@ -50,7 +50,7 @@ first file that fails. It runs, in order: `smoke-keys`, `smoke-client`, `smoke-a
 `smoke-rn-bridge-modal`, `smoke-send-create-account`, `smoke-cosign`,
 `smoke-cosign-third-party`, `smoke-cosign-modal`, `smoke-providers`, `smoke-session-races`, `smoke-resume`,
 `smoke-lifecycle` (with `--expose-gc`), `smoke-invariants`, `smoke-cross-document`,
-`smoke-react`, `smoke-card-secrets`, `smoke-card-stage`, `smoke-registration-fix`, `smoke-provider-registration`,
+`smoke-react`, `smoke-react-suspense`, `smoke-card-secrets`, `smoke-card-stage`, `smoke-registration-fix`, `smoke-provider-registration`,
 `smoke-form-fields`, `smoke-kyc`, `smoke-kyc-modal`, `smoke-email-code-input`, `smoke-login-modal`,
 `smoke-passkey`, `smoke-rn-kyc`, `smoke-rn-adapters`, `smoke-wallet-adapters`, `smoke-rn-ramp`, `smoke-rn-modal-options`, `smoke-ramp-chain-types`,
 `smoke-ramp-client`, `smoke-ramp-stellar-signing`, `smoke-ramp-widget`,
@@ -287,6 +287,20 @@ StrictMode, React keeps one and the other is never destroyed - it outlives the
 provider's unmount holding a `storage` listener, a refresh loop and a registry
 entry. Two live clients on one API key share a session row and a DPoP keypair,
 which is the precondition for every session-teardown bug in `@pollar/core`.
+
+#### `smoke-react-suspense.cjs`
+
+The other way React discards a render: a child suspends under a Suspense
+boundary above the component that renders the provider, with the README's inline
+`client={{ apiKey }}`. Runs on React's development build and then starts itself
+again on the production build, so it uses no `act()`.
+
+- one client, one session resume, one `storage` listener, no "another client"
+  warning; the same under StrictMode
+- two providers with different API keys get a client each, and so do two whose
+  configs differ in a logger
+- a render that never commits leaves no client running: it is destroyed after
+  five seconds
 
 ### Payments, swaps and co-signing
 

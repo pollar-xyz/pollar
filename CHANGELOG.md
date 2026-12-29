@@ -101,6 +101,21 @@
 >   set-up, a bridge and a custody migration wait 30 to 90 seconds for their
 >   answer, where they failed at 10.
 
+- **`<PollarProvider client={{ ... }}>` builds one client when React discards a
+  render.** In `@pollar/react` the provider builds its client while rendering
+  and told a repeated render from a new provider by the identity of the config
+  object, which an inline `client={{ apiKey }}` (the README's form) changes on
+  every render. When a child suspended under a Suspense boundary above the
+  component that renders the provider, React threw the first render away and
+  the second built another client: two clients on one API key, two session
+  resumes racing over one refresh token, and a `storage` listener and a refresh
+  loop nothing ever removed. A client now waits for the provider that mounts
+  with it, a later render whose config has the same fields takes the waiting
+  one (plain values by content; a storage, key manager, logger, `fetch` or
+  adapter by reference), and one no provider mounts with is destroyed after
+  five seconds. Providers with different keys still get a client each, and two
+  that end up on one client no longer destroy it under each other.
+  `@pollar/react-native` builds its client after mount and was not affected.
 - **A wallet login started before `logout()` finishes keeps its wallet and its
   session.** Apps fire `logout()` without awaiting it and offer the login at
   once (the login modal and the wallet button of `@pollar/react` do). The

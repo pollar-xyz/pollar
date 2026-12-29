@@ -30,6 +30,7 @@ const STEPS = [
   ['node', 'tests/smoke-invariants.cjs'],
   ['node', 'tests/smoke-cross-document.cjs'],
   ['node', 'tests/smoke-react.cjs'],
+  ['node', 'tests/smoke-react-suspense.cjs'],
   ['node', 'tests/smoke-card-secrets.cjs'],
   ['node', 'tests/smoke-card-stage.cjs'],
   ['node', 'tests/smoke-registration-fix.cjs'],
