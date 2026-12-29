@@ -28,6 +28,7 @@ export const TARGET_EXPORTS: Record<string, readonly string[]> = {
     'BridgeTransferStatus',
     'BuildOutcome',
     'BuildProofArgs',
+    'CARD_ISSUE_IN_PROGRESS_CODE',
     'CUSTODY_MIGRATION_IN_PROGRESS_CODE',
     'CardBalance',
     'CardDepositAddress',

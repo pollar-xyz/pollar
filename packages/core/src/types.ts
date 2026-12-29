@@ -1218,6 +1218,13 @@ export function isTransientFailure(err: unknown): boolean {
  */
 export const WALLET_NOT_READY_CODE = 'SDK_WALLET_NOT_READY';
 
+/**
+ * The server's code (409) for a card issue whose `idempotencyKey` it already holds with no card yet: the first
+ * request is still at the provider, or it ended without an answer and a card may exist. Read the cards before
+ * issuing under another key.
+ */
+export const CARD_ISSUE_IN_PROGRESS_CODE = 'SDK_CARDS_ISSUE_IN_PROGRESS';
+
 /** The `reason` of that refusal for a wallet whose app funds its wallets itself and has not funded this one. */
 export const WALLET_UNFUNDED_REASON = 'unfunded';
 

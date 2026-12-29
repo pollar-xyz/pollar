@@ -243,6 +243,121 @@ test('an issue that got no answer reads the cards before issuing is offered agai
   await view.unmountAsync();
 });
 
+function issuingClient() {
+  const client = fakeClient();
+  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 'cards' } };
+  client.getCardProviders = jest.fn(async () => [
+    { id: 'issuer', name: 'Card', available: true, fundingAssets: ['USDC'], supports: {} },
+  ]);
+  client.getCardHolder = jest.fn(async () => ({ kycStatus: 'APPROVED' }));
+  client.getCardRequirements = jest.fn(async () => ({ steps: [], next: null, completed: 0, total: 0 }));
+  client.getCardBalance = jest.fn(async () => ({ available: '0', currency: 'USD' }));
+  client.getCardTransactions = jest.fn(async () => ({ transactions: [] }));
+  client.listCardFundings = jest.fn(async () => []);
+  client.getCards = jest.fn(async () => []);
+  return client;
+}
+function CardsProbe() {
+  const p = usePollar();
+  return <ActionButton title="Open cards" onPress={p.openCardModal} />;
+}
+const TRAVEL_CARD = { id: 'card-1', last4: '4242', status: 'ACTIVE', type: 'VIRTUAL', nickname: 'Travel' };
+
+test('a card issue repeats its key after no answer, and a refusal, a success or another name starts a new one', async () => {
+  const { PollarApiError, PollarNetworkError } = jest.requireActual('@pollar/core');
+  const client = issuingClient();
+  let answer = () => {
+    throw new PollarNetworkError('Request timed out after 30000ms');
+  };
+  client.issueCard = jest.fn(async () => answer());
+  const key = (n) => client.issueCard.mock.calls[n][0].idempotencyKey;
+  const view = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <CardsProbe />
+    </PollarProvider>,
+  );
+  await act(async () => fireEvent.press(view.getByText('Open cards')));
+  await waitFor(() => expect(view.getByText('Issue my card')).toBeTruthy());
+  const tap = async (sends) => {
+    await act(async () => fireEvent.press(view.getByText('Issue my card')));
+    await waitFor(() => expect(client.issueCard).toHaveBeenCalledTimes(sends));
+    await waitFor(() => expect(view.getByText('Issue my card')).toBeTruthy());
+  };
+
+  // No answer, twice: one key.
+  await tap(1);
+  await tap(2);
+  expect(key(0)).toMatch(/^issue-/);
+  expect(key(1)).toBe(key(0));
+
+  // Another name is another card.
+  await act(async () => fireEvent.changeText(view.getByPlaceholderText('Everyday card'), 'Travel'));
+  await tap(3);
+  expect(client.issueCard.mock.calls[2][0].nickname).toBe('Travel');
+  expect(key(2)).not.toBe(key(0));
+
+  // A refusal says that key issued nothing: the next issue has its own.
+  answer = () => {
+    throw new PollarApiError('SDK_CARDS_PROVIDER_REJECTED', { httpStatus: 422 });
+  };
+  await tap(4);
+  expect(key(3)).toBe(key(2));
+  await tap(5);
+  expect(key(4)).not.toBe(key(3));
+
+  // An issue that answered, with a read that does not show the card yet: the next one is a new card.
+  answer = () => TRAVEL_CARD;
+  await tap(6);
+  await tap(7);
+  expect(key(6)).not.toBe(key(5));
+  await view.unmountAsync();
+});
+
+test('a card issue the server holds unanswered is read and sent again a bounded number of times, then is a new issue', async () => {
+  const { PollarApiError } = jest.requireActual('@pollar/core');
+  const client = issuingClient();
+  client.issueCard = jest.fn(async () => {
+    throw new PollarApiError('SDK_CARDS_ISSUE_IN_PROGRESS', { httpStatus: 409 });
+  });
+  const key = (n) => client.issueCard.mock.calls[n][0].idempotencyKey;
+  // The 4 s between two sends of the key, run in 20 ms. A plain function: the testing library takes a jest mock
+  // here for fake timers and stops waiting in real time.
+  const realSetTimeout = global.setTimeout;
+  global.setTimeout = (fn, ms, ...rest) => realSetTimeout(fn, ms === 4000 ? 20 : ms, ...rest);
+  const pause = (ms) => act(async () => new Promise((resolve) => realSetTimeout(resolve, ms)));
+  try {
+    const view = await renderAsync(
+      <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+        <CardsProbe />
+      </PollarProvider>,
+    );
+    await act(async () => fireEvent.press(view.getByText('Open cards')));
+    await waitFor(() => expect(view.getByText('Issue my card')).toBeTruthy());
+
+    // No read ever shows a card: the first send and five repeats of its key, then no more.
+    await act(async () => fireEvent.press(view.getByText('Issue my card')));
+    await pause(400);
+    expect(client.issueCard).toHaveBeenCalledTimes(6);
+    expect(new Set(client.issueCard.mock.calls.map(([params]) => params.idempotencyKey)).size).toBe(1);
+    expect(view.getByText(/could not confirm that your card was issued/)).toBeTruthy();
+    expect(view.queryByText(/SDK_CARDS_ISSUE_IN_PROGRESS/)).toBeNull();
+    await pause(200);
+    expect(client.issueCard).toHaveBeenCalledTimes(6);
+
+    // The next tap is a new key; the server holds that one too, and this time the second read shows the card.
+    client.getCards = jest.fn(async () => (client.getCards.mock.calls.length >= 2 ? [TRAVEL_CARD] : []));
+    await act(async () => fireEvent.press(view.getByText('Issue my card')));
+    await pause(200);
+    expect(key(6)).not.toBe(key(0));
+    expect(view.getByText(/4242/)).toBeTruthy();
+    expect(view.queryByText('Issue my card')).toBeNull();
+    expect(client.issueCard).toHaveBeenCalledTimes(8);
+    await view.unmountAsync();
+  } finally {
+    global.setTimeout = realSetTimeout;
+  }
+});
+
 test('a failed read of the card steps is a load error with a retry, and a server without the route has no steps', async () => {
   const failure = (body) => Object.assign(new Error('failed'), { name: 'PollarApiError', code: body.code ?? 'failed', body });
   const client = fakeClient();

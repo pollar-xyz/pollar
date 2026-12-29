@@ -78,6 +78,7 @@ export { RampChain } from './types';
 export { startBackoffPoll } from './lib/backoff-poll';
 export {
   WALLET_NOT_READY_CODE,
+  CARD_ISSUE_IN_PROGRESS_CODE,
   WALLET_FAILED_REASON,
   WALLET_UNFUNDED_REASON,
   isWalletNotReady,

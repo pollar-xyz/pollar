@@ -575,6 +575,7 @@ const assetShown = () => document.querySelector('.pollar-send-asset-selector')?.
     let readFails = false;
     let issues = 0;
     let issued = false;
+    const keys = [];
     const { client } = fixture({
       getCardProviders: async () => [{ id: 'issuer', name: 'Card', available: true, fundingAssets: ['USDC'], supports: {} }],
       getCardHolder: async () => ({ kycStatus: 'APPROVED' }),
@@ -586,8 +587,9 @@ const assetShown = () => document.querySelector('.pollar-send-asset-selector')?.
       getCardBalance: async () => ({ available: '0', currency: 'USD' }),
       getCardTransactions: async () => ({ transactions: [] }),
       listCardFundings: async () => [],
-      issueCard: async () => {
+      issueCard: async (params) => {
         issues++;
+        keys.push(params.idempotencyKey);
         if (issued) cards = [{ id: 'card-1', last4: '4242', status: 'ACTIVE', type: 'VIRTUAL', nickname: 'Travel' }];
         throw cut();
       },
@@ -616,7 +618,97 @@ const assetShown = () => document.querySelector('.pollar-send-asset-selector')?.
     assert.equal(ui.button('Issue my card') ?? null, null);
     assert.match(modal().textContent, /Travel/);
     assert.equal(issues, 2);
+    assert.match(keys[0], /^issue-/);
+    assert.equal(keys[1], keys[0], 'the tap after no answer repeats the key of the first');
     await ui.unmount();
+    client.destroy();
+  }
+
+  // --- Card: one key per card asked for, and an issue the server still holds unanswered ---
+  {
+    const cut = () => Object.assign(new Error('Request timed out after 30000ms'), { code: 'SDK_NETWORK_TIMEOUT' });
+    const refused = (code, httpStatus) =>
+      Object.assign(new Error(code), { name: 'PollarApiError', code, body: { code, httpStatus } });
+    const card = { id: 'card-1', last4: '4242', status: 'ACTIVE', type: 'VIRTUAL', nickname: 'Travel' };
+    let cards = [];
+    let answer = () => {
+      throw cut();
+    };
+    const keys = [];
+    const { client } = fixture({
+      getCardProviders: async () => [{ id: 'issuer', name: 'Card', available: true, fundingAssets: ['USDC'], supports: {} }],
+      getCardHolder: async () => ({ kycStatus: 'APPROVED' }),
+      getCardRequirements: async () => ({ steps: [], next: null, completed: 0, total: 0 }),
+      getCards: async () => cards,
+      getCardBalance: async () => ({ available: '0', currency: 'USD' }),
+      getCardTransactions: async () => ({ transactions: [] }),
+      listCardFundings: async () => [],
+      issueCard: async (params) => {
+        keys.push(params.idempotencyKey);
+        return answer();
+      },
+    });
+    // The 4 s between two sends of a key the server holds unanswered, run in 20 ms.
+    const realSetTimeout = globalThis.setTimeout;
+    globalThis.setTimeout = (fn, ms, ...rest) => realSetTimeout(fn, ms === 4000 ? 20 : ms, ...rest);
+    const pause = (ms) => act(async () => new Promise((r) => realSetTimeout(r, ms)));
+    try {
+      const ui = await mount(client);
+      await ui.open('openCardModal');
+      const modal = () => document.querySelector('.pollar-card-modal');
+
+      // No answer, twice: one key.
+      await ui.click(ui.button('Issue my card'));
+      await ui.click(ui.button('Issue my card'));
+      assert.equal(keys.length, 2);
+      assert.equal(keys[1], keys[0]);
+
+      // A refusal says that key issued nothing: it still went with the key, and the next issue has its own.
+      answer = () => {
+        throw refused('SDK_CARDS_PROVIDER_REJECTED', 422);
+      };
+      await ui.click(ui.button('Issue my card'));
+      assert.equal(keys[2], keys[0]);
+      await ui.click(ui.button('Issue my card'));
+      assert.notEqual(keys[3], keys[0]);
+
+      // An issue that answered, with a read that does not show the card yet: the next one is a new card.
+      answer = () => card;
+      await ui.click(ui.button('Issue my card'));
+      assert.notEqual(keys[4], keys[3], 'the refused issue before it gave up its key');
+      await ui.click(ui.button('Issue my card'));
+      assert.notEqual(keys[5], keys[4], 'a new key after a success');
+
+      // The server holds the key with no card yet and never gets one: the key goes again a bounded number of
+      // times, no failure shows meanwhile, and the next tap is a new issue.
+      answer = () => {
+        throw refused('SDK_CARDS_ISSUE_IN_PROGRESS', 409);
+      };
+      const before = keys.length;
+      await ui.click(ui.button('Issue my card'));
+      assert.match(ui.button('Issu').textContent, /Issuing/, 'still issuing while the key is sent again');
+      assert.equal(modal().querySelector('.pollar-modal-error') ?? null, null, 'not a failure');
+      await pause(400);
+      assert.equal(keys.length, before + 6, 'the first send and five repeats, then no more');
+      assert.equal(new Set(keys.slice(before)).size, 1, 'all with the one key');
+      assert.match(modal().textContent, /could not confirm that your card was issued/);
+      assert.doesNotMatch(modal().textContent, /SDK_CARDS_ISSUE_IN_PROGRESS/);
+      await pause(200);
+      assert.equal(keys.length, before + 6);
+
+      // The next tap is a new key; the server holds that one too, and this time a read shows the card.
+      let reads = 0;
+      client.getCards = async () => (++reads >= 2 ? [card] : []);
+      await ui.click(ui.button('Issue my card'));
+      await pause(200);
+      assert.notEqual(keys[before + 6], keys[before]);
+      assert.match(modal().textContent, /Travel/);
+      assert.equal(ui.button('Issue my card') ?? null, null);
+      assert.equal(keys.length, before + 8, 'nothing is sent once a read shows the card');
+      await ui.unmount();
+    } finally {
+      globalThis.setTimeout = realSetTimeout;
+    }
     client.destroy();
   }
 
@@ -827,7 +919,7 @@ const assetShown = () => document.querySelector('.pollar-send-asset-selector')?.
   }
 
   console.log(
-    'Modal options: send (prefill, fallback, reset, onSuccess once), earn (provider, opportunity, tab, amount, fallback), receive and history (chain, fallback), swap (assets, late catalog, amount), a Stellar swap (both sides in the confirmation and the outcome), Solana earn (network, APY after fees, actions), swap toward Polygon (destination, fees, delivery), card (fund panel, onFunded, an approval that ends on the card, terms without a placeholder link, an issue with no answer, a failed read of the steps), a custody move with no answer or already running (held, read on an interval, failed, moved), earn against an unreadable balance passed.',
+    'Modal options: send (prefill, fallback, reset, onSuccess once), earn (provider, opportunity, tab, amount, fallback), receive and history (chain, fallback), swap (assets, late catalog, amount), a Stellar swap (both sides in the confirmation and the outcome), Solana earn (network, APY after fees, actions), swap toward Polygon (destination, fees, delivery), card (fund panel, onFunded, an approval that ends on the card, terms without a placeholder link, an issue with no answer, one key per card asked for, an issue the server holds unanswered, a failed read of the steps), a custody move with no answer or already running (held, read on an interval, failed, moved), earn against an unreadable balance passed.',
   );
 })().catch((error) => {
   console.error(error);

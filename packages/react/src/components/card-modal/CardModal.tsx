@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  CARD_ISSUE_IN_PROGRESS_CODE,
   isPollarApiError,
   isPollarNetworkError,
   isTransientFailure,
@@ -87,6 +88,18 @@ const FUNDING_INFLIGHT = new Set(['CREATED', 'SENT', 'BURNED', 'ATTESTED', 'MINT
 function newFundingKey(): string {
   return `fund-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
+
+/** Only unique among the user's card issues, which is all the server compares it against; not a secret. */
+function newIssueKey(): string {
+  return `issue-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/**
+ * An issue the server says is still unanswered is sent again with its key this many times, this far apart:
+ * together past the 20s the server gives the provider to answer.
+ */
+const ISSUE_REPEATS = 5;
+const ISSUE_REPEAT_WAIT_MS = 4_000;
 
 /** The states a funding in flight goes through, by its route: the step is the position. */
 const FUNDING_STEPS: Record<CardFunding['route'], string[]> = {
@@ -199,6 +212,9 @@ export function CardModal({ onClose, initial }: CardModalProps) {
   // One key per funding the user means to make: a double click or a retry after
   // a lost response gets that funding back instead of paying twice.
   const fundKey = useRef<string | null>(null);
+  // One key per card the user asks for, kept while that ask may still have issued it and dropped when the
+  // nickname changes: a second tap after a lost response gets that card back instead of a second one.
+  const issueIntent = useRef<{ key: string; nickname: string } | null>(null);
   const [fundChain, setFundChain] = useState<CardFundingChain | null>(initial?.chain ?? null);
   const [fundRoutes, setFundRoutes] = useState<CardFundingRoute[] | null>(null);
   // Until the card loads: whether to open its funding panel then.
@@ -220,6 +236,13 @@ export function CardModal({ onClose, initial }: CardModalProps) {
   // The funding whose payment the device has not approved yet: nothing moves until it does.
   const [unapprovedFundingId, setUnapprovedFundingId] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const revealTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const provider = providers?.[0] ?? null;
@@ -409,18 +432,43 @@ export function CardModal({ onClose, initial }: CardModalProps) {
     run(
       'issue',
       async () => {
-        try {
-          await getClient().issueCard(nickname.trim() ? { nickname: nickname.trim() } : {});
-        } catch (e) {
-          if (!isTransientFailure(e)) throw e;
-          // The route takes no idempotency key, and a request that got no answer may have issued the card:
-          // issuing is offered again only after a read that shows no card.
-          setIssueUnconfirmed(true);
-          const list = await loadCardData();
-          setIssueUnconfirmed(false);
-          if (list.length === 0) throw e;
-          return;
+        const name = nickname.trim();
+        if (issueIntent.current?.nickname !== name) issueIntent.current = { key: newIssueKey(), nickname: name };
+        const { key } = issueIntent.current;
+        for (let repeats = 0; ; repeats++) {
+          try {
+            await getClient().issueCard({ ...(name ? { nickname: name } : {}), idempotencyKey: key });
+            break;
+          } catch (e) {
+            const unanswered = isPollarApiError(e) && e.code === CARD_ISSUE_IN_PROGRESS_CODE;
+            if (!unanswered && !isTransientFailure(e)) {
+              // The server refused, so this key issued nothing: the next issue is a new one.
+              issueIntent.current = null;
+              throw e;
+            }
+            // A request that got no answer, or whose first send has none yet, may have issued the card:
+            // issuing is offered again only after a read that shows no card.
+            setIssueUnconfirmed(true);
+            const list = await loadCardData();
+            setIssueUnconfirmed(false);
+            if (list.length > 0) {
+              issueIntent.current = null;
+              return;
+            }
+            // No answer: the button returns and its next tap sends this key again.
+            if (!unanswered) throw e;
+            // The server holds this key for good once its request ended unanswered, so the same key goes again
+            // only this many times; then a tap is a new issue.
+            if (repeats >= ISSUE_REPEATS) {
+              issueIntent.current = null;
+              if (mounted.current) setError(copy.issueNotConfirmed);
+              return;
+            }
+            await new Promise((resolve) => setTimeout(resolve, ISSUE_REPEAT_WAIT_MS));
+            if (!mounted.current) return;
+          }
         }
+        issueIntent.current = null;
         await loadCardData();
       },
       copy.failed.issue,
