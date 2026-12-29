@@ -107,6 +107,7 @@ import { isStaleCosignCopy } from '../cosign/stale';
 import { defaultKeyManager } from '../keys/factory';
 import type { KeyManager } from '../keys/types';
 import { timeoutController } from '../lib/abort';
+import { settleWithin, TIMED_OUT } from '../lib/settle-within';
 import { hashApiKey } from '../lib/api-key-hash';
 import { networkOfApiKey } from '../lib/api-key-network';
 import { createLogger, type PollarLogger } from '../lib/logger';
@@ -284,6 +285,18 @@ const isClientRuntime = isBrowser || isReactNative;
 
 /** How long the dashboard's confirmation setting and the USD prices are reused. */
 const CONFIRMATION_DATA_TTL_MS = 60_000;
+
+/**
+ * How long the start waits on the app's own storage and key manager, step by
+ * step. Each is an adapter over a native store (localStorage, IndexedDB, a
+ * Keychain) that can stay silent, and `ready()` resolves only after them. The
+ * two reads that only save a rejected first request wait the least; the
+ * session read and the key manager, which decide whether the user is signed
+ * in, wait longer.
+ */
+const OPTIONAL_READ_TIMEOUT_MS = 1_000;
+const SESSION_READ_TIMEOUT_MS = 5_000;
+const KEY_MANAGER_TIMEOUT_MS = 5_000;
 
 type ConfirmationAnswer =
   | { ok: true }
@@ -1072,7 +1085,11 @@ export class PollarClient {
     this._apiKeyHash = await hashApiKey(this.apiKey);
     // Approval consents for grouped ramp steps stored by an older SDK are
     // removed: every co-signed transaction asks for itself.
-    await this._storage.remove(`pollar:${this._apiKeyHash}:cosign-groups`).catch(() => undefined);
+    // Not awaited: nothing below depends on it, and the client must not wait on a store for a cleanup.
+    const consentsKey = `pollar:${this._apiKeyHash}:cosign-groups`;
+    void Promise.resolve()
+      .then(() => this._storage.remove(consentsKey))
+      .catch(() => undefined);
     // `destroy()` can only unhook a listener that is already attached, so a
     // client destroyed during the await above would otherwise leave the handler
     // below wired to `window` for the document's lifetime - a dead client that
@@ -1136,8 +1153,11 @@ export class PollarClient {
     // authenticated request of every page load is a guaranteed 401
     // `use_dpop_nonce` challenge plus a retry.
     try {
-      const storedNonce = await this._storage.get(dpopNonceStorageKey(this._apiKeyHash));
-      if (storedNonce && storedNonce.length <= MAX_DPOP_NONCE) this._dpopNonce = storedNonce;
+      const nonceKey = dpopNonceStorageKey(this._apiKeyHash);
+      const storedNonce = await settleWithin(() => this._storage.get(nonceKey), OPTIONAL_READ_TIMEOUT_MS);
+      if (storedNonce === TIMED_OUT) {
+        this._log.warn(`[PollarClient] Storage did not answer the DPoP nonce read in ${OPTIONAL_READ_TIMEOUT_MS}ms; skipped`);
+      } else if (storedNonce && storedNonce.length <= MAX_DPOP_NONCE) this._dpopNonce = storedNonce;
     } catch (err) {
       this._log.debug('[PollarClient] Could not read the stored DPoP nonce', err);
     }
@@ -1146,8 +1166,11 @@ export class PollarClient {
     // first proof against the raw local clock, so a skewed server costs one
     // rejected request per load before `onResponse` re-learns the offset.
     try {
-      const storedOffset = await this._storage.get(dpopClockOffsetStorageKey(this._apiKeyHash));
-      if (storedOffset !== null) {
+      const offsetKey = dpopClockOffsetStorageKey(this._apiKeyHash);
+      const storedOffset = await settleWithin(() => this._storage.get(offsetKey), OPTIONAL_READ_TIMEOUT_MS);
+      if (storedOffset === TIMED_OUT) {
+        this._log.warn(`[PollarClient] Storage did not answer the clock offset read in ${OPTIONAL_READ_TIMEOUT_MS}ms; skipped`);
+      } else if (storedOffset !== null) {
         const parsed = Number(storedOffset);
         if (Number.isFinite(parsed) && Math.abs(parsed) <= MAX_DPOP_CLOCK_OFFSET_SEC) {
           this._clockOffsetSec = Math.trunc(parsed);
@@ -1159,7 +1182,11 @@ export class PollarClient {
     }
 
     try {
-      await this._keyManager.init();
+      if ((await settleWithin(() => this._keyManager.init(), KEY_MANAGER_TIMEOUT_MS)) === TIMED_OUT) {
+        this._log.warn(
+          `[PollarClient] KeyManager init did not answer in ${KEY_MANAGER_TIMEOUT_MS}ms; starting without waiting for it`,
+        );
+      }
     } catch (err) {
       this._log.warn('[PollarClient] KeyManager init failed; DPoP unavailable for this session', err);
     }
@@ -7023,7 +7050,7 @@ export class PollarClient {
    * `_startProvisioningWatch` is idempotent per session, so arming it here and
    * again from `_doResume` costs nothing.
    */
-  private async _restoreSession(): Promise<void> {
+  private async _restoreSession(lateRead?: { stored: PollarPersistedSession }): Promise<void> {
     if (this._destroyed) return;
     // Capture the pre-restore state so we can tell a genuine restore (cold
     // start, or another user's session) apart from a cross-tab token ROTATION
@@ -7031,13 +7058,37 @@ export class PollarClient {
     const prevState = this._authState;
     const prevSession = this._session;
     let stored: PollarPersistedSession | null;
-    try {
-      stored = await readStorage(this._storage, this.apiKeyHash, this._log);
-    } catch (err) {
-      // A storage that cannot be read says nothing about the session: the one
-      // held in memory stays, and a cold start goes on logged out.
-      this._log.error('[PollarClient] Could not read the session from storage', err);
-      return;
+    if (lateRead) {
+      stored = lateRead.stored;
+    } else {
+      const gen = this._sessionGeneration;
+      const read = readStorage(this._storage, this.apiKeyHash, this._log);
+      let answer: PollarPersistedSession | null | typeof TIMED_OUT;
+      try {
+        answer = await settleWithin(() => read, SESSION_READ_TIMEOUT_MS);
+      } catch (err) {
+        // A storage that cannot be read says nothing about the session: the one
+        // held in memory stays, and a cold start goes on logged out.
+        this._log.error('[PollarClient] Could not read the session from storage', err);
+        return;
+      }
+      if (answer === TIMED_OUT) {
+        this._log.warn(
+          `[PollarClient] Storage did not answer the session read in ${SESSION_READ_TIMEOUT_MS}ms; going on without a session`,
+        );
+        // The read is still out. A session it brings is adopted only into a client nothing happened to meanwhile:
+        // no session, no login begun, no session stored or cleared.
+        void read
+          .then((late) => {
+            const untouched = this._session === null && this._authState.step === 'idle' && this._sessionGeneration === gen;
+            if (!late || this._destroyed || !untouched) return;
+            this._log.info('[PollarClient] The session read answered late; restoring it');
+            return this._restoreSession({ stored: late });
+          })
+          .catch((err: unknown) => this._log.error('[PollarClient] Could not read the session from storage', err));
+        return;
+      }
+      stored = answer;
     }
     if (this._destroyed) return;
     this._session = stored;
@@ -7073,9 +7124,16 @@ export class PollarClient {
       if (this._session.dpopJkt) {
         // A thumbprint that can't be computed (key manager unavailable) reads
         // as null and skips the check - the resume path decides.
-        const readJkt = (): Promise<string | null> => this._keyManager.getThumbprint().catch(() => null);
+        const readJkt = async (): Promise<string | null> => {
+          const jkt = await settleWithin(() => this._keyManager.getThumbprint(), KEY_MANAGER_TIMEOUT_MS).catch(() => null);
+          if (jkt !== TIMED_OUT) return jkt;
+          this._log.warn(`[PollarClient] KeyManager did not answer its thumbprint in ${KEY_MANAGER_TIMEOUT_MS}ms`);
+          return null;
+        };
+        // The key in use stands in for a stored one that could not be read: reading again waits on the same store.
+        const storedKeyUnread = (): boolean => this._keyManager.storedKeyUnread?.() === true;
         let currentJkt = await readJkt();
-        if (currentJkt !== null && currentJkt !== this._session.dpopJkt && this._keyManager.resync) {
+        if (currentJkt !== null && currentJkt !== this._session.dpopJkt && this._keyManager.resync && !storedKeyUnread()) {
           // The cached key may simply be stale: another tab can rotate the
           // shared persisted key (logout -> fresh login) and then write the
           // session this restore is picking up. Re-read persistent storage
@@ -7084,6 +7142,17 @@ export class PollarClient {
           // tab just created.
           this._keyManager.resync();
           currentJkt = await readJkt();
+        }
+        if (currentJkt !== null && currentJkt !== this._session.dpopJkt && storedKeyUnread()) {
+          // The key this session is bound to may be intact in a store that failed or did not answer in time.
+          // Ending the session over that would log the user out for good, so its row stays for the next start
+          // and this one goes on without it.
+          this._log.error(
+            '[PollarClient] The device key could not be read from its store, so the stored session cannot be ' +
+              'used now. It is left in storage: the next start restores it if the key is still there.',
+          );
+          this._session = prevSession;
+          return;
         }
         if (currentJkt !== null && currentJkt !== this._session.dpopJkt) {
           this._log.error(
@@ -7105,7 +7174,9 @@ export class PollarClient {
       // row, so guard on the SESSION type here, not the row's presence.)
       const storedType =
         this._session.wallet?.type === 'external'
-          ? await readWalletType(this._storage, this.apiKeyHash).catch(() => null)
+          ? await settleWithin(() => readWalletType(this._storage, this.apiKeyHash), OPTIONAL_READ_TIMEOUT_MS)
+              .then((type) => (type === TIMED_OUT ? null : type))
+              .catch(() => null)
           : null;
       if (storedType) {
         // Look the adapter up in the registry. If it's no longer registered

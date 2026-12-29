@@ -242,6 +242,13 @@ their peer statically. The factories are still async, but an app that imports
 an adapter without its peer installed fails when it is bundled, not when the
 factory runs: import only the adapters whose peer the app installs.
 
+A custom `KeyManager` can implement the optional `storedKeyUnread()`: return
+`true` while the key in use was generated because the stored one could not be
+read. The client then keeps a session bound to another key in storage for the
+next start, where it removes it. `client.ready()` resolves within about
+twelve seconds on a storage or key manager that never answers, logged out,
+where it never resolved.
+
 A card provider registration waits up to 60 seconds, where it waited 30.
 `issueCard`, `submitCardKyc`, `revealCardSecrets`, `retryRampOrder`,
 `setUpRampWallet` and `bridge` wait up to 30 seconds, `createCardHolder` 60 and

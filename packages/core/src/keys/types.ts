@@ -89,4 +89,13 @@ export interface KeyManager {
    * `KeyManager` implementations remain source-compatible.
    */
   resync?(): void;
+
+  /**
+   * OPTIONAL. True while the key in use was generated because the stored one
+   * could not be read (a store that failed or did not answer), as opposed to a
+   * store that holds none. The stored key may be intact, so `PollarClient`
+   * leaves a session bound to another key in storage for the next start, where
+   * a key that is known to be gone ends that session.
+   */
+  storedKeyUnread?(): boolean;
 }

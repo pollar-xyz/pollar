@@ -101,6 +101,22 @@
 >   set-up, a bridge and a custody migration wait 30 to 90 seconds for their
 >   answer, where they failed at 10.
 
+- **A store that never answers no longer holds the client forever.**
+  `client.ready()` waited on the app's storage and key manager with no limit,
+  so a `localStorage`, Keychain or IndexedDB call that never settled left it
+  pending: no request went out, a login stayed on its first step and nothing
+  was logged. Each step of the start now waits its own time and logs which one
+  ran out: the web key manager's IndexedDB open counts as a failed read after
+  3s or when it is blocked, the two reads that only save a rejected first
+  request (the DPoP nonce and the clock offset) wait 1s, the session read 5s
+  and a key manager's `init()` 5s, and the removal of an old row is not waited
+  for. A session read that answers late is restored if nothing happened
+  meanwhile. A device key that could not be read (a slow or failed store, a
+  locked Keychain) no longer ends the session bound to it: the client starts
+  logged out and leaves the session in storage, and the next start restores it
+  when the key is still there, where the session was removed for good.
+  `KeyManager` gains the optional `storedKeyUnread()`, which the two built-in
+  managers implement.
 - **`<PollarProvider client={{ ... }}>` builds one client when React discards a
   render.** In `@pollar/react` the provider builds its client while rendering
   and told a repeated render from a new provider by the identity of the config

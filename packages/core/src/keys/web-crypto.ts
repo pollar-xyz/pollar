@@ -23,6 +23,13 @@ const DB_NAME = 'pollar-keys';
 const DB_VERSION = 1;
 const STORE_NAME = 'keys';
 
+/**
+ * An open request can stay silent for good (a WebKit database left locked by a
+ * closed tab), and every key operation waits on one. Past this it counts as a
+ * failed read.
+ */
+const OPEN_TIMEOUT_MS = 3_000;
+
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
@@ -30,8 +37,24 @@ function openDb(): Promise<IDBDatabase> {
       return;
     }
     const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onerror = (): void => reject(req.error ?? new Error('[PollarClient:keys] IDB open failed'));
-    req.onsuccess = (): void => resolve(req.result);
+    let gaveUp = false;
+    const giveUp = (reason: string): void => {
+      gaveUp = true;
+      clearTimeout(timer);
+      reject(new Error(`[PollarClient:keys] IDB open ${reason}`));
+    };
+    const timer = setTimeout(() => giveUp(`did not answer in ${OPEN_TIMEOUT_MS}ms`), OPEN_TIMEOUT_MS);
+    req.onblocked = (): void => giveUp('is blocked by another connection');
+    req.onerror = (): void => {
+      clearTimeout(timer);
+      reject(req.error ?? new Error('[PollarClient:keys] IDB open failed'));
+    };
+    req.onsuccess = (): void => {
+      clearTimeout(timer);
+      // Nobody is waiting for a connection that opened after all: left open, it would block a later upgrade.
+      if (gaveUp) req.result.close();
+      else resolve(req.result);
+    };
     req.onupgradeneeded = (): void => {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) {
@@ -110,6 +133,8 @@ export class WebCryptoKeyManager implements KeyManager {
   private keyPair: CryptoKeyPair | null = null;
   private publicJwk: PublicEcJwk | null = null;
   private thumbprint: string | null = null;
+  /** The pair in use stands in for a stored one that could not be read. */
+  private unread = false;
   /**
    * Cached in-flight init. Lets `init()` be called concurrently (or implicitly
    * from `getPublicJwk` / `sign`) without doing the work twice. Cleared on
@@ -192,6 +217,8 @@ export class WebCryptoKeyManager implements KeyManager {
       }
     }
 
+    // Without IndexedDB there is no store, so no stored pair this one could be standing in for.
+    this.unread = readFailed && typeof indexedDB !== 'undefined';
     this.keyPair = pair;
     this.publicJwk = await this._exportPublicJwk(pair.publicKey);
     this.thumbprint = await computeJwkThumbprint(this.publicJwk);
@@ -268,7 +295,9 @@ export class WebCryptoKeyManager implements KeyManager {
       // login would then bind a key IndexedDB no longer holds, which is exactly
       // the thumbprint-mismatch logout this call exists to rule out.
       const storedThumbprint = await computeJwkThumbprint(await this._exportPublicJwk(readBack.publicKey));
-      return storedThumbprint === this.thumbprint;
+      if (storedThumbprint !== this.thumbprint) return false;
+      this.unread = false;
+      return true;
     } catch {
       return false;
     }
@@ -284,6 +313,10 @@ export class WebCryptoKeyManager implements KeyManager {
     this.publicJwk = null;
     this.thumbprint = null;
     this._initPromise = null;
+  }
+
+  storedKeyUnread(): boolean {
+    return this.unread;
   }
 
   async getPublicJwk(): Promise<PublicEcJwk> {

@@ -38,6 +38,8 @@ export class NobleKeyManager implements KeyManager {
   private privateKey: Uint8Array | null = null;
   private publicJwk: PublicEcJwk | null = null;
   private thumbprint: string | null = null;
+  /** The key in use stands in for a stored one that could not be read. */
+  private unread = false;
   /** Cached in-flight init - see `WebCryptoKeyManager` for the rationale. */
   private _initPromise: Promise<void> | null = null;
 
@@ -112,6 +114,7 @@ export class NobleKeyManager implements KeyManager {
       }
     }
 
+    this.unread = readFailed;
     this.privateKey = priv;
 
     // Uncompressed public key: 65 bytes, 0x04 || X(32) || Y(32).
@@ -153,7 +156,9 @@ export class NobleKeyManager implements KeyManager {
     try {
       const encoded = base64urlEncode(this.privateKey);
       await this.storage.set(this.storageKey, encoded);
-      return (await this.storage.get(this.storageKey)) === encoded;
+      if ((await this.storage.get(this.storageKey)) !== encoded) return false;
+      this.unread = false;
+      return true;
     } catch {
       return false;
     }
@@ -169,6 +174,10 @@ export class NobleKeyManager implements KeyManager {
     this.publicJwk = null;
     this.thumbprint = null;
     this._initPromise = null;
+  }
+
+  storedKeyUnread(): boolean {
+    return this.unread;
   }
 
   async getPublicJwk(): Promise<PublicEcJwk> {
