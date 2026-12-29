@@ -2,6 +2,7 @@ import {
   type PollarLanguage,
   type CosignDevicesContent,
   isPollarApiError,
+  PollarApiError,
   type RecoveryState,
   transactionErrorMessage,
   cosignRefusalMessage,
@@ -64,6 +65,8 @@ export function RecoveryModal({ onClose }: RecoveryModalProps) {
       client.cosign.devices(),
       client.cosign.publicKeyHex(),
     ]);
+    // Without its list of devices the answer does not say whether this device is one of them: a failed read.
+    if (!Array.isArray(nextDevices?.devices)) throw new PollarApiError('SDK_COSIGN_UPSTREAM_ERROR');
     setState(nextState);
     setDevices(nextDevices);
     setThisDeviceKey(key.toLowerCase());

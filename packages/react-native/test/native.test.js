@@ -617,6 +617,36 @@ test('a wallet without recovery hides its address in Receive and opens the recov
   expect(view.getByText('This device')).toBeTruthy();
   await view.unmountAsync();
 });
+test('a devices answer without its list is a failed read in the recovery modal, not a device outside the wallet', async () => {
+  const client = fakeClient();
+  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
+  client.recoveryState = {
+    required: true,
+    configured: false,
+    subOrgId: 'o1',
+    endUserId: 'u1',
+    walletId: 'w1',
+    authProxyConfigId: 'c1',
+    email: { address: null, verified: false },
+    passkeys: [],
+    devices: [],
+  };
+  Object.assign(client.cosign.recovery, { passkeyAvailable: false });
+  client.cosign.devices = jest.fn(async () => ({ custody: 'COSIGNED' }));
+  client.cosign.publicKeyHex = jest.fn(async () => 'ab'.repeat(33));
+  PollarClient.mockImplementation(() => client);
+  const view = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <ReceiveModal onClose={() => undefined} />
+    </PollarProvider>,
+  );
+  await act(async () => fireEvent.press(await view.findByText('Set up recovery')));
+  await waitFor(() => expect(view.getByText('Wallet recovery')).toBeTruthy());
+  await waitFor(() => expect(view.getByText("The signing service didn't answer. Please try again.")).toBeTruthy());
+  expect(view.getByText('Wallet recovery')).toBeTruthy();
+  expect(view.queryByText(/isn't part of your wallet yet/)).toBeNull();
+  await view.unmountAsync();
+});
 test('a signed-in user without a wallet picks the custody and accepts the self-custody risks', async () => {
   const client = fakeClient();
   client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
