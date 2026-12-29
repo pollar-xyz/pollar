@@ -7,6 +7,7 @@ import {
   type BridgeTransfer,
   type PendingConfirmation,
   type PollarLanguage,
+  type StellarNetwork,
 } from '@pollar/core';
 import { useId } from 'react';
 import { useInheritedLanguage } from '../../language-context';
@@ -29,9 +30,6 @@ export const BRIDGE_CHAIN_LABEL: Record<BridgeChain, string> = {
   BASE: EVM_CHAIN_INFO.BASE.label,
   ARC: EVM_CHAIN_INFO.ARC.label,
 };
-
-/** The bridge runs on mainnet only. */
-const explorer = (chain: BridgeChain, hash: string) => explorerTxUrl(chain, hash, 'mainnet');
 
 export type BridgeModalStep = 'loading' | 'unavailable' | 'form' | 'transfer';
 
@@ -61,6 +59,8 @@ export interface BridgeModalTemplateProps {
   submitting: boolean;
   onSubmit: () => void;
   transfer: BridgeTransfer | null;
+  /** The app's network, for the explorer links; mainnet when omitted. */
+  network?: StellarNetwork | undefined;
   signing: boolean;
   onAuthorize: () => void;
   onApprove: () => void;
@@ -151,7 +151,7 @@ export function BridgeModalTemplate(props: BridgeModalTemplateProps) {
                 {
                   label: fill(copy.viewBurn, { chain: BRIDGE_CHAIN_LABEL[transfer.fromChain] }),
                   value: `${transfer.burnTxHash.slice(0, 8)}…${transfer.burnTxHash.slice(-6)}`,
-                  href: explorer(transfer.fromChain, transfer.burnTxHash),
+                  href: explorerTxUrl(transfer.fromChain, transfer.burnTxHash, props.network ?? 'mainnet'),
                   copyValue: transfer.burnTxHash,
                 },
               ]
@@ -161,7 +161,7 @@ export function BridgeModalTemplate(props: BridgeModalTemplateProps) {
                 {
                   label: fill(copy.viewMint, { chain: BRIDGE_CHAIN_LABEL[transfer.toChain] }),
                   value: `${transfer.mintTxHash.slice(0, 8)}…${transfer.mintTxHash.slice(-6)}`,
-                  href: explorer(transfer.toChain, transfer.mintTxHash),
+                  href: explorerTxUrl(transfer.toChain, transfer.mintTxHash, props.network ?? 'mainnet'),
                   copyValue: transfer.mintTxHash,
                 },
               ]

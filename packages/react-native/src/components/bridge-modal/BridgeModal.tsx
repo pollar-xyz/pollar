@@ -55,8 +55,6 @@ const CHAIN_LABEL: Record<BridgeChain, string> = {
   BASE: EVM_CHAIN_INFO.BASE.label,
   ARC: EVM_CHAIN_INFO.ARC.label,
 };
-/** The bridge runs on mainnet only. */
-const explorer = (chain: BridgeChain, hash: string) => explorerTxUrl(chain, hash, 'mainnet');
 const AMOUNT = /^(?:0|[1-9]\d{0,11})(?:\.\d{1,6})?$/;
 const QUOTE_DEBOUNCE_MS = 400;
 
@@ -145,7 +143,7 @@ function newIntentKey(): string {
 
 /** Moves USDC between the user's wallets on Stellar, Solana and the EVM chains. The web SDK's BridgeModal, native. */
 export function BridgeModal({ onClose, visible = true, initial }: BridgeModalProps) {
-  const { getClient, walletBalance, refreshWalletBalance, openCosignModal, styles, copyText } = usePollar();
+  const { getClient, network, walletBalance, refreshWalletBalance, openCosignModal, styles, copyText } = usePollar();
   const { theme = 'light', accentColor = '#005DB4' } = styles;
   const language = useModalLanguage();
   const copy = BRIDGE_COPY[language];
@@ -343,7 +341,7 @@ export function BridgeModal({ onClose, visible = true, initial }: BridgeModalPro
               {
                 label: fill(copy.viewBurn, { chain: names.from }),
                 value: short(transfer.burnTxHash),
-                href: explorer(transfer.fromChain, transfer.burnTxHash),
+                href: explorerTxUrl(transfer.fromChain, transfer.burnTxHash, network),
                 copyValue: transfer.burnTxHash,
               },
             ]
@@ -353,7 +351,7 @@ export function BridgeModal({ onClose, visible = true, initial }: BridgeModalPro
               {
                 label: fill(copy.viewMint, { chain: names.to }),
                 value: short(transfer.mintTxHash),
-                href: explorer(transfer.toChain, transfer.mintTxHash),
+                href: explorerTxUrl(transfer.toChain, transfer.mintTxHash, network),
                 copyValue: transfer.mintTxHash,
               },
             ]

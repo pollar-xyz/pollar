@@ -126,7 +126,7 @@ function newIntentKey(): string {
 }
 
 export function BridgeModal({ onClose, initial }: BridgeModalProps) {
-  const { getClient, styles, walletBalance, refreshWalletBalance, openCosignModal } = usePollar();
+  const { getClient, network, styles, walletBalance, refreshWalletBalance, openCosignModal } = usePollar();
   const language = useModalLanguage();
   const copy = BRIDGE_COPY[language];
   const { theme, accentColor, styleOverrides, overlayStyle } = modalChrome(styles);
@@ -327,6 +327,7 @@ export function BridgeModal({ onClose, initial }: BridgeModalProps) {
         submitting={submitting}
         onSubmit={() => void submit()}
         transfer={transfer}
+        network={network}
         signing={signing}
         onAuthorize={() => void authorize()}
         onApprove={openCosignModal}
