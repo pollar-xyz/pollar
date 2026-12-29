@@ -34,6 +34,11 @@ const REQUEST_VOTE_TIMEOUT_MS = 60_000;
 const GAS_PENDING_ATTEMPTS = 6;
 /** A refresh rebuilds the transaction and can wait for its network fee: more than the 10s default. */
 const REFRESH_TIMEOUT_MS = 20_000;
+/**
+ * A custody migration creates the wallet at the signing provider and moves the funds before it answers. The edge
+ * in front of sdk-api cuts a request at 100s.
+ */
+const MIGRATION_TIMEOUT_MS = 90_000;
 
 /**
  * The user's half of a co-signed or self-custody wallet, headless: no UI, only promises and the
@@ -536,6 +541,7 @@ export class CosignManager {
       state = content(
         await this.deps.api.POST('/cosign/custody/migration', {
           body: { devicePublicKey, chain, ...(custody ? { custody } : {}) },
+          headers: { 'x-pollar-timeout-ms': String(MIGRATION_TIMEOUT_MS) },
         }),
         'SDK_COSIGN_UPSTREAM_ERROR',
       );

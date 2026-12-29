@@ -1,6 +1,7 @@
 import {
   isPollarApiError,
   isPollarNetworkError,
+  isTransientFailure,
   startBackoffPoll,
   transactionErrorMessage,
   type CardBalance,
@@ -251,6 +252,8 @@ export function CardModal({ onClose, initial }: CardModalProps) {
   const [secrets, setSecrets] = useState<CardSecrets | null>(null);
   const [panel, setPanel] = useState<'card' | 'fund'>('card');
   const [busy, setBusy] = useState<string | null>(null);
+  // An issue request ended with no answer and the cards were not read since: a card may exist.
+  const [issueUnconfirmed, setIssueUnconfirmed] = useState(false);
   // The funding's signature is confirmed in the panel that sends it, not in a prompt over the modal.
   const confirmation = useInlineConfirmation(busy === 'fund-send');
   // The funding sent from this panel: its outcome strip sits under the button that sent it.
@@ -312,17 +315,18 @@ export function CardModal({ onClose, initial }: CardModalProps) {
   const loadCardData = useCallback(async () => {
     const client = getClient();
     const list = await client.getCards();
-    if (!mounted.current) return;
+    if (!mounted.current) return list;
     if (list.length === 0) {
       setCards(list);
-      return;
+      return list;
     }
     // The card, its balance and its movements land together: no card shown with an empty balance first.
     const [b, tx] = await Promise.all([client.getCardBalance(), client.getCardTransactions({ limit: TX_LIMIT })]);
-    if (!mounted.current) return;
+    if (!mounted.current) return list;
     setBalance(b);
     setTransactions(tx.transactions);
     setCards(list);
+    return list;
   }, [getClient]);
 
   useEffect(() => {
@@ -450,10 +454,31 @@ export function CardModal({ onClose, initial }: CardModalProps) {
     run(
       'issue',
       async () => {
-        await getClient().issueCard(nickname.trim() ? { nickname: nickname.trim() } : {});
+        try {
+          await getClient().issueCard(nickname.trim() ? { nickname: nickname.trim() } : {});
+        } catch (e) {
+          if (!isTransientFailure(e)) throw e;
+          // The route takes no idempotency key, and a request that got no answer may have issued the card:
+          // issuing is offered again only after a read that shows no card.
+          if (mounted.current) setIssueUnconfirmed(true);
+          const list = await loadCardData();
+          if (mounted.current) setIssueUnconfirmed(false);
+          if (list.length === 0) throw e;
+          return;
+        }
         await loadCardData();
       },
       copy.failed.issue,
+    );
+
+  const confirmIssue = () =>
+    run(
+      'refresh',
+      async () => {
+        await loadCardData();
+        if (mounted.current) setIssueUnconfirmed(false);
+      },
+      copy.failed.refresh,
     );
 
   const reveal = () =>
@@ -872,7 +897,13 @@ export function CardModal({ onClose, initial }: CardModalProps) {
             )}
 
             {/* Step 4: approved, no card yet */}
-            {!loading && provider && holder?.kycStatus === 'APPROVED' && cards !== null && !card && (
+            {!loading && provider && holder?.kycStatus === 'APPROVED' && cards !== null && !card && issueUnconfirmed && (
+              <View>
+                <Text style={{ color: colors.text, lineHeight: 20 }}>{copy.issueUnconfirmed}</Text>
+                {primary(copy.checkCard, () => void confirmIssue(), busy !== null)}
+              </View>
+            )}
+            {!loading && provider && holder?.kycStatus === 'APPROVED' && cards !== null && !card && !issueUnconfirmed && (
               <View>
                 <Text style={{ color: colors.text, lineHeight: 20 }}>{copy.verified}</Text>
                 {input(nickname, setNickname, copy.cardName, { placeholder: copy.cardNamePlaceholder, maxLength: 40 })}

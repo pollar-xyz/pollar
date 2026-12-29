@@ -243,6 +243,12 @@ an adapter without its peer installed fails when it is bundled, not when the
 factory runs: import only the adapters whose peer the app installs.
 
 A card provider registration waits up to 60 seconds, where it waited 30.
+`issueCard`, `submitCardKyc`, `revealCardSecrets`, `retryRampOrder`,
+`setUpRampWallet` and `bridge` wait up to 30 seconds, `createCardHolder` 60 and
+`cosign.migrateWallet` 90, where each failed with `SDK_NETWORK_TIMEOUT` at 10
+(`requestTimeoutMs`). An app that shows its own spinner for them keeps it up
+that long. `POST /cards` has no idempotency key: after an `issueCard` that
+throws a timeout or a network error, read `getCards()` before issuing again.
 
 Custom templates: `CosignModalTemplate` takes `explorerUrlOf(request)` in
 place of `explorerUrl` in `@pollar/react`, and in place of `copied` and

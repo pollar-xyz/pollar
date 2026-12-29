@@ -5861,7 +5861,7 @@ export class PollarClient {
    * returns the transfer it already started and moves nothing.
    */
   bridge(params: BridgeQuoteParams & { idempotencyKey?: string }): Promise<BridgeTransfer> {
-    return createBridgeTransfer(this._api, params);
+    return createBridgeTransfer(this._api, params, { timeoutMs: this._submitTimeoutMs });
   }
 
   getBridgeTransfer(transferId: string): Promise<BridgeTransfer> {

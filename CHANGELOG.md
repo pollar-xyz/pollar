@@ -97,7 +97,26 @@
 >   so), and the co-sign prompt stays open on one.
 > - The wallet adapters at `0.12.1` require `@pollar/core@^0.12.1`, and the kit
 >   adapter `@creit.tech/stellar-wallets-kit@^2.2.0`.
+> - The card calls that wait on the provider, a ramp retry, a ramp wallet
+>   set-up, a bridge and a custody migration wait 30 to 90 seconds for their
+>   answer, where they failed at 10.
 
+- **Eight calls the server answers slowly are no longer cut at 10 seconds, and
+  the card and custody-migration modals read what happened after a request
+  with no answer.** `issueCard`, `submitCardKyc`, the card secrets read behind
+  `revealCardSecrets`, `retryRampOrder` and `setUpRampWallet` wait 30s,
+  `bridge` waits the submit budget (`submitTimeoutMs`, 30s by default),
+  `createCardHolder` 60s and `cosign.migrateWallet` 90s. They sent no budget,
+  so the client gave up at the 10s default with `SDK_NETWORK_TIMEOUT` while
+  the server went on and finished, and a second tap was a second request. In
+  the card modal, web and React Native, an issue that ends in a timeout or a
+  network error reads the cards before "Issue my card" is offered again: a
+  card there means the issue went through, and when the cards cannot be read
+  the modal offers "Check again" in its place, since `POST /cards` takes no
+  idempotency key and a repeat issues a second card. In the custody-migration
+  modal the same failure reads the migration state: it closes when the wallets
+  moved, and otherwise says the funds may still be moving, in English, Spanish
+  and Portuguese, where it showed "Request timed out after 10000ms".
 - **A Stellar swap shows what is sold and the least that arrives, before the
   confirmation and after it.** The swap modal of `@pollar/react` and the swap
   panel of `@pollar/react-native` draw the review from the quote the user

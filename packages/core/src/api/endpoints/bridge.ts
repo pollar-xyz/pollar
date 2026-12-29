@@ -29,8 +29,16 @@ export async function quoteBridge(api: PollarApiClient, body: BridgeQuoteParams)
 export async function createBridgeTransfer(
   api: PollarApiClient,
   body: BridgeQuoteParams & { idempotencyKey?: string },
+  opts?: { timeoutMs?: number },
 ): Promise<BridgeTransfer> {
-  return content(await api.POST('/bridge/transfers', { body }), 'Failed to start the bridge').transfer;
+  return content(
+    await api.POST('/bridge/transfers', {
+      body,
+      // A custodial wallet's burn is signed and submitted before the server answers.
+      ...(opts?.timeoutMs !== undefined ? { headers: { 'x-pollar-timeout-ms': String(opts.timeoutMs) } } : {}),
+    }),
+    'Failed to start the bridge',
+  ).transfer;
 }
 
 /** GET /bridge/transfers/{transferId}: a read moves a transfer whose next step is due. */

@@ -69,6 +69,9 @@ export interface CardCopy {
   done: string;
   autoUpdate: string;
   verified: string;
+  /** An issue request that got no answer, while the cards could not be read to tell whether it went through. */
+  issueUnconfirmed: string;
+  checkCard: string;
   cardName: string;
   cardNamePlaceholder: string;
   issuing: string;
@@ -248,6 +251,8 @@ export const CARD_COPY: Record<PollarLanguage, CardCopy> = {
     done: 'I am done',
     autoUpdate: 'This screen updates on its own once the verification comes back.',
     verified: 'Your identity is verified. Issue your virtual card to start.',
+    issueUnconfirmed: 'We could not confirm whether your card was issued. Check again before issuing another.',
+    checkCard: 'Check again',
     cardName: 'Card name (optional)',
     cardNamePlaceholder: 'Everyday card',
     issuing: 'Issuing...',
@@ -423,6 +428,8 @@ export const CARD_COPY: Record<PollarLanguage, CardCopy> = {
     done: 'Ya terminé',
     autoUpdate: 'Esta pantalla se actualiza sola cuando llegue el resultado de la verificación.',
     verified: 'Tu identidad está verificada. Emite tu tarjeta virtual para empezar.',
+    issueUnconfirmed: 'No pudimos confirmar si tu tarjeta fue emitida. Vuelve a comprobar antes de emitir otra.',
+    checkCard: 'Comprobar de nuevo',
     cardName: 'Nombre de la tarjeta (opcional)',
     cardNamePlaceholder: 'Tarjeta del día a día',
     issuing: 'Emitiendo...',
@@ -598,6 +605,8 @@ export const CARD_COPY: Record<PollarLanguage, CardCopy> = {
     done: 'Já terminei',
     autoUpdate: 'Esta tela se atualiza sozinha quando o resultado da verificação chegar.',
     verified: 'Sua identidade está verificada. Emita seu cartão virtual para começar.',
+    issueUnconfirmed: 'Não foi possível confirmar se seu cartão foi emitido. Verifique novamente antes de emitir outro.',
+    checkCard: 'Verificar novamente',
     cardName: 'Nome do cartão (opcional)',
     cardNamePlaceholder: 'Cartão do dia a dia',
     issuing: 'Emitindo...',

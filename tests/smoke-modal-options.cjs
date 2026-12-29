@@ -568,6 +568,113 @@ const assetShown = () => document.querySelector('.pollar-send-asset-selector')?.
     }
   }
 
+  // --- Card: an issue that got no answer reads the cards before issuing is offered again ---
+  {
+    const cut = () => Object.assign(new Error('Request timed out after 30000ms'), { code: 'SDK_NETWORK_TIMEOUT' });
+    let cards = [];
+    let readFails = false;
+    let issues = 0;
+    let issued = false;
+    const { client } = fixture({
+      getCardProviders: async () => [{ id: 'issuer', name: 'Card', available: true, fundingAssets: ['USDC'], supports: {} }],
+      getCardHolder: async () => ({ kycStatus: 'APPROVED' }),
+      getCardRequirements: async () => ({ steps: [], next: null, completed: 0, total: 0 }),
+      getCards: async () => {
+        if (readFails) throw new TypeError('Failed to fetch');
+        return cards;
+      },
+      getCardBalance: async () => ({ available: '0', currency: 'USD' }),
+      getCardTransactions: async () => ({ transactions: [] }),
+      listCardFundings: async () => [],
+      issueCard: async () => {
+        issues++;
+        if (issued) cards = [{ id: 'card-1', last4: '4242', status: 'ACTIVE', type: 'VIRTUAL', nickname: 'Travel' }];
+        throw cut();
+      },
+    });
+    const ui = await mount(client);
+    await ui.open('openCardModal');
+    const modal = () => document.querySelector('.pollar-card-modal');
+    assert.ok(ui.button('Issue my card'));
+
+    // The read after the cut fails too: nothing says whether a card exists, so issuing is not offered.
+    readFails = true;
+    await ui.click(ui.button('Issue my card'));
+    assert.equal(ui.button('Issue my card') ?? null, null, 'no second issue while the cards are unread');
+    assert.ok(ui.button('Check again'));
+    assert.match(modal().textContent, /could not confirm whether your card was issued/);
+    assert.equal(issues, 1);
+
+    // A read that shows no card offers it again.
+    readFails = false;
+    await ui.click(ui.button('Check again'));
+    assert.ok(ui.button('Issue my card'));
+
+    // The cut request did issue the card: the read shows it and nothing is issued twice.
+    issued = true;
+    await ui.click(ui.button('Issue my card'));
+    assert.equal(ui.button('Issue my card') ?? null, null);
+    assert.match(modal().textContent, /Travel/);
+    assert.equal(issues, 2);
+    await ui.unmount();
+    client.destroy();
+  }
+
+  // --- Custody migration: a move that got no answer reads where it stands, and says it in the user's words ---
+  {
+    const wallet = {
+      chain: 'SOLANA',
+      address: SOLANA,
+      required: true,
+      status: 'NONE',
+      addressChanges: true,
+      newAddress: null,
+      error: null,
+    };
+    let state = { required: true, toCustody: 'COSIGNED', choice: false, wallets: [wallet] };
+    const session = { clientSessionId: 's1', wallet: { address: STELLAR } };
+    const { client } = fixture({
+      getAuthState: () => ({ step: 'authenticated', session }),
+      onAuthStateChange: (cb) => {
+        cb({ step: 'authenticated', session });
+        return () => {};
+      },
+    });
+    // The provider opens wallet recovery after a move.
+    client.cosign.recovery.status = async () => ({
+      required: false,
+      configured: true,
+      email: { address: null, verified: false },
+      passkeys: [],
+      devices: [],
+    });
+    client.cosign.devices = async () => ({ devices: [], enrollments: [] });
+    let reads = 0;
+    client.cosign.custodyMigration = async () => {
+      reads++;
+      return state;
+    };
+    client.cosign.migrateWallets = async () => {
+      throw Object.assign(new Error('Request timed out after 90000ms'), { code: 'SDK_NETWORK_TIMEOUT' });
+    };
+    const ui = await mount(client);
+    await ui.settle();
+    const modal = () => document.querySelector('.pollar-recovery-modal');
+    assert.ok(ui.button('Move my wallets'), 'the move is asked for');
+    const before = reads;
+    await ui.click(ui.button('Move my wallets'));
+    assert.equal(reads, before + 1, 'the state is read again after the cut');
+    assert.match(modal().querySelector('.pollar-recovery-error').textContent, /Your funds may still be moving/);
+    assert.doesNotMatch(modal().textContent, /timed out/);
+
+    // The server finished the move the cut request started: the read says so and the modal closes.
+    state = { ...state, required: false, wallets: [{ ...wallet, required: false }] };
+    await ui.click(ui.button('Move my wallets'));
+    assert.equal(ui.button('Move my wallets') ?? null, null);
+    await ui.unmount();
+    client.destroy();
+  }
+
   // --- Card: a failed read of the steps is a load error with a retry, never "no steps" ---
   {
     const provider = {
@@ -664,7 +771,7 @@ const assetShown = () => document.querySelector('.pollar-send-asset-selector')?.
   }
 
   console.log(
-    'Modal options: send (prefill, fallback, reset, onSuccess once), earn (provider, opportunity, tab, amount, fallback), receive and history (chain, fallback), swap (assets, late catalog, amount), a Stellar swap (both sides in the confirmation and the outcome), Solana earn (network, APY after fees, actions), swap toward Polygon (destination, fees, delivery), card (fund panel, onFunded, an approval that ends on the card, terms without a placeholder link, a failed read of the steps), earn against an unreadable balance passed.',
+    'Modal options: send (prefill, fallback, reset, onSuccess once), earn (provider, opportunity, tab, amount, fallback), receive and history (chain, fallback), swap (assets, late catalog, amount), a Stellar swap (both sides in the confirmation and the outcome), Solana earn (network, APY after fees, actions), swap toward Polygon (destination, fees, delivery), card (fund panel, onFunded, an approval that ends on the card, terms without a placeholder link, an issue with no answer, a failed read of the steps), a custody move with no answer, earn against an unreadable balance passed.',
   );
 })().catch((error) => {
   console.error(error);

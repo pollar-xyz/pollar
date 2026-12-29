@@ -19,7 +19,8 @@ import { isRecord, stringField } from '../error-fields';
 
 /**
  * A quote asks every candidate route's providers, venues and bridges, and an order
- * confirms the provider's quote and runs the first leg; both wait on third-party
+ * confirms the provider's quote and runs the first leg; a retry runs a leg again and
+ * a wallet set-up creates the wallet at the signing provider. All wait on third-party
  * APIs and can take well over the 10s default. Only these calls get the longer budget.
  */
 const RAMP_PROVIDER_TIMEOUT_MS = 30_000;
@@ -96,7 +97,7 @@ export async function checkRampOrder(api: PollarApiClient, id: string): Promise<
  * when the user is the one who resolves it (an approval to give again).
  */
 export async function retryRampOrder(api: PollarApiClient, id: string): Promise<RampOrder> {
-  const { data, error } = await api.POST('/ramps/orders/{id}/retry', { params: { path: { id } } });
+  const { data, error } = await api.POST('/ramps/orders/{id}/retry', { params: { path: { id } }, headers: providerBudget });
   if (!data?.content || error) throw rampApiError(error, 'Failed to retry the ramp order');
   return data.content;
 }
@@ -120,7 +121,11 @@ export async function setUpRampWallet(
   chain: RampWalletSetupChain,
   body: { devicePublicKey: string; custody?: 'COSIGNED' | 'SELF_CUSTODY' },
 ): Promise<RampWalletSetup> {
-  const { data, error } = await api.POST('/ramps/wallets/{chain}', { params: { path: { chain } }, body });
+  const { data, error } = await api.POST('/ramps/wallets/{chain}', {
+    params: { path: { chain } },
+    body,
+    headers: providerBudget,
+  });
   if (!data?.content || error) throw rampApiError(error, 'Failed to set up the wallet');
   return data.content;
 }

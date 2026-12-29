@@ -37,6 +37,16 @@ export interface EncryptedCardSecrets {
  */
 const REGISTRATION_TIMEOUT_MS = 60_000;
 
+/**
+ * Creating the holder, submitting its KYC, issuing a card and revealing one all
+ * wait on the card provider before they answer, past the 10s default. A request
+ * cut short is one the server goes on to finish.
+ */
+const CARD_PROVIDER_TIMEOUT_MS = 30_000;
+const providerBudget = { 'x-pollar-timeout-ms': String(CARD_PROVIDER_TIMEOUT_MS) };
+/** The holder is created at the provider together with its account there: the slowest of the card calls. */
+const HOLDER_TIMEOUT_MS = 60_000;
+
 function cardsApiError(error: unknown, fallback: string): PollarApiError {
   const body = isRecord(error) ? error : {};
   const code = stringField(body, 'code') ?? stringField(body, 'error') ?? fallback;
@@ -99,7 +109,10 @@ export async function createCardHolder(
   api: PollarApiClient,
   body: { cardProviderId?: string; firstName?: string; lastName?: string; email?: string },
 ): Promise<{ holder: CardHolder }> {
-  return content(await api.POST('/cards/holder', { body }), 'Failed to register card holder');
+  return content(
+    await api.POST('/cards/holder', { body, headers: { 'x-pollar-timeout-ms': String(HOLDER_TIMEOUT_MS) } }),
+    'Failed to register card holder',
+  );
 }
 
 /** POST /cards/holder/kyc */
@@ -109,7 +122,8 @@ export async function submitCardKyc(
 ): Promise<{ holder: CardHolder }> {
   return withIpv4Attestation(
     api,
-    (attestation) => api.POST('/cards/holder/kyc', { body, params: { header: attestationHeader(attestation) } }),
+    (attestation) =>
+      api.POST('/cards/holder/kyc', { body, params: { header: attestationHeader(attestation) }, headers: providerBudget }),
     'Failed to submit card KYC',
   );
 }
@@ -135,7 +149,7 @@ export async function issueCard(
   api: PollarApiClient,
   body: { cardProviderId?: string; nickname?: string; limit?: { amount: number; frequency: string } },
 ): Promise<{ card: CardInfo }> {
-  return content(await api.POST('/cards', { body }), 'Failed to issue card');
+  return content(await api.POST('/cards', { body, headers: providerBudget }), 'Failed to issue card');
 }
 
 /** GET /cards/balance */
@@ -183,7 +197,7 @@ export async function getCardSecrets(
   body: { cardProviderId?: string; sessionId: string },
 ): Promise<EncryptedCardSecrets> {
   return content(
-    await api.POST('/cards/{cardId}/secrets', { params: { path: { cardId } }, body }),
+    await api.POST('/cards/{cardId}/secrets', { params: { path: { cardId } }, body, headers: providerBudget }),
     'Failed to load card secrets',
   );
 }

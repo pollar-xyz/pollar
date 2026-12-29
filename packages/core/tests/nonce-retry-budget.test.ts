@@ -50,12 +50,20 @@ test('a card funding has a budget of its own, on the first attempt and on the re
   made.client.destroy();
 });
 
+test('creating the card holder has a budget of its own, on the first attempt and on the retry', async () => {
+  const made = await challenged('/cards/holder', { holder: { id: 'h1' } });
+  const holder = await made.client.createCardHolder();
+  assert.equal(holder.id, 'h1');
+  assert.equal(made.sent(), 2);
+  made.client.destroy();
+});
+
 test('a call with no budget of its own keeps the default on its retry', async () => {
-  const made = await challenged('/cards/holder', { holder: null });
+  const made = await challenged('/cards/funding/f1/signature', { funding: { id: 'f1' } });
   const internals = made.client as unknown as { _api: unknown };
-  const { createCardHolder } = await import('../src/api/endpoints/cards');
+  const { submitCardFundingSignature } = await import('../src/api/endpoints/cards');
   await assert.rejects(
-    () => createCardHolder(internals._api as never, {} as never),
+    () => submitCardFundingSignature(internals._api as never, 'f1', { signedXdr: 'AAAA' }),
     (err: Error) => err.name === 'PollarNetworkError' && err.message.includes(`${REQUEST_TIMEOUT_MS}ms`),
   );
   assert.equal(made.sent(), 2);
