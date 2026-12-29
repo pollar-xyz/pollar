@@ -377,6 +377,60 @@ const chrome = { theme: 'light', accentColor: '#005DB4', language: 'en' };
   check('in the page it is a region', rootNode.querySelector('.pollar-kyc-modal')?.getAttribute('role') === 'region');
   await act(async () => kycRoot.unmount());
 
+  // --- The app's KYC when its steps cannot be read: never the list of options in their place ---
+  {
+    const kycWith = async (requirements) => {
+      const client = new core.PollarClient({ apiKey: 'pk_modal_details_kyc', baseUrl: 'https://x.test', logger });
+      const seen = { reads: 0, lists: 0 };
+      client.getAppRequirements = async () => {
+        seen.reads++;
+        return requirements();
+      };
+      client.getKycProviders = async () => {
+        seen.lists++;
+        return { providers: [{ id: 'option-1', name: 'Option One', flow: 'redirect' }] };
+      };
+      const flowRoot = createRoot(rootNode);
+      await act(async () => {
+        flowRoot.render(h(pollar.PollarProvider, { client, appConfig: { branding: {}, features: {} } }, h(pollar.KycFlow, {})));
+        await sleep(60);
+      });
+      const close = async () => {
+        await act(async () => flowRoot.unmount());
+        client.destroy();
+      };
+      return { seen, close };
+    };
+    const text = () => rootNode.querySelector('.pollar-kyc-modal')?.textContent ?? '';
+
+    let outcome = () => {
+      throw new core.PollarApiError('SDK_KYC_NOT_CONFIGURED', { code: 'SDK_KYC_NOT_CONFIGURED', httpStatus: 422 });
+    };
+    let flow = await kycWith(() => outcome());
+    check(
+      'steps that point at an option that cannot serve say verification is not available',
+      /not available right now/.test(text()),
+      text(),
+    );
+    check('and the options are not listed in their place', flow.seen.lists === 0 && !/Option One/.test(text()));
+    await flow.close();
+
+    outcome = () => {
+      throw new core.PollarApiError('INTERNAL_SERVER_ERROR', { httpStatus: 500 });
+    };
+    flow = await kycWith(() => outcome());
+    check('a failed read of the steps is a load error', /Could not load your verification/.test(text()), text());
+    check('with no options listed either', flow.seen.lists === 0 && !/Option One/.test(text()));
+    outcome = () => ({ steps: [], next: null, completed: 0, total: 0 });
+    await act(async () => {
+      rootNode.querySelector('.pollar-kyc-modal button[aria-label="Refresh"]').click();
+      await sleep(60);
+    });
+    check('its refresh reads the steps again', flow.seen.reads === 2, `reads=${flow.seen.reads}`);
+    check('and an app with no steps lists its options', flow.seen.lists > 0 && /Option One/.test(text()), text());
+    await flow.close();
+  }
+
   // --- The sentence a failure is shown as ---
   const { failureText, thrownText } = fromSource('packages/react/src/lib/error-text.ts');
   const generic = core.transactionErrorMessage(null, null, 'en');

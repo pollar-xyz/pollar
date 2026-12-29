@@ -4,6 +4,10 @@ export interface KycCopy {
   /** What a failed KYC call means for the user, by backend code, or by `code:reason` where the reason changes it. */
   errors: Record<string, string>;
   loadFailed: string;
+  /** The app's own steps point at an option that cannot serve. */
+  unavailable: string;
+  /** The app's steps could not be read. */
+  stepsFailed: string;
   startFailed: string;
   duplicateDocument: string;
   stillReviewing: string;
@@ -81,6 +85,8 @@ export const KYC_COPY: Record<PollarLanguage, KycCopy> = {
         "This verification option is not set up for this app yet. Please contact the app's support.",
     },
     loadFailed: 'Could not load verification options. Please refresh to try again.',
+    unavailable: 'Verification is not available right now.',
+    stepsFailed: 'Could not load your verification. Please refresh to try again.',
     startFailed: 'Could not start verification. Please try again.',
     duplicateDocument:
       'This document is already linked to another account, so our team is reviewing it. You can check again later.',
@@ -167,6 +173,8 @@ export const KYC_COPY: Record<PollarLanguage, KycCopy> = {
         'Esta opción de verificación todavía no está configurada para esta app. Contacta al soporte de la app.',
     },
     loadFailed: 'No se pudieron cargar las opciones de verificación. Actualiza para intentar de nuevo.',
+    unavailable: 'La verificación no está disponible en este momento.',
+    stepsFailed: 'No se pudo cargar tu verificación. Actualiza para intentar de nuevo.',
     startFailed: 'No se pudo iniciar la verificación. Intenta de nuevo.',
     duplicateDocument:
       'Este documento ya está vinculado a otra cuenta, así que nuestro equipo lo está revisando. Puedes volver a consultar más tarde.',
@@ -254,6 +262,8 @@ export const KYC_COPY: Record<PollarLanguage, KycCopy> = {
         'Esta opção de verificação ainda não está configurada para este app. Entre em contato com o suporte do app.',
     },
     loadFailed: 'Não foi possível carregar as opções de verificação. Atualize para tentar de novo.',
+    unavailable: 'A verificação não está disponível no momento.',
+    stepsFailed: 'Não foi possível carregar sua verificação. Atualize para tentar de novo.',
     startFailed: 'Não foi possível iniciar a verificação. Tente de novo.',
     duplicateDocument:
       'Este documento já está vinculado a outra conta, então nossa equipe está analisando. Você pode consultar de novo mais tarde.',

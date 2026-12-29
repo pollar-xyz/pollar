@@ -1,4 +1,4 @@
-import type { AppRequirementStep } from '@pollar/core';
+import { type AppRequirementStep, isPollarApiError } from '@pollar/core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { usePollar } from '../../context';
 import { RegistryCheckModal } from '../registry-check-modal/RegistryCheckModal';
@@ -15,6 +15,8 @@ interface AppKycFlowProps {
 
 type FlowState =
   | { kind: 'loading' }
+  /** The app's steps point at an option that cannot serve, or could not be read: nothing is offered in their place. */
+  | { kind: 'notice'; notice: 'unavailable' | 'stepsFailed' }
   /** The app has no steps: the KYC modal lists its enabled options. */
   | { kind: 'options' }
   | { kind: 'step'; step: AppRequirementStep }
@@ -82,9 +84,10 @@ export function AppKycFlow({ onClose, country, level, onApproved }: AppKycFlowPr
       if (!mounted.current) return;
       if (providerId) setState({ kind: 'done', providerId });
       else onClose();
-    } catch {
-      // A failed read of the steps falls back to the list of enabled options.
-      if (mounted.current) setState({ kind: 'options' });
+    } catch (err) {
+      // Listing the enabled options here would let a user past the steps the app requires.
+      const notConfigured = isPollarApiError(err) && err.code === 'SDK_KYC_NOT_CONFIGURED';
+      if (mounted.current) setState({ kind: 'notice', notice: notConfigured ? 'unavailable' : 'stepsFailed' });
     } finally {
       loading.current = false;
     }
@@ -97,6 +100,13 @@ export function AppKycFlow({ onClose, country, level, onApproved }: AppKycFlowPr
   }, [load]);
 
   if (state.kind === 'loading') return <KycLoadingModal onClose={onClose} />;
+  if (state.kind === 'notice') {
+    const retry = () => {
+      setState({ kind: 'loading' });
+      void load();
+    };
+    return <KycLoadingModal onClose={onClose} notice={state.notice} onRetry={retry} />;
+  }
 
   if (state.kind === 'options') {
     return (

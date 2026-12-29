@@ -180,7 +180,7 @@ export function KycModalTemplate({
           </div>
         ) : (
           <div className="pollar-kyc-providers">
-            {providers.length === 0 && (
+            {providers.length === 0 && !error && (
               <p style={{ color: 'var(--pollar-muted)', textAlign: 'center' }}>
                 {forCountry ? copy.noProvidersInCountry : copy.noProviders}
               </p>

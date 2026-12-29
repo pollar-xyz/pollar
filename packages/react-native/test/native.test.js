@@ -1341,6 +1341,42 @@ test("the app's KYC shows its card while it reads which step comes first", async
   expect(client.getAppRequirements).toHaveBeenCalledTimes(1);
   await view.unmountAsync();
 });
+test("the app's KYC never lists the options when its steps could not be read", async () => {
+  const { PollarApiError } = jest.requireActual('@pollar/core');
+  const client = fakeClient();
+  client.getKycProviders = jest.fn(async () => ({ providers: [{ id: 'option-1', name: 'Option One', flow: 'redirect' }] }));
+  client.getAppRequirements = jest.fn(async () => {
+    throw new PollarApiError('SDK_KYC_NOT_CONFIGURED', { code: 'SDK_KYC_NOT_CONFIGURED', httpStatus: 503 });
+  });
+  const onClose = jest.fn();
+  const unavailable = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <AppKycFlow onClose={onClose} />
+    </PollarProvider>,
+  );
+  await waitFor(() => expect(unavailable.getByText('Verification is not available right now.')).toBeTruthy());
+  expect(client.getKycProviders).not.toHaveBeenCalled();
+  expect(unavailable.queryByText('Option One')).toBeNull();
+  fireEvent(unavailable.UNSAFE_getByType(Modal), 'requestClose');
+  expect(onClose).toHaveBeenCalledTimes(1);
+  await unavailable.unmountAsync();
+
+  client.getAppRequirements = jest
+    .fn()
+    .mockRejectedValueOnce(new PollarApiError('INTERNAL_SERVER_ERROR', { httpStatus: 500 }))
+    .mockResolvedValueOnce({ steps: [], next: null, completed: 0, total: 0 });
+  const failed = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <AppKycFlow onClose={onClose} />
+    </PollarProvider>,
+  );
+  await waitFor(() => expect(failed.getByText(/Could not load your verification/)).toBeTruthy());
+  expect(client.getKycProviders).not.toHaveBeenCalled();
+  await act(async () => fireEvent.press(failed.getByText('Refresh')));
+  await waitFor(() => expect(failed.getByText('Option One')).toBeTruthy());
+  expect(client.getAppRequirements).toHaveBeenCalledTimes(2);
+  await failed.unmountAsync();
+});
 test('the kyc modal lists without a country and asks the user for one when an option needs it', async () => {
   const { PollarApiError } = jest.requireActual('@pollar/core');
   const client = fakeClient();

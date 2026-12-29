@@ -1,6 +1,6 @@
 'use client';
 
-import type { AppRequirementStep } from '@pollar/core';
+import { type AppRequirementStep, isPollarApiError } from '@pollar/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
@@ -10,6 +10,7 @@ import { RegistryCheckModal } from '../registry-check-modal/RegistryCheckModal';
 import { RequirementFormModal } from '../requirement-form-modal/RequirementFormModal';
 import { KycModal } from './KycModal';
 import { KycModalTemplate } from './KycModalTemplate';
+import { KYC_COPY } from './kyc-copy';
 
 interface AppKycFlowProps {
   onClose: () => void;
@@ -27,6 +28,8 @@ interface AppKycFlowProps {
 
 type FlowState =
   | { kind: 'loading' }
+  /** The app's steps point at an option that cannot serve, or could not be read: nothing is offered in their place. */
+  | { kind: 'notice'; notice: 'unavailable' | 'stepsFailed' }
   /** The app has no steps: the KYC modal lists its enabled options. */
   | { kind: 'options' }
   | { kind: 'step'; step: AppRequirementStep }
@@ -98,9 +101,10 @@ export function AppKycFlow({ onClose, country, level, onApproved, inline = false
       if (!mounted.current) return;
       if (providerId) setState({ kind: 'done', providerId });
       else onClose();
-    } catch {
-      // Without the steps the modal still works: it lists the enabled options.
-      if (mounted.current) setState({ kind: 'options' });
+    } catch (err) {
+      // Listing the enabled options here would let a user past the steps the app requires.
+      const notConfigured = isPollarApiError(err) && err.code === 'SDK_KYC_NOT_CONFIGURED';
+      if (mounted.current) setState({ kind: 'notice', notice: notConfigured ? 'unavailable' : 'stepsFailed' });
     } finally {
       loading.current = false;
     }
@@ -114,10 +118,15 @@ export function AppKycFlow({ onClose, country, level, onApproved, inline = false
 
   if (state.kind === 'complete') return null;
 
-  // The KYC modal's own card, waiting: the steps decide which screen replaces it.
-  if (state.kind === 'loading') {
+  // The KYC modal's own card, waiting: the steps decide which screen replaces it. A read that gave none says so there.
+  if (state.kind === 'loading' || state.kind === 'notice') {
     const { theme, accentColor, styleOverrides, overlayStyle } = modalChrome(styles);
     const nothing = () => undefined;
+    const notice = state.kind === 'notice' ? state.notice : null;
+    const retry = () => {
+      setState({ kind: 'loading' });
+      void load();
+    };
     return (
       <ModalFrame inline={inline} overlayStyle={overlayStyle} onClose={onClose}>
         <KycModalTemplate
@@ -129,10 +138,11 @@ export function AppKycFlow({ onClose, country, level, onApproved, inline = false
           selectedProvider={null}
           session={null}
           kycStatus="none"
-          isLoading
+          isLoading={!notice}
+          error={notice ? KYC_COPY[language][notice] : null}
           onSelectProvider={nothing}
           onDoneVerifying={nothing}
-          onRefresh={nothing}
+          onRefresh={notice ? retry : nothing}
           onClose={onClose}
           language={language}
           inline={inline}

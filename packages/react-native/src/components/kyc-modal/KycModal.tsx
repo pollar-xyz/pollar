@@ -170,7 +170,7 @@ export function KycModalTemplate({
             </View>
           ) : (
             <ScrollView style={{ maxHeight: 320 }}>
-              {providers.length === 0 && (
+              {providers.length === 0 && !error && (
                 <Text style={{ color: colors.muted, textAlign: 'center', marginBottom: 12 }}>
                   {forCountry ? copy.noProvidersInCountry : copy.noProviders}
                 </Text>
@@ -646,8 +646,19 @@ export function KycModal({
   );
 }
 
-/** The KYC modal's card while the flow that opens it reads which screen comes first. */
-export function KycLoadingModal({ onClose }: { onClose: () => void }) {
+/**
+ * The KYC modal's card for the flow that opens it: waiting while the flow reads which screen comes first, or
+ * showing `notice` when that read did not give one. `onRetry` is its refresh.
+ */
+export function KycLoadingModal({
+  onClose,
+  notice,
+  onRetry,
+}: {
+  onClose: () => void;
+  notice?: 'unavailable' | 'stepsFailed' | undefined;
+  onRetry?: (() => void) | undefined;
+}) {
   const { styles: pollarStyles } = usePollar();
   const language = useModalLanguage();
   const nothing = () => undefined;
@@ -662,11 +673,12 @@ export function KycLoadingModal({ onClose }: { onClose: () => void }) {
           selectedProvider={null}
           session={null}
           kycStatus="none"
-          isLoading
+          isLoading={!notice}
+          error={notice ? KYC_COPY[language][notice] : null}
           onSelectProvider={nothing}
           onOpenVerification={nothing}
           onDoneVerifying={nothing}
-          onRefresh={nothing}
+          onRefresh={onRetry ?? nothing}
           onClose={onClose}
           language={language}
         />

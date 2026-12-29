@@ -104,6 +104,16 @@
 >   set-up, a bridge and a custody migration wait 30 to 90 seconds for their
 >   answer, where they failed at 10.
 
+- **The app's KYC flow no longer lists every option when it cannot read the
+  app's steps.** `openKycModal()`, `<KycFlow>` and the React Native flow read
+  the steps the app requires and, on any error, listed the app's enabled
+  options as if it had none, so a failed read let a user verify with an option
+  the app's steps did not name. When the server answers
+  `SDK_KYC_NOT_CONFIGURED` (the app's steps point at an option that cannot
+  serve) the flow says "Verification is not available right now."; any other
+  failed read is a load error whose refresh reads the steps again. Both are in
+  English, Spanish and Portuguese, and the options are listed only when the
+  read succeeded and the app has no steps.
 - **`<FeaturePanel feature="kyc" />` in React Native opens the KYC flow.** It
   rendered a card that called identity verification "a preview in this demo"
   and did nothing. It is now a panel with a title, one line and "Verify my

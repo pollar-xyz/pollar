@@ -242,6 +242,12 @@ their peer statically. The factories are still async, but an app that imports
 an adapter without its peer installed fails when it is bundled, not when the
 factory runs: import only the adapters whose peer the app installs.
 
+The KYC flow (`openKycModal()`, `<KycFlow>`) shows a notice when the app's
+steps cannot be read, where it listed the app's enabled options. An app whose
+KYC steps name an option that is disabled or out of credits now shows
+"Verification is not available right now." until the steps are fixed in the
+dashboard.
+
 A transaction refused with `SDK_WALLET_NOT_READY` because the wallet's creation
 failed returns `details: 'failed'` (`WALLET_FAILED_REASON`) where it returned
 the server's English sentence, as `'unfunded'` already does for a wallet its
