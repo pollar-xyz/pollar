@@ -12293,7 +12293,7 @@ export interface operations {
                                     kind: "SIGNATURE";
                                     actionId: string;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "SOLANA" | "POLYGON";
+                                    chain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                     payload: {
                                         /** @enum {string} */
                                         encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -12414,7 +12414,7 @@ export interface operations {
                                     kind: "SIGNATURE";
                                     actionId: string;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "SOLANA" | "POLYGON";
+                                    chain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                     payload: {
                                         /** @enum {string} */
                                         encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -25108,9 +25108,9 @@ export interface operations {
                             asset: "USDC";
                             directions: {
                                 /** @enum {string} */
-                                fromChain: "STELLAR" | "SOLANA" | "POLYGON";
+                                fromChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @enum {string} */
-                                toChain: "STELLAR" | "SOLANA" | "POLYGON";
+                                toChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                             }[];
                         };
                     };
@@ -25189,9 +25189,9 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    fromChain: "STELLAR" | "SOLANA" | "POLYGON";
+                    fromChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                     /** @enum {string} */
-                    toChain: "STELLAR" | "SOLANA" | "POLYGON";
+                    toChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                     amount: string;
                 };
             };
@@ -25210,9 +25210,9 @@ export interface operations {
                         success: true;
                         content: {
                             /** @enum {string} */
-                            fromChain: "STELLAR" | "SOLANA" | "POLYGON";
+                            fromChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                             /** @enum {string} */
-                            toChain: "STELLAR" | "SOLANA" | "POLYGON";
+                            toChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                             /** @constant */
                             asset: "USDC";
                             amountIn: string;
@@ -25349,9 +25349,9 @@ export interface operations {
                                 /** @enum {string} */
                                 status: "PENDING" | "AWAITING_ACTION" | "BURNED" | "ATTESTED" | "COMPLETED" | "FAILED" | "HELD";
                                 /** @enum {string} */
-                                fromChain: "STELLAR" | "SOLANA" | "POLYGON";
+                                fromChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @enum {string} */
-                                toChain: "STELLAR" | "SOLANA" | "POLYGON";
+                                toChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @constant */
                                 asset: "USDC";
                                 amount: string;
@@ -25365,7 +25365,7 @@ export interface operations {
                                     kind: "SIGNATURE";
                                     actionId: string;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "SOLANA" | "POLYGON";
+                                    chain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                     payload: {
                                         /** @enum {string} */
                                         encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -25465,9 +25465,9 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    fromChain: "STELLAR" | "SOLANA" | "POLYGON";
+                    fromChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                     /** @enum {string} */
-                    toChain: "STELLAR" | "SOLANA" | "POLYGON";
+                    toChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                     amount: string;
                     idempotencyKey?: string;
                 };
@@ -25491,9 +25491,9 @@ export interface operations {
                                 /** @enum {string} */
                                 status: "PENDING" | "AWAITING_ACTION" | "BURNED" | "ATTESTED" | "COMPLETED" | "FAILED" | "HELD";
                                 /** @enum {string} */
-                                fromChain: "STELLAR" | "SOLANA" | "POLYGON";
+                                fromChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @enum {string} */
-                                toChain: "STELLAR" | "SOLANA" | "POLYGON";
+                                toChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @constant */
                                 asset: "USDC";
                                 amount: string;
@@ -25507,7 +25507,7 @@ export interface operations {
                                     kind: "SIGNATURE";
                                     actionId: string;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "SOLANA" | "POLYGON";
+                                    chain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                     payload: {
                                         /** @enum {string} */
                                         encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -25551,9 +25551,9 @@ export interface operations {
                                 /** @enum {string} */
                                 status: "PENDING" | "AWAITING_ACTION" | "BURNED" | "ATTESTED" | "COMPLETED" | "FAILED" | "HELD";
                                 /** @enum {string} */
-                                fromChain: "STELLAR" | "SOLANA" | "POLYGON";
+                                fromChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @enum {string} */
-                                toChain: "STELLAR" | "SOLANA" | "POLYGON";
+                                toChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @constant */
                                 asset: "USDC";
                                 amount: string;
@@ -25567,7 +25567,7 @@ export interface operations {
                                     kind: "SIGNATURE";
                                     actionId: string;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "SOLANA" | "POLYGON";
+                                    chain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                     payload: {
                                         /** @enum {string} */
                                         encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -25714,9 +25714,9 @@ export interface operations {
                                 /** @enum {string} */
                                 status: "PENDING" | "AWAITING_ACTION" | "BURNED" | "ATTESTED" | "COMPLETED" | "FAILED" | "HELD";
                                 /** @enum {string} */
-                                fromChain: "STELLAR" | "SOLANA" | "POLYGON";
+                                fromChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @enum {string} */
-                                toChain: "STELLAR" | "SOLANA" | "POLYGON";
+                                toChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @constant */
                                 asset: "USDC";
                                 amount: string;
@@ -25730,7 +25730,7 @@ export interface operations {
                                     kind: "SIGNATURE";
                                     actionId: string;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "SOLANA" | "POLYGON";
+                                    chain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                     payload: {
                                         /** @enum {string} */
                                         encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -25869,9 +25869,9 @@ export interface operations {
                                 /** @enum {string} */
                                 status: "PENDING" | "AWAITING_ACTION" | "BURNED" | "ATTESTED" | "COMPLETED" | "FAILED" | "HELD";
                                 /** @enum {string} */
-                                fromChain: "STELLAR" | "SOLANA" | "POLYGON";
+                                fromChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @enum {string} */
-                                toChain: "STELLAR" | "SOLANA" | "POLYGON";
+                                toChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @constant */
                                 asset: "USDC";
                                 amount: string;
@@ -25885,7 +25885,7 @@ export interface operations {
                                     kind: "SIGNATURE";
                                     actionId: string;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "SOLANA" | "POLYGON";
+                                    chain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                     payload: {
                                         /** @enum {string} */
                                         encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";

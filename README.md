@@ -97,7 +97,7 @@ Pollar authentication and multichain (Stellar, Solana, Polygon) transactions int
 - **Earn on Solana** - `getSolanaEarnOpportunities()`, `getSolanaEarnPosition()`, `earnSolanaDeposit()` /
   `earnSolanaWithdraw()` from the user's Solana wallet
 - **USDC between the user's own wallets** - `getBridgeConfig()`, `quoteBridge()`, `bridge()`, `pollBridgeTransfer()`
-  and `signBridgeStep()` move USDC over CCTP between Stellar, Solana and Polygon
+  and `signBridgeStep()` move USDC over CCTP between Stellar, Solana and the EVM chains
 - **Ramp orders (v3)** - `getRampRoutes()`, `quoteRamp()`, `createRampOrder()`, `pollRampOrder()` and `signRampLeg()`;
   Pollar runs each leg (the provider, a swap, a bridge) server-side
 - **Account creation** - `createAccount()` puts an external wallet's classic account on-chain via a sponsored
@@ -178,7 +178,7 @@ drop-in authentication in React applications.
   with venues on Stellar and Solana a Network selector picks the chain
 - `<EarnModal>` - deposit/withdraw across DeFindex vaults and Blend pools, with live APY, wallet balance, over-spend
   guards, and auto-trustline on deposit; on Solana too, with a Network selector; `usePollar()` mirrors the earn methods
-- `<BridgeModal>` - USDC between the user's own wallets on Stellar, Solana and Polygon; `openBridgeModal()` from
+- `<BridgeModal>` - USDC between the user's own wallets on Stellar, Solana and the EVM chains; `openBridgeModal()` from
   `usePollar()`
 - `<RampWidget>` - buy/sell flow over the v3 ramp orders: lists the routes, quotes them, creates the order and follows
   it, signing a leg only on a user press; a route with a pending requirement step is listed locked and the widget opens
@@ -242,7 +242,7 @@ components styled through `StyleSheet`.
 - Storage (Keychain / SecureStore), OAuth opener and polyfills are configured through `@pollar/core`; see the package
   README
 - `<CardModal>` - the same card flow as the web one; the card number is decrypted on the device without WebCrypto
-- `<BridgeModal>` - USDC between the user's own wallets on Stellar, Solana and Polygon; `openBridgeModal()` from
+- `<BridgeModal>` - USDC between the user's own wallets on Stellar, Solana and the EVM chains; `openBridgeModal()` from
   `usePollar()`
 - Peer dependencies on `@pollar/core ^0.12.1`, React 18 or 19, React Native >= 0.72,
   `react-native-safe-area-context >= 4` and `react-native-svg >= 13`; versioned with `@pollar/core` and `@pollar/react`

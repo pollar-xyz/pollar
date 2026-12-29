@@ -366,7 +366,7 @@ through `walletAdapters` in the client config signs in with them by calling `log
   `<CosignModal>`, `<RecoveryModal>`, `<CustodyMigrationModal>`, `<SendModal>`, `<ReceiveModal>`, `<SwapModal>`,
   `<EarnModal>`, `<BridgeModal>`, `<SessionsModal>`, `<EnabledAssetsModal>`, `<DistributionRulesModal>`: the modals,
   for when you want to mount one yourself.
-- `<BridgeModal>`: USDC between the user's own wallets on Stellar, Solana and Polygon by Circle CCTP (mainnet), signed
+- `<BridgeModal>`: USDC between the user's own wallets on Stellar, Solana and the EVM chains by Circle CCTP (mainnet), signed
   the way the source wallet signs (an external Solana wallet signs the burn in the connected wallet), followed until the
   USDC arrives.
 - The provider opens `<RecoveryModal>` by itself once per session, right after sign-in, while the co-signed wallet has

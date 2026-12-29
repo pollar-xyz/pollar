@@ -1936,9 +1936,9 @@ export type CardFundingOutcome =
 type BridgeContent<P extends '/bridge/config' | '/bridge/transfers' | '/bridge/transfers/{transferId}'> =
   pollarPaths[P]['get']['responses'][200]['content']['application/json']['content'];
 
-/** The chains a bridge joins: every direction between them, USDC only, mainnet only. */
-export type BridgeChain = 'STELLAR' | 'SOLANA' | 'POLYGON';
-/** GET /bridge/config: the directions the user can bridge in now. `available` is false on testnet. */
+/** The chains a bridge joins: every direction between them, USDC only. */
+export type BridgeChain = 'STELLAR' | 'SOLANA' | EvmChain;
+/** GET /bridge/config: the directions the user can bridge in now, on the app's network. */
 export type BridgeConfig = BridgeContent<'/bridge/config'>;
 export type BridgeQuoteParams = { fromChain: BridgeChain; toChain: BridgeChain; amount: string };
 /**
@@ -1947,8 +1947,8 @@ export type BridgeQuoteParams = { fromChain: BridgeChain; toChain: BridgeChain; 
  */
 export type BridgeQuote = pollarPaths['/bridge/quote']['post']['responses'][200]['content']['application/json']['content'];
 /**
- * One bridge. PENDING -> (AWAITING_ACTION) -> BURNED -> ATTESTED -> COMPLETED, about
- * five minutes end to end. FAILED: nothing moved. HELD: the USDC was burned and what
+ * One bridge. PENDING -> (AWAITING_ACTION) -> BURNED -> ATTESTED -> COMPLETED, in about
+ * `etaSeconds`: five minutes from most chains, twenty from Arbitrum and Base, one from Arc. FAILED: nothing moved. HELD: the USDC was burned and what
  * followed failed; Pollar resolves it.
  */
 export type BridgeTransfer = BridgeContent<'/bridge/transfers/{transferId}'>['transfer'];

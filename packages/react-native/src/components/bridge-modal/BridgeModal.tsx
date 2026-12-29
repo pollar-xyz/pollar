@@ -2,6 +2,7 @@ import {
   assertRampStellarSigner,
   bridgeSourceChains,
   bridgeTargetChains,
+  EVM_CHAIN_INFO,
   isBridgeSettled,
   isPollarApiError,
   type BridgeChain,
@@ -46,7 +47,14 @@ export interface BridgeModalProps {
   initial?: BridgeModalOptions | undefined;
 }
 
-const CHAIN_LABEL: Record<BridgeChain, string> = { STELLAR: 'Stellar', SOLANA: 'Solana', POLYGON: 'Polygon' };
+const CHAIN_LABEL: Record<BridgeChain, string> = {
+  STELLAR: 'Stellar',
+  SOLANA: 'Solana',
+  POLYGON: EVM_CHAIN_INFO.POLYGON.label,
+  ARBITRUM: EVM_CHAIN_INFO.ARBITRUM.label,
+  BASE: EVM_CHAIN_INFO.BASE.label,
+  ARC: EVM_CHAIN_INFO.ARC.label,
+};
 /** The bridge runs on mainnet only. */
 const explorer = (chain: BridgeChain, hash: string) => explorerTxUrl(chain, hash, 'mainnet');
 const AMOUNT = /^(?:0|[1-9]\d{0,11})(?:\.\d{1,6})?$/;
@@ -135,7 +143,7 @@ function newIntentKey(): string {
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
 
-/** Moves USDC between the user's wallets on Stellar, Solana and Polygon (mainnet). The web SDK's BridgeModal, native. */
+/** Moves USDC between the user's wallets on Stellar, Solana and the EVM chains. The web SDK's BridgeModal, native. */
 export function BridgeModal({ onClose, visible = true, initial }: BridgeModalProps) {
   const { getClient, walletBalance, refreshWalletBalance, openCosignModal, styles, copyText } = usePollar();
   const { theme = 'light', accentColor = '#005DB4' } = styles;

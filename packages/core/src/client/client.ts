@@ -1,5 +1,6 @@
 import { EVM_CHAIN_INFO, type EvmChain, isEvmChain } from '../lib/evm-chains';
 import { RampSigningRegistry, type RampSigningHandler, type RampWalletStep } from '../ramps/workflow';
+import { assertRampChain } from '../ramps/chains';
 import type {
   RampChain,
   RampDirection,
@@ -5905,7 +5906,7 @@ export class PollarClient {
    * wallet's transfer waits on a SIGNATURE action: sign it with
    * {@link signBridgeStep} from the user's explicit Authorize. A co-signed
    * wallet's waits on COSIGN_APPROVAL, the request its device approves. The mint
-   * on `toChain` follows about five minutes later; follow it with
+   * on `toChain` follows once the source chain is final (`etaSeconds`); follow it with
    * {@link pollBridgeTransfer}.
    *
    * `idempotencyKey` names one transfer the user means to make: a retry with it
@@ -5950,13 +5951,16 @@ export class PollarClient {
     const action = transfer.pendingAction;
     if (action?.kind !== 'SIGNATURE' || action.actionId !== actionId || !(Date.parse(action.expiresAt) > serverNow()))
       throw new Error('The bridge step changed. Refresh before signing.');
-    const handler = this._rampSigners.resolve(action.chain, action.payload.encoding);
-    if (!handler) throw new Error(`Register a ramp signing handler for ${action.chain}/${action.payload.encoding}.`);
+    // Only a wallet the user connected asks for a signature, and those live on the chains a ramp signs on.
+    const { chain } = action;
+    assertRampChain(chain);
+    const handler = this._rampSigners.resolve(chain, action.payload.encoding);
+    if (!handler) throw new Error(`Register a ramp signing handler for ${chain}/${action.payload.encoding}.`);
     // A bridge moves the user's funds between chains: the signature is confirmed by the user whatever the policy.
     this._rampSigning++;
     let signedPayload: string;
     try {
-      signedPayload = await handler({ ...action, legIndex: 0 });
+      signedPayload = await handler({ ...action, chain, legIndex: 0 });
     } finally {
       this._rampSigning--;
     }

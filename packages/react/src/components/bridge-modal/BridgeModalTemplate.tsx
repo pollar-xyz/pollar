@@ -1,6 +1,13 @@
 'use client';
 
-import type { BridgeChain, BridgeQuote, BridgeTransfer, PendingConfirmation, PollarLanguage } from '@pollar/core';
+import {
+  EVM_CHAIN_INFO,
+  type BridgeChain,
+  type BridgeQuote,
+  type BridgeTransfer,
+  type PendingConfirmation,
+  type PollarLanguage,
+} from '@pollar/core';
 import { useId } from 'react';
 import { useInheritedLanguage } from '../../language-context';
 import { explorerTxUrl, PollarModalFooter } from '../commons';
@@ -17,7 +24,10 @@ import { dialogProps } from '../dialog-props';
 export const BRIDGE_CHAIN_LABEL: Record<BridgeChain, string> = {
   STELLAR: 'Stellar',
   SOLANA: 'Solana',
-  POLYGON: 'Polygon',
+  POLYGON: EVM_CHAIN_INFO.POLYGON.label,
+  ARBITRUM: EVM_CHAIN_INFO.ARBITRUM.label,
+  BASE: EVM_CHAIN_INFO.BASE.label,
+  ARC: EVM_CHAIN_INFO.ARC.label,
 };
 
 /** The bridge runs on mainnet only. */
