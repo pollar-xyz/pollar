@@ -8,6 +8,7 @@ import {
   startBackoffPoll,
   isPollarNetworkError,
   transactionErrorMessage,
+  thrownText,
 } from '@pollar/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePollar } from '../../context';
@@ -207,9 +208,7 @@ export function CosignPrompt({ nextStep = null, onClose, inline = false }: Cosig
           void refresh().catch(() => undefined);
           return;
         }
-        setError(
-          transactionErrorMessage(isPollarApiError(err) ? err.code : null, err instanceof Error ? err.message : null, language),
-        );
+        setError(thrownText(err, language, transactionErrorMessage(null, null, language)));
         // The network fee still on its way, a rate limit or a server error: the
         // same approval goes through on a later try.
         const retryable = isTransientApiError(err) || (isPollarApiError(err) && err.code === 'SDK_COSIGN_GAS_PENDING');

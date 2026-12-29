@@ -1,10 +1,10 @@
 import {
   type CosignRequest,
   type CosignVerification,
-  isPollarApiError,
   isPollarNetworkError,
   startBackoffPoll,
   transactionErrorMessage,
+  thrownText,
 } from '@pollar/core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { usePollar } from '../../context';
@@ -187,14 +187,7 @@ export function CosignModal({ nextStep = null, onClose }: CosignModalProps) {
       } catch (err) {
         // fetch rejects with a TypeError when no answer comes back (offline, a replica mid-deploy).
         if (isPollarNetworkError(err) || err instanceof TypeError) setError(copy.unreachable);
-        else
-          setError(
-            transactionErrorMessage(
-              isPollarApiError(err) ? err.code : null,
-              err instanceof Error ? err.message : null,
-              language,
-            ),
-          );
+        else setError(thrownText(err, language, transactionErrorMessage(null, null, language)));
       } finally {
         setBusy(null);
       }

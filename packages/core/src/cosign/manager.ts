@@ -40,22 +40,6 @@ const REFRESH_TIMEOUT_MS = 20_000;
  */
 const MIGRATION_TIMEOUT_MS = 90_000;
 
-/**
- * The user's half of a co-signed or self-custody wallet, headless: no UI, only promises and the
- * requests it resolves. The device key is a P-256 key of its own (namespace
- * `cosign`), registered at the signing provider as the user's root credential; every vote
- * is a signing request this device stamps itself and sdk-api forwards
- * unchanged.
- *
- * The device proposes every activity. On a co-signed wallet Pollar's approver
- * votes second; on a self-custody wallet (a 1-of-1 sub-org) the proposal
- * completes by itself, through the same calls. {@link verify} reads the
- * unsigned payload the request carries (the Stellar hash recomputed from the
- * XDR, the Solana or EVM transaction decoded) and {@link approve} builds the
- * signing request from those checked values alone, so a compromised sdk-api
- * cannot have the device sign a payload other than the one it shows.
- */
-
 export interface CosignManagerDeps {
   api: PollarApiClient;
   keyManager: KeyManager;
@@ -112,6 +96,21 @@ function isWalletSetup(request: CosignRequest): boolean {
   return request.intent === 'account_create' || request.operation === 'change_trust';
 }
 
+/**
+ * The user's half of a co-signed or self-custody wallet, headless: no UI, only promises and the
+ * requests it resolves. The device key is a P-256 key of its own (namespace
+ * `cosign`), registered at the signing provider as the user's root credential; every vote
+ * is a signing request this device stamps itself and sdk-api forwards
+ * unchanged.
+ *
+ * The device proposes every activity. On a co-signed wallet Pollar's approver
+ * votes second; on a self-custody wallet (a 1-of-1 sub-org) the proposal
+ * completes by itself, through the same calls. {@link verify} reads the
+ * unsigned payload the request carries (the Stellar hash recomputed from the
+ * XDR, the Solana or EVM transaction decoded) and {@link approve} builds the
+ * signing request from those checked values alone, so a compromised sdk-api
+ * cannot have the device sign a payload other than the one it shows.
+ */
 export class CosignManager {
   private readonly deps: CosignManagerDeps;
   private _publicKeyHex: string | null = null;

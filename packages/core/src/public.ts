@@ -13,6 +13,7 @@ export { toBaseUnits, fromBaseUnits } from './lib/units';
 export { hederaEvmAddress } from './lib/hedera';
 export { appUnavailableMessage, cosignRefusalMessage, transactionErrorMessage } from './lib/tx-error-messages';
 export { walletNotReadyReason } from './lib/wallet-not-ready';
+export { failureText, thrownText } from './lib/error-text';
 export { authErrorMessage, authStateErrorMessage } from './client/auth/errorMessages';
 export type { LogLevel, PollarLogger } from './lib/logger';
 export { countryCodes, countryName, languageFromTag, localizedText, resolveLanguage } from './lib/language';

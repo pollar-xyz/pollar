@@ -8,6 +8,7 @@ import {
   transactionErrorMessage,
   cosignRefusalMessage,
   startBackoffPoll,
+  thrownText,
 } from '@pollar/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePollar } from '../../context';
@@ -31,10 +32,7 @@ interface RecoveryModalProps {
 }
 
 function errorText(err: unknown, language: PollarLanguage): string {
-  return (
-    cosignRefusalMessage(err, language) ??
-    transactionErrorMessage(isPollarApiError(err) ? err.code : null, err instanceof Error ? err.message : null, language)
-  );
+  return cosignRefusalMessage(err, language) ?? thrownText(err, language, transactionErrorMessage(null, null, language));
 }
 
 /**

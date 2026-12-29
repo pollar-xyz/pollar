@@ -2629,7 +2629,8 @@ export class PollarClient {
    * Server revocation is best-effort: if the POST fails (offline, server
    * down), local state is wiped regardless. The orphan refresh token then
    * remains unused until its natural expiry. The in-flight access token
-   * stays valid until its own TTL elapses (<=10 min for DPoP-bound tokens).
+   * stays valid until its own TTL elapses: 10 minutes by default, and an app
+   * can set 5 to 60.
    *
    * A login the app begins before this logout finishes is left whole: its wallet
    * adapter is not disconnected and the device key it binds to is not rotated.
@@ -3877,7 +3878,7 @@ export class PollarClient {
       if (!error && data?.success && data.content && 'signedAuthEntry' in data.content) {
         return { status: 'signed', signedAuthEntry: data.content.signedAuthEntry };
       }
-      const { code, details } = apiErrorFields(error);
+      const { code, details } = this._resolveTxApiError(error, data);
       return { status: 'error', ...(code && { code }), ...(details && { details }) };
     } catch (err) {
       const details = err instanceof Error ? err.message : undefined;

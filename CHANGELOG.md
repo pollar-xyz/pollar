@@ -104,6 +104,17 @@
 >   set-up, a bridge and a custody migration wait 30 to 90 seconds for their
 >   answer, where they failed at 10.
 
+- **A refused auth-entry signature keeps its reason, and three modals show the
+  server's sentence.** `signAuthEntry` on a wallet its app has not funded
+  answers `details: 'unfunded'` like `signTx`, where it answered the server's
+  English sentence and read "still being set up". The recovery,
+  custody-migration and co-sign modals, web and React Native, show the
+  sentence the server sent with an error whose code has no text of its own
+  ("This wallet has nothing to move."), where they showed "Something went
+  wrong". `failureText` and `thrownText` are exported from `@pollar/core`, and
+  `thrownText` reads the `message` of the error's body when it has no
+  `details`. The `logout()` documentation says an access token lasts 10
+  minutes by default and 5 to 60 by the app's setting.
 - **The app's KYC flow no longer lists every option when it cannot read the
   app's steps.** `openKycModal()`, `<KycFlow>` and the React Native flow read
   the steps the app requires and, on any error, listed the app's enabled

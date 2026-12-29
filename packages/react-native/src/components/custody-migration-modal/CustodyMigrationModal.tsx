@@ -4,6 +4,7 @@ import {
   isPollarApiError,
   isPollarNetworkError,
   transactionErrorMessage,
+  thrownText,
 } from '@pollar/core';
 import React, { useState } from 'react';
 import { usePollar } from '../../context';
@@ -55,9 +56,7 @@ export function CustodyMigrationModal({ state, onMoved, onLater }: CustodyMigrat
         setError(CUSTODY_MIGRATION_COPY[language].stillMoving);
         return;
       }
-      setError(
-        transactionErrorMessage(isPollarApiError(err) ? err.code : null, err instanceof Error ? err.message : null, language),
-      );
+      setError(thrownText(err, language, transactionErrorMessage(null, null, language)));
     } finally {
       setBusy(false);
     }
