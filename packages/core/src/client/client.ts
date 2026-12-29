@@ -1,3 +1,4 @@
+import { EVM_CHAIN_INFO, type EvmChain, isEvmChain } from '../lib/evm-chains';
 import { RampSigningRegistry, type RampSigningHandler, type RampWalletStep } from '../ramps/workflow';
 import type {
   RampChain,
@@ -5216,8 +5217,8 @@ export class PollarClient {
    *
    * A Solana wallet the user signs with themselves (SIWS login) is the one
    * exception to the single call: the backend builds, the wallet signs here,
-   * the backend submits ({@link _sendSolanaExternal}). An external Polygon wallet
-   * is refused: Polygon sends are custodial or co-signed, both in one call.
+   * the backend submits ({@link _sendSolanaExternal}). An external EVM wallet
+   * is refused: EVM sends are custodial or co-signed, both in one call.
    *
    * `idempotencyKey` names one payment the user means to make: send the same key
    * when retrying it (a response that never arrived) and the backend answers
@@ -5236,9 +5237,9 @@ export class PollarClient {
       );
     }
 
-    const send = params as Extract<SendPaymentParams, { chain: 'SOLANA' | 'POLYGON' | 'HEDERA' }>;
+    const send = params as Extract<SendPaymentParams, { chain: 'SOLANA' | 'HEDERA' | EvmChain }>;
     const chain = send.chain;
-    const label = { SOLANA: 'Solana', POLYGON: 'Polygon', HEDERA: 'Hedera' }[chain];
+    const label = isEvmChain(chain) ? EVM_CHAIN_INFO[chain].label : { SOLANA: 'Solana', HEDERA: 'Hedera' }[chain];
     this._beginTx();
     // `session.wallet` is the Stellar wallet by contract (null after a SIWS
     // login), so the other chains' wallets are looked up in `wallets[]`.
@@ -5247,8 +5248,8 @@ export class PollarClient {
       this._setTransactionState({ step: 'error', phase: 'building-signing-submitting', details: `No ${label} wallet` });
       return { status: 'error', details: `No ${label} wallet` };
     }
-    if (chain === 'POLYGON' && wallet.custody === 'external') {
-      const details = 'An external Polygon wallet signs its own transactions; Pollar does not send from it.';
+    if (isEvmChain(chain) && wallet.custody === 'external') {
+      const details = `An external ${label} wallet signs its own transactions; Pollar does not send from it.`;
       this._setTransactionState({ step: 'error', phase: 'building-signing-submitting', details });
       return { status: 'error', details };
     }
@@ -5273,7 +5274,7 @@ export class PollarClient {
             destination: send.destination,
             amount: send.amount,
             // The asset is the chain-specific part: an SPL mint on Solana, an
-            // ERC-20 contract on Polygon, an HTS token id on Hedera (`token` on the wire for both).
+            // ERC-20 contract on an EVM chain, an HTS token id on Hedera (`token` on the wire for both).
             ...(send.mint ? (chain === 'SOLANA' ? { mint: send.mint } : { token: send.mint }) : {}),
           },
           // The submit is a single shot and the backend dedupes on this key: the caller's own key makes a

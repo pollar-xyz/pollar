@@ -1,3 +1,4 @@
+import { EVM_CHAINS } from '@pollar/core';
 import { fromBaseUnits, readStellarTransaction, type TxBuildContent, type WalletChain } from '@pollar/core';
 import type { TxReviewCopy } from './tx-review-copy';
 
@@ -63,7 +64,7 @@ export interface TxReviewData {
   hash?: { value: string; explorerUrl: string | null };
 }
 
-const CHAINS = new Set<WalletChain>(['STELLAR', 'POLYGON', 'SOLANA', 'HEDERA']);
+const CHAINS = new Set<WalletChain>(['STELLAR', 'SOLANA', 'HEDERA', ...EVM_CHAINS]);
 const asChain = (value: unknown): WalletChain | undefined =>
   typeof value === 'string' && CHAINS.has(value as WalletChain) ? (value as WalletChain) : undefined;
 const asString = (value: unknown): string | undefined =>

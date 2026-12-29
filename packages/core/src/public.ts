@@ -11,6 +11,8 @@ export { SOLANA_FEE_PAYER } from './lib/solana-program';
 export { createLogger } from './lib/logger';
 export { toBaseUnits, fromBaseUnits } from './lib/units';
 export { hederaEvmAddress } from './lib/hedera';
+export { EVM_CHAIN_INFO, EVM_CHAINS, isEvmChain } from './lib/evm-chains';
+export type { EvmChain, EvmChainInfo } from './lib/evm-chains';
 export { appUnavailableMessage, cosignRefusalMessage, transactionErrorMessage } from './lib/tx-error-messages';
 export { walletNotReadyReason } from './lib/wallet-not-ready';
 export { failureText, thrownText } from './lib/error-text';

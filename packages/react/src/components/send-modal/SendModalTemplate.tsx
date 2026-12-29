@@ -1,5 +1,6 @@
 'use client';
 
+import { EVM_CHAIN_INFO, isEvmChain } from '@pollar/core';
 import { useInheritedLanguage } from '../../language-context';
 import {
   PollarLanguage,
@@ -39,7 +40,7 @@ function assetKey(record: WalletBalanceRecord): string {
 function chainLabel(chain: WalletChain | null, copy: SendCopy): string {
   if (chain === 'STELLAR') return 'Stellar';
   if (chain === 'SOLANA') return 'Solana';
-  if (chain === 'POLYGON') return 'Polygon';
+  if (isEvmChain(chain)) return EVM_CHAIN_INFO[chain].label;
   if (chain === 'HEDERA') return 'Hedera';
   return copy.anyNetwork;
 }
@@ -47,7 +48,7 @@ function chainLabel(chain: WalletChain | null, copy: SendCopy): string {
 // Solana addresses are base58 with no fixed prefix, so they get a label instead.
 function destinationPlaceholder(chain: WalletChain | null, copy: SendCopy): string {
   if (chain === 'SOLANA') return copy.solanaAddress;
-  if (chain === 'POLYGON') return '0x…';
+  if (isEvmChain(chain)) return '0x…';
   if (chain === 'HEDERA') return '0.0.…';
   return 'G…';
 }

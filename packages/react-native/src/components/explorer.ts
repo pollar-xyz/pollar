@@ -1,10 +1,10 @@
-import type { WalletChain } from '@pollar/core';
+import { EVM_CHAIN_INFO, isEvmChain, type WalletChain } from '@pollar/core';
 
-/** The explorer page of a transaction on its own chain; testnet is Solana devnet and Polygon Amoy. */
+/** The explorer page of a transaction on its own chain; testnet is Solana devnet and each EVM chain's own. */
 export function explorerTxUrl(chain: WalletChain | undefined, hash: string, network: string): string {
   const testnet = network === 'testnet';
   if (chain === 'SOLANA') return `https://explorer.solana.com/tx/${hash}${testnet ? '?cluster=devnet' : ''}`;
-  if (chain === 'POLYGON') return `https://${testnet ? 'amoy.' : ''}polygonscan.com/tx/${hash}`;
+  if (isEvmChain(chain)) return `${EVM_CHAIN_INFO[chain].explorerUrl[testnet ? 'testnet' : 'mainnet']}/tx/${hash}`;
   // HashScan reads a transaction id in the mirror node's form: 0.0.N-seconds-nanos.
   if (chain === 'HEDERA') {
     return `https://hashscan.io/${testnet ? 'testnet' : 'mainnet'}/transaction/${hash.replace('@', '-').replace(/\.(\d+)$/, '-$1')}`;
@@ -14,8 +14,9 @@ export function explorerTxUrl(chain: WalletChain | undefined, hash: string, netw
 
 /**
  * The chain a transaction hash belongs to, read from its shape: a Hedera id is
- * `0.0.N@seconds.nanos`, a Polygon hash `0x` and 64 hex digits, a Solana
- * signature base58. Anything else reads as a Stellar hash.
+ * `0.0.N@seconds.nanos`, an EVM hash `0x` and 64 hex digits, a Solana signature
+ * base58. Anything else reads as a Stellar hash. The EVM chains share one shape,
+ * so theirs reads as Polygon: a caller that knows the chain passes it instead.
  */
 export function chainOfTxHash(hash: string): WalletChain {
   if (/^\d+\.\d+\.\d+[@-]/.test(hash)) return 'HEDERA';

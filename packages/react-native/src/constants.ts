@@ -1,9 +1,11 @@
+import { EVM_CHAIN_INFO, type EvmChain, isEvmChain, type WalletChain } from '@pollar/core';
+
 export const LOGO_POLLAR_MARK_ON_LIGHT = 'https://www.pollar.xyz/brandkit/pollar-mark-on-light.png';
 export const LOGO_POLLAR_MARK_ON_DARK = 'https://www.pollar.xyz/brandkit/pollar-mark-on-dark.png';
 export const LOGO_POLLAR_WORDMARK_ON_LIGHT = 'https://www.pollar.xyz/brandkit/pollar-logo-horizontal-on-light.png';
 
 /** Chain logos the approval and transaction screens draw, served from the landing site's `public/chains`. */
-export const CHAIN_LOGOS: Partial<Record<'STELLAR' | 'POLYGON' | 'SOLANA' | 'HEDERA', string>> = {
+export const CHAIN_LOGOS: Partial<Record<WalletChain, string>> = {
   STELLAR: 'https://www.pollar.xyz/chains/stellar.png',
   POLYGON: 'https://www.pollar.xyz/chains/polygon.png',
   SOLANA: 'https://www.pollar.xyz/chains/solana.png',
@@ -27,6 +29,11 @@ export const TOKEN_LOGOS: Record<string, string> = {
   POL: 'https://www.pollar.xyz/tokens/pol.png',
   PYUSD: 'https://www.pollar.xyz/tokens/pyusd.png',
   USDG: 'https://www.pollar.xyz/tokens/usdg.png',
+};
+
+const evmTokens = (chain: EvmChain): Record<string, string> => {
+  const { nativeSymbol, usdc } = EVM_CHAIN_INFO[chain];
+  return { native: nativeSymbol, [usdc.mainnet]: 'USDC', [usdc.testnet]: 'USDC' };
 };
 
 /**
@@ -55,12 +62,15 @@ const KNOWN_TOKENS: Record<string, Record<string, string>> = {
     '0x41e94eb019c0762f9bfcf9fb1e58725bfb0e7582': 'USDC',
     '0xc2132d05d31c914a87c6611c10748aeb04b58e8f': 'USDT',
   },
+  ARBITRUM: evmTokens('ARBITRUM'),
+  BASE: evmTokens('BASE'),
+  ARC: evmTokens('ARC'),
 };
 
 /** The code of the token with this identity on the chain, or none when it is not a known one. */
 export function knownTokenCode(chain: string | undefined, assetId: string | undefined): string | undefined {
   if (!chain || !assetId) return undefined;
-  return KNOWN_TOKENS[chain]?.[chain === 'POLYGON' ? assetId.toLowerCase() : assetId];
+  return KNOWN_TOKENS[chain]?.[isEvmChain(chain) ? assetId.toLowerCase() : assetId];
 }
 
 /** The logo of the token a transaction names, or none when its identity on the chain is not a known one. */

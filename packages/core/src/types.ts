@@ -1,3 +1,4 @@
+import type { EvmChain } from './lib/evm-chains';
 import { pollarPaths, StellarNetwork } from './index';
 import type { PollarApiClient } from './api/client';
 import type { KeyManager } from './keys/types';
@@ -453,7 +454,7 @@ export interface ConfirmationRequest {
    * shown; it signs nothing, and it asks under every policy.
    */
   kind: 'sign' | 'sign_and_send' | 'build_sign_submit' | 'sign_auth_entry' | 'sign_message' | 'export_wallet';
-  network: 'STELLAR' | 'SOLANA' | 'POLYGON' | 'HEDERA';
+  network: WalletChain;
   /** The unsigned Stellar envelope, when the call carries one. */
   unsignedXdr?: string;
   /** `sign_auth_entry`: the unsigned Soroban authorization entry (base64 XDR). */
@@ -982,8 +983,8 @@ export interface SolanaApi {
  * A payment, addressed per chain.
  *
  * The asset is the one part that cannot be unified: Stellar identifies it by
- * code + issuer, Solana by SPL mint, Polygon by ERC-20 contract. Amounts differ
- * too - Stellar takes a decimal string, Solana and Polygon integer base units
+ * code + issuer, Solana by SPL mint, an EVM chain by ERC-20 contract. Amounts differ
+ * too - Stellar takes a decimal string, Solana and the EVM chains integer base units
  * (lamports / wei / token units), because that is what each chain's signer
  * actually consumes.
  */
@@ -1010,11 +1011,11 @@ export type SendPaymentParams =
       idempotencyKey?: string;
     }
   | {
-      chain: 'POLYGON';
+      chain: EvmChain;
       destination: string;
-      /** Integer base units: wei for POL, the token's smallest unit for an ERC-20. */
+      /** Integer base units: wei for the native token, the token's smallest unit for an ERC-20. */
       amount: string;
-      /** Omit for native POL; otherwise the ERC-20 contract to transfer (named `mint` like Solana's). */
+      /** Omit for the chain's native token; otherwise the ERC-20 contract to transfer (named `mint` like Solana's). */
       mint?: string | null;
       options?: undefined;
       /** Names this one payment: a retry with the same key returns the transfer already sent. */
@@ -1288,7 +1289,7 @@ export interface PollarRetryConfig {
 // --- Wallet balance types -----------------------------------------------------
 
 /** A chain a wallet can live on. Mirrors the platform's WalletNetwork enum. */
-export type WalletChain = 'STELLAR' | 'POLYGON' | 'SOLANA' | 'HEDERA';
+export type WalletChain = 'STELLAR' | 'SOLANA' | 'HEDERA' | EvmChain;
 
 /**
  * One asset the wallet holds, tagged with the chain it lives on. `chain` is

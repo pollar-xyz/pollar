@@ -1,4 +1,16 @@
-import type { PollarLanguage } from '@pollar/core';
+import { EVM_CHAIN_INFO } from '@pollar/core';
+import type { PollarLanguage, WalletChain } from '@pollar/core';
+
+/** Proper names, the same in every language. */
+const CHAIN_NAMES: Record<WalletChain, string> = {
+  STELLAR: 'Stellar',
+  SOLANA: 'Solana',
+  HEDERA: 'Hedera',
+  POLYGON: EVM_CHAIN_INFO.POLYGON.label,
+  ARBITRUM: EVM_CHAIN_INFO.ARBITRUM.label,
+  BASE: EVM_CHAIN_INFO.BASE.label,
+  ARC: EVM_CHAIN_INFO.ARC.label,
+};
 
 export type TxReviewCopy = (typeof TX_REVIEW_COPY)[PollarLanguage];
 
@@ -48,7 +60,7 @@ export const TX_REVIEW_COPY: Record<
     leads: { activateWallet: string; addAsset: string; approve: string; approveUpTo: string };
     showDetails: string;
     hideDetails: string;
-    chains: Record<'STELLAR' | 'POLYGON' | 'SOLANA' | 'HEDERA', string>;
+    chains: Record<WalletChain, string>;
     rows: {
       description: string;
       network: string;
@@ -125,7 +137,7 @@ export const TX_REVIEW_COPY: Record<
     },
     showDetails: 'Show details',
     hideDetails: 'Hide details',
-    chains: { STELLAR: 'Stellar', POLYGON: 'Polygon', SOLANA: 'Solana', HEDERA: 'Hedera' },
+    chains: CHAIN_NAMES,
     rows: {
       description: 'Description',
       network: 'Network',
@@ -200,7 +212,7 @@ export const TX_REVIEW_COPY: Record<
     },
     showDetails: 'Ver detalles',
     hideDetails: 'Ocultar detalles',
-    chains: { STELLAR: 'Stellar', POLYGON: 'Polygon', SOLANA: 'Solana', HEDERA: 'Hedera' },
+    chains: CHAIN_NAMES,
     rows: {
       description: 'Descripción',
       network: 'Red',
@@ -275,7 +287,7 @@ export const TX_REVIEW_COPY: Record<
     },
     showDetails: 'Ver detalhes',
     hideDetails: 'Ocultar detalhes',
-    chains: { STELLAR: 'Stellar', POLYGON: 'Polygon', SOLANA: 'Solana', HEDERA: 'Hedera' },
+    chains: CHAIN_NAMES,
     rows: {
       description: 'Descrição',
       network: 'Rede',

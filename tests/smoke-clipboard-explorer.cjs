@@ -99,8 +99,10 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   // --- The explorer of a hash ---
   {
     const React = require('react');
+    const core = require('../packages/core');
     const { chainOfTxHash, explorerTxUrl } = load('packages/react/src/components/commons.tsx', {
-      require: (id) => (id === 'react' ? React : id === 'react/jsx-runtime' ? require('react/jsx-runtime') : {}),
+      require: (id) =>
+        id === 'react' ? React : id === 'react/jsx-runtime' ? require('react/jsx-runtime') : id === '@pollar/core' ? core : {},
     });
     const stellar = 'ab'.repeat(32);
     const solana = '5'.repeat(87);
@@ -116,6 +118,11 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     assert.equal(
       explorerTxUrl(chainOfTxHash(`0x${stellar}`), `0x${stellar}`, 'mainnet'),
       `https://polygonscan.com/tx/0x${stellar}`,
+    );
+    assert.equal(
+      explorerTxUrl('BASE', `0x${stellar}`, 'testnet'),
+      `https://sepolia.basescan.org/tx/0x${stellar}`,
+      'an EVM hash opens on the chain its caller names',
     );
     assert.equal(
       explorerTxUrl(chainOfTxHash('0.0.1234@1700000000.123456789'), '0.0.1234@1700000000.123456789', 'testnet'),

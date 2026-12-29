@@ -163,7 +163,7 @@ export interface paths {
         put?: never;
         /**
          * Atomic build + sign + submit (multichain, one round-trip)
-         * @description Platform-managed wallets. `chain` defaults to STELLAR, which behaves exactly as v1. SOLANA takes an SPL/SOL transfer, POLYGON a POL/ERC-20 transfer and HEDERA an HBAR/HTS transfer, all with integer base-unit amounts and a required idempotencyKey. An external Solana wallet uses /v3/tx/build and /v3/tx/submit instead.
+         * @description Platform-managed wallets. `chain` defaults to STELLAR, which behaves exactly as v1. SOLANA takes an SPL/SOL transfer, POLYGON, ARBITRUM, BASE and ARC a native/ERC-20 transfer and HEDERA an HBAR/HTS transfer, all with integer base-unit amounts and a required idempotencyKey. An external Solana wallet uses /v3/tx/build and /v3/tx/submit instead.
          */
         post: operations["postTxBuildSignSubmit"];
         delete?: never;
@@ -2736,7 +2736,7 @@ export interface operations {
             query?: {
                 limit?: number;
                 offset?: number;
-                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                 includeRamps?: "true" | "false";
             };
             header?: never;
@@ -2760,7 +2760,7 @@ export interface operations {
                             records: {
                                 id: string;
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 hash: string;
                                 /** @enum {string} */
                                 network: "testnet" | "mainnet";
@@ -3507,7 +3507,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -3730,7 +3730,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -3950,7 +3950,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -4137,8 +4137,8 @@ export interface operations {
                     idempotencyKey: string;
                     waitForConfirmation?: boolean;
                 } | {
-                    /** @constant */
-                    chain: "POLYGON";
+                    /** @enum {string} */
+                    chain: "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                     /** @constant */
                     operation: "payment";
                     params: {
@@ -4429,7 +4429,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -4968,7 +4968,7 @@ export interface operations {
                         content: {
                             address: string;
                             /** @enum {string} */
-                            chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                            chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                             /** @enum {string} */
                             provisioning: "READY" | "CREATING" | "FAILED";
                             unfunded?: boolean;
@@ -4980,7 +4980,7 @@ export interface operations {
                                 publicKey: string | null;
                                 address: string | null;
                                 /** @enum {string} */
-                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 existsOnStellar?: boolean;
                                 /** @enum {string} */
                                 fundingMode?: "IMMEDIATE" | "DEFERRED";
@@ -5096,7 +5096,7 @@ export interface operations {
                                 publicKey: string | null;
                                 address: string | null;
                                 /** @enum {string} */
-                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 existsOnStellar?: boolean;
                                 /** @enum {string} */
                                 fundingMode?: "IMMEDIATE" | "DEFERRED";
@@ -5116,7 +5116,7 @@ export interface operations {
                                 publicKey: string | null;
                                 address: string | null;
                                 /** @enum {string} */
-                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 existsOnStellar?: boolean;
                                 /** @enum {string} */
                                 fundingMode?: "IMMEDIATE" | "DEFERRED";
@@ -5153,7 +5153,7 @@ export interface operations {
                                 publicKey: string | null;
                                 address: string | null;
                                 /** @enum {string} */
-                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 existsOnStellar?: boolean;
                                 /** @enum {string} */
                                 fundingMode?: "IMMEDIATE" | "DEFERRED";
@@ -5173,7 +5173,7 @@ export interface operations {
                                 publicKey: string | null;
                                 address: string | null;
                                 /** @enum {string} */
-                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 existsOnStellar?: boolean;
                                 /** @enum {string} */
                                 fundingMode?: "IMMEDIATE" | "DEFERRED";
@@ -5285,7 +5285,7 @@ export interface operations {
     getWalletBalance: {
         parameters: {
             query?: {
-                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
             };
             header?: never;
             path?: never;
@@ -5307,7 +5307,7 @@ export interface operations {
                         content: {
                             chains: ({
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 address: string;
                                 /** @enum {string} */
                                 network?: "testnet" | "mainnet";
@@ -5327,7 +5327,7 @@ export interface operations {
                                 }[];
                             } | {
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @enum {string} */
                                 error: "no_wallet" | "chain_unavailable" | "unreadable";
                             })[];
@@ -5400,7 +5400,7 @@ export interface operations {
     getWalletAssets: {
         parameters: {
             query?: {
-                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
             };
             header?: never;
             path?: never;
@@ -5422,7 +5422,7 @@ export interface operations {
                         content: {
                             chains: ({
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 address: string;
                                 exists: boolean;
                                 assets: {
@@ -5439,7 +5439,7 @@ export interface operations {
                                 }[];
                             } | {
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @enum {string} */
                                 error: "no_wallet" | "chain_unavailable" | "unreadable";
                             })[];
@@ -5706,7 +5706,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -8148,7 +8148,7 @@ export interface operations {
                                 publicKey: string | null;
                                 address: string | null;
                                 /** @enum {string} */
-                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 existsOnStellar?: boolean;
                                 /** @enum {string} */
                                 fundingMode?: "IMMEDIATE" | "DEFERRED";
@@ -8168,7 +8168,7 @@ export interface operations {
                                 publicKey: string | null;
                                 address: string | null;
                                 /** @enum {string} */
-                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 existsOnStellar?: boolean;
                                 /** @enum {string} */
                                 fundingMode?: "IMMEDIATE" | "DEFERRED";
@@ -11318,7 +11318,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -11524,7 +11524,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -12240,7 +12240,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -12361,7 +12361,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -14823,7 +14823,7 @@ export interface operations {
                                 name: string;
                                 /** @enum {string} */
                                 network: "testnet" | "mainnet";
-                                chains: ("STELLAR" | "POLYGON" | "SOLANA" | "HEDERA")[];
+                                chains: ("STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC")[];
                                 /** @enum {string} */
                                 walletProvisioning?: "AT_LOGIN" | "ON_DEMAND" | "NONE";
                                 /** @enum {string} */
@@ -15008,7 +15008,7 @@ export interface operations {
                         content: {
                             prices: {
                                 /** @enum {string} */
-                                chain: "STELLAR" | "SOLANA" | "POLYGON";
+                                chain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                 asset: string;
                                 decimals?: number;
                                 usd: string;
@@ -15090,7 +15090,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                 /** @enum {string} */
-                                network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @enum {string} */
                                 status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                 subOrgId: string;
@@ -15209,7 +15209,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                 /** @enum {string} */
-                                network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @enum {string} */
                                 status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                 subOrgId: string;
@@ -15341,7 +15341,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                 /** @enum {string} */
-                                network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @enum {string} */
                                 status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                 subOrgId: string;
@@ -15488,7 +15488,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                 /** @enum {string} */
-                                network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @enum {string} */
                                 status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                 subOrgId: string;
@@ -15647,7 +15647,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                 /** @enum {string} */
-                                network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @enum {string} */
                                 status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                 subOrgId: string;
@@ -17732,7 +17732,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -18927,7 +18927,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -26098,7 +26098,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;

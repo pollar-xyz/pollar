@@ -1,3 +1,4 @@
+import { type EvmChain, isEvmChain } from './evm-chains';
 import { readStellarTransaction } from '../cosign/stellar-transaction';
 import type { ConfirmationPolicy, ConfirmationRequest } from '../types';
 
@@ -10,7 +11,7 @@ export interface AppSignConfirmation {
 
 /** A USD price, named the way a payment names its asset (`GET /prices/usd`). */
 export interface UsdPrice {
-  chain: 'STELLAR' | 'SOLANA' | 'POLYGON';
+  chain: 'STELLAR' | 'SOLANA' | EvmChain;
   asset: string;
   decimals?: number;
   usd: string;
@@ -51,7 +52,7 @@ export function effectivePolicy(
 
 function priceOf(prices: readonly UsdPrice[], chain: UsdPrice['chain'], asset: string): UsdPrice | undefined {
   // An EVM address reads the same in either case; a Stellar issuer and a Solana mint do not.
-  if (chain === 'POLYGON') return prices.find((p) => p.chain === chain && p.asset.toLowerCase() === asset.toLowerCase());
+  if (isEvmChain(chain)) return prices.find((p) => p.chain === chain && p.asset.toLowerCase() === asset.toLowerCase());
   return prices.find((p) => p.chain === chain && p.asset === asset);
 }
 

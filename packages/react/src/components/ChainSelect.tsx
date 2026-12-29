@@ -10,7 +10,7 @@
 
 import { useInheritedLanguage } from '../language-context';
 import type { PollarLanguage, WalletChain, WalletInfo } from '@pollar/core';
-import { CHAIN_LOGOS } from '../constants';
+import { CHAIN_LOGOS, EVM_LABELS } from '../constants';
 import { COMMONS_COPY } from './commons-copy';
 import { PollarSelect } from './PollarSelect';
 import './send-modal/SendModal.css';
@@ -18,9 +18,9 @@ import './shared.css';
 
 const CHAIN_LABEL: Record<string, string> = {
   STELLAR: 'Stellar',
-  POLYGON: 'Polygon',
   SOLANA: 'Solana',
   HEDERA: 'Hedera',
+  ...EVM_LABELS,
 };
 
 /**

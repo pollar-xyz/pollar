@@ -1,3 +1,4 @@
+import { EVM_CHAINS } from '../lib/evm-chains';
 import type { PollarLogger } from '../lib/logger';
 import type { Storage } from '../storage/types';
 import type { PollarPersistedSession, WalletProvisioning } from '../types';
@@ -96,7 +97,7 @@ export const MAX_DPOP_CLOCK_OFFSET_SEC = 86_400;
 const MAX_WALLETS = 16;
 
 const KNOWN_WALLET_TYPES = new Set(['internal', 'smart', 'external']);
-const KNOWN_CHAINS = new Set(['STELLAR', 'POLYGON', 'SOLANA', 'HEDERA']);
+const KNOWN_CHAINS = new Set<string>(['STELLAR', 'SOLANA', 'HEDERA', ...EVM_CHAINS]);
 
 /**
  * "Does this build understand the entry at all?" Deliberately NOT the full
@@ -257,7 +258,7 @@ function isValidWallet(value: unknown, label: string, logger: PollarLogger): boo
     return false;
   }
   if (w['chain'] !== undefined && !KNOWN_CHAINS.has(w['chain'] as string)) {
-    logger.debug(`[PollarClient:session] Invalid session — ${label}.chain must be STELLAR|POLYGON|SOLANA|HEDERA if present`);
+    logger.debug(`[PollarClient:session] Invalid session — ${label}.chain must be ${[...KNOWN_CHAINS].join('|')} if present`);
     return false;
   }
   if (w['existsOnStellar'] !== undefined && typeof w['existsOnStellar'] !== 'boolean') {

@@ -230,8 +230,15 @@ const seededAmount = (amount: string | undefined) => (DECIMAL.test(amount?.trim(
 const sameCode = (code: string, wanted: string | undefined) =>
   wanted !== undefined && code.toUpperCase() === wanted.trim().toUpperCase();
 
-/** Decimals of each chain's native coin: SOL, POL and HBAR. */
-const NATIVE_DECIMALS: Partial<Record<WalletChain, number>> = { SOLANA: 9, POLYGON: 18, HEDERA: 8 };
+/** Decimals of each chain's native coin: SOL, HBAR and the EVM chains'. */
+const NATIVE_DECIMALS: Partial<Record<WalletChain, number>> = {
+  SOLANA: 9,
+  HEDERA: 8,
+  POLYGON: 18,
+  ARBITRUM: 18,
+  BASE: 18,
+  ARC: 18,
+};
 
 type MemoType = 'text' | 'id' | 'hash';
 const MEMO_TYPES: readonly MemoType[] = ['text', 'id', 'hash'];

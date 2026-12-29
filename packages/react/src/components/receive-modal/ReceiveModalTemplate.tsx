@@ -1,5 +1,6 @@
 'use client';
 
+import { EVM_LABELS } from '../../constants';
 import { useInheritedLanguage } from '../../language-context';
 import { PollarLanguage, WalletChain } from '@pollar/core';
 import { useId, useState } from 'react';
@@ -14,7 +15,7 @@ import { dialogProps } from '../dialog-props';
 /** Network name as it reads in a sentence ("Share your Stellar address"). */
 const CHAIN_NAME: Record<string, string> = {
   STELLAR: 'Stellar',
-  POLYGON: 'Polygon',
+  ...EVM_LABELS,
   SOLANA: 'Solana',
   HEDERA: 'Hedera',
 };

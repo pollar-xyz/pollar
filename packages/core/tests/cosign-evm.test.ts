@@ -4,13 +4,8 @@
 // The vectors were serialized with viem's serializeTransaction.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import {
-  checkEvmRequest,
-  decodeUnsignedEip1559,
-  EVM_MAX_FEE_WEI,
-  polygonChainIdFor,
-  recognizeEvmCall,
-} from '../src/cosign/evm';
+import { checkEvmRequest, decodeUnsignedEip1559, recognizeEvmCall } from '../src/cosign/evm';
+import { EVM_CHAIN_INFO, EVM_CHAINS } from '../src/lib/evm-chains';
 import { hexToBytes } from '../src/cosign/encoding';
 
 const USDC = '0x3c499c542cef5e3811e1192ce70d8cc03d5c3359';
@@ -59,18 +54,25 @@ test('only the calls the platform asks for are recognized', () => {
 
 test('a request is approved only when its payload makes exactly the call it describes, on this network', () => {
   const details = { to: USDC, value: '0', data: APPROVE_DATA };
-  const ok = checkEvmRequest(APPROVE_TX.slice(2), details, polygonChainIdFor(MAINNET));
+  const ok = checkEvmRequest(APPROVE_TX.slice(2), details, 'POLYGON', MAINNET);
   assert.equal(ok.ok, true);
 
-  assert.equal(checkEvmRequest(APPROVE_TX, { ...details, to: TOKEN_MESSENGER }, 137n).ok, false, 'another destination');
-  assert.equal(checkEvmRequest(APPROVE_TX, { ...details, value: '1' }, 137n).ok, false, 'another value');
-  assert.equal(checkEvmRequest(APPROVE_TX, { ...details, data: APPROVE_DATA.replace('f32a0', 'f32a1') }, 137n).ok, false);
-  assert.equal(checkEvmRequest(APPROVE_TX, {}, 137n).ok, false, 'a request that states no call');
-  assert.equal(checkEvmRequest(APPROVE_TX, details, polygonChainIdFor('Test SDF Network ; September 2015')).ok, false);
+  assert.equal(
+    checkEvmRequest(APPROVE_TX, { ...details, to: TOKEN_MESSENGER }, 'POLYGON', MAINNET).ok,
+    false,
+    'another destination',
+  );
+  assert.equal(checkEvmRequest(APPROVE_TX, { ...details, value: '1' }, 'POLYGON', MAINNET).ok, false, 'another value');
+  assert.equal(
+    checkEvmRequest(APPROVE_TX, { ...details, data: APPROVE_DATA.replace('f32a0', 'f32a1') }, 'POLYGON', MAINNET).ok,
+    false,
+  );
+  assert.equal(checkEvmRequest(APPROVE_TX, {}, 'POLYGON', MAINNET).ok, false, 'a request that states no call');
+  assert.equal(checkEvmRequest(APPROVE_TX, details, 'POLYGON', 'Test SDF Network ; September 2015').ok, false);
 });
 
-/** An unsigned EIP-1559 transfer of 1000 wei on Polygon, with the gas limit and the fee cap given. */
-function nativeTransfer(gas: bigint, maxFeePerGas: bigint): string {
+/** An unsigned EIP-1559 transfer of 1000 wei, with the gas limit and the fee cap given. */
+function nativeTransfer(gas: bigint, maxFeePerGas: bigint, chainId = 137n): string {
   const uint = (value: bigint) => {
     if (value === 0n) return '80';
     const hex = value.toString(16);
@@ -78,7 +80,7 @@ function nativeTransfer(gas: bigint, maxFeePerGas: bigint): string {
     return even.length === 2 && parseInt(even, 16) < 0x80 ? even : (0x80 + even.length / 2).toString(16) + even;
   };
   const fields = [
-    uint(137n),
+    uint(chainId),
     uint(0n),
     uint(1n),
     uint(maxFeePerGas),
@@ -94,19 +96,47 @@ function nativeTransfer(gas: bigint, maxFeePerGas: bigint): string {
 }
 
 test('a fee above the device ceiling is refused, whatever the request says', () => {
+  const CAP = EVM_CHAIN_INFO.POLYGON.maxFeeWei;
   const details = { to: `0x${'44'.repeat(20)}`, value: '1000', data: '0x' };
   // 21000 gas at 500 gwei: 0.0105 POL.
-  assert.equal(checkEvmRequest(nativeTransfer(21_000n, 500_000_000_000n), details, 137n).ok, true);
+  assert.equal(checkEvmRequest(nativeTransfer(21_000n, 500_000_000_000n), details, 'POLYGON', MAINNET).ok, true);
   // The ceiling itself passes; one wei of gas price more does not.
   const gas = 1_000_000n;
-  assert.equal(checkEvmRequest(nativeTransfer(gas, EVM_MAX_FEE_WEI / gas), details, 137n).ok, true);
-  const above = checkEvmRequest(nativeTransfer(gas, EVM_MAX_FEE_WEI / gas + 1n), details, 137n);
+  assert.equal(checkEvmRequest(nativeTransfer(gas, CAP / gas), details, 'POLYGON', MAINNET).ok, true);
+  const above = checkEvmRequest(nativeTransfer(gas, CAP / gas + 1n), details, 'POLYGON', MAINNET);
   assert.equal(above.ok, false);
-  // Custody's own cap (POLYGON_MAX_TX_FEE_WEI): 0.5 POL.
-  assert.equal(EVM_MAX_FEE_WEI, 500_000_000_000_000_000n);
+  // Custody's own cap (EVM_MAX_TX_FEE_WEI): 0.5 POL.
+  assert.equal(CAP, 500_000_000_000_000_000n);
   assert.match((above as { reason: string }).reason, /above the 500000000000000000 cap/);
   // A gas limit that would burn the whole balance at an ordinary price.
-  assert.equal(checkEvmRequest(nativeTransfer(900_000_000n, 60_000_000_000n), details, 137n).ok, false);
+  assert.equal(checkEvmRequest(nativeTransfer(900_000_000n, 60_000_000_000n), details, 'POLYGON', MAINNET).ok, false);
+});
+
+test('each EVM chain signs only its own chain id, on the network of the app', () => {
+  const details = { to: `0x${'44'.repeat(20)}`, value: '1000', data: '0x' };
+  const signedFor = (chainId: bigint) => nativeTransfer(21_000n, 1_000_000_000n, chainId);
+  const TESTNET = 'Test SDF Network ; September 2015';
+  for (const chain of EVM_CHAINS) {
+    const { mainnet, testnet } = EVM_CHAIN_INFO[chain].chainId;
+    assert.equal(checkEvmRequest(signedFor(BigInt(mainnet)), details, chain, MAINNET).ok, true, chain);
+    assert.equal(checkEvmRequest(signedFor(BigInt(testnet)), details, chain, TESTNET).ok, true, chain);
+    // The same address holds funds on every EVM chain, so a request must never carry another chain's transaction.
+    for (const other of EVM_CHAINS.filter((c) => c !== chain)) {
+      assert.equal(
+        checkEvmRequest(signedFor(BigInt(EVM_CHAIN_INFO[other].chainId.mainnet)), details, chain, MAINNET).ok,
+        false,
+      );
+    }
+    assert.equal(checkEvmRequest(signedFor(BigInt(testnet)), details, chain, MAINNET).ok, false, `${chain} testnet on mainnet`);
+  }
+});
+
+test('a fee that is cents in POL is refused in ETH', () => {
+  const details = { to: `0x${'44'.repeat(20)}`, value: '1000', data: '0x' };
+  // 0.1 of the native token.
+  const costly = (chainId: bigint) => nativeTransfer(1_000_000n, 100_000_000_000n, chainId);
+  assert.equal(checkEvmRequest(costly(137n), details, 'POLYGON', MAINNET).ok, true);
+  assert.equal(checkEvmRequest(costly(8453n), details, 'BASE', MAINNET).ok, false);
 });
 
 test('a string that is not hex is refused, not read as zeros', () => {

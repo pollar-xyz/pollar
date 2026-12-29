@@ -1,3 +1,4 @@
+import { isEvmChain } from '../lib/evm-chains';
 import type { PollarApiClient } from '../api/client';
 import type { KeyManager } from '../keys/types';
 import type { PollarLogger } from '../lib/logger';
@@ -18,7 +19,7 @@ import { content } from './api-content';
 import { bytesToHex, compressedPublicKeyHex, encodeStamp, rawSignatureToDer } from './encoding';
 import { checkCustodySwitchStep, type CustodySwitchStep } from './custody';
 import { CosignRecovery } from './recovery';
-import { checkEvmAuthorizationRequest, checkEvmRequest, polygonChainIdFor } from './evm';
+import { checkEvmAuthorizationRequest, checkEvmRequest, evmChainIdFor } from './evm';
 import { checkSolanaRequest } from './solana';
 import { stellarAuthEntryHashHex } from './stellar-auth-entry';
 import { stellarTransactionHashHex } from './stellar-hash';
@@ -331,7 +332,7 @@ export class CosignManager {
       const check = checkEvmAuthorizationRequest(
         request.unsignedPayload,
         request.payloadHash,
-        polygonChainIdFor(this.deps.networkPassphrase()),
+        evmChainIdFor('POLYGON', this.deps.networkPassphrase()),
       );
       if (!check.ok) return { ok: false, reason: check.reason, ...(check.digest ? { localHash: check.digest } : {}) };
       return {
@@ -423,13 +424,14 @@ export class CosignManager {
       };
     }
 
-    if (request.network === 'POLYGON') {
+    if (isEvmChain(request.network)) {
       // The payload is read here, not only compared: the call it makes must be
       // one the platform asks for, and the one the request says it is.
       const check = checkEvmRequest(
         request.unsignedPayload,
         request.details,
-        polygonChainIdFor(this.deps.networkPassphrase()),
+        request.network,
+        this.deps.networkPassphrase(),
         request.signWith,
       );
       if (!check.ok) return { ok: false, reason: check.reason };

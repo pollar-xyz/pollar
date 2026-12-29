@@ -15,6 +15,8 @@ One `PollarClient` serves every chain the app turns on in its dashboard; `getWal
   `getSolanaSwapQuote()` / `swapSolana()`; Earn on Solana; program calls with `client.solana.callProgram()`; ramps.
 - **Polygon**: Pollar-managed and co-signed wallets; POL and ERC-20 tokens with `sendPayment({ chain: 'POLYGON' })`;
   ramps that settle on Polygon.
+- **Arbitrum, Base and Arc**: Pollar-managed and co-signed wallets; the native token (ETH, or USDC on Arc) and ERC-20
+  tokens with `sendPayment({ chain: 'BASE' })`. A co-signed wallet has one address on every EVM chain.
 - **Hedera (testnet)**: Pollar-managed wallets; HBAR and HTS tokens with `sendPayment({ chain: 'HEDERA' })`.
 - **Across chains**: USDC between the user's own wallets over CCTP (`quoteBridge()` / `bridge()`); co-signed wallets
   (mainnet) where the device verifies every transaction, CCTP burns included, before it votes; cards funded from
@@ -89,7 +91,7 @@ import 'react-native-polyfill-globals/auto'; // TextEncoder/TextDecoder + URL
   (Freighter, Albedo, Stellar Wallets Kit) or **Solana wallets** (SIWS)
 - Sign every authenticated request with **DPoP** (RFC 9449), making stolen tokens useless to an attacker without the
   per-device keypair
-- Build, sign and submit Stellar transactions, and send payments on Stellar, Solana, Polygon and Hedera (testnet only)
+- Build, sign and submit Stellar transactions, and send payments on Stellar, Solana, the EVM chains (Polygon, Arbitrum, Base, Arc) and Hedera (testnet only)
 - Sign Soroban authorization entries, including **x402** payments, through `client.stellar.authEntrySigner()`
 - Hold the user's keys with **co-signed wallets** (`client.cosign`) under a **signature confirmation** policy
 - Fetch wallet balances via `PollarClient` (`refreshBalance()` / `getWalletBalance()`) - balances are **multichain**,
@@ -659,13 +661,13 @@ never arrived) answers with the transaction the backend already sent. An externa
 
 #### `client.sendPayment(params): Promise<SubmitOutcome>`
 
-One entry point for a payment on Stellar, Solana, Polygon or Hedera (testnet only). A Stellar payment routes through `buildAndSignAndSubmitTx`
+One entry point for a payment on Stellar, Solana, an EVM chain (Polygon, Arbitrum, Base, Arc) or Hedera (testnet only). A Stellar payment routes through `buildAndSignAndSubmitTx`
 (so external adapters and passkey wallets keep the split flow). A Solana payment is a single server-side call for an
 embedded or co-signed wallet, and an external Solana wallet (Phantom, Solflare) signs the transfer the backend built.
-A Polygon payment runs from an embedded or co-signed wallet; an external Polygon wallet signs its own transactions and
+An EVM payment runs from an embedded or co-signed wallet; an external EVM wallet signs its own transactions and
 is refused. `SendPaymentParams` is a per-chain union - a Stellar member with a decimal `amount`, an `asset` and
-optional build `options`, and Solana / Polygon / Hedera members with an integer base-unit `amount` and an optional `mint` (the
-SPL mint, the ERC-20 contract on Polygon, or the HTS token id `0.0.N` on Hedera). A Hedera `destination` is an account
+optional build `options`, and Solana / EVM / Hedera members with an integer base-unit `amount` and an optional `mint` (the
+SPL mint, the ERC-20 contract on an EVM chain, or the HTS token id `0.0.N` on Hedera). A Hedera `destination` is an account
 id `0.0.N`, with HBAR amounts in tinybars, and a Hedera payment always asks for confirmation, since no USD price is
 published for Hedera assets.
 
@@ -1192,7 +1194,7 @@ client.createSmartWallet(): void; // new user (WebAuthn create + sponsored deplo
 
 A co-signed wallet (`custody: 'COSIGNED'`) signs only with a vote from the user's device; a self-custody one
 (`'SELF_CUSTODY'`) is the user's alone. `client.cosign` (a `CosignManager`) holds the device key and verifies each
-Stellar, Solana and Polygon request on the device before voting (Hedera testnet wallets are custodial, not co-signed). By default the SDK settles a request itself; with
+Stellar, Solana and EVM request on the device before voting (Hedera testnet wallets are custodial, not co-signed). By default the SDK settles a request itself; with
 `cosignManual: true` the signing calls return `{ status: 'cosign_pending', request }` and the app drives
 `client.cosign.verify()` (which returns the device's `proposal`), `approve()`, `reject()` and `pending()`.
 

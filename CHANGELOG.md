@@ -887,6 +887,16 @@ amount, mint? })` sends HBAR, or an HTS token when `mint` is its token id
   signature confirmation like the other chains. `@pollar/core` exports
   `hederaEvmAddress(accountId)`, the EVM address an EVM wallet pays a Hedera
   account through; Receive shows it, and transaction links open on HashScan.
+- **Arbitrum, Base and Arc as wallet chains.** `WalletChain` gains `ARBITRUM`,
+  `BASE` and `ARC`, on mainnet and testnet. `sendPayment({ chain, destination,
+amount, mint? })` sends the chain's native token (ETH, or USDC on Arc) or an
+  ERC-20, in integer base units: 18 decimals for the native token of all of
+  them, Arc's USDC included. A co-signed wallet has the same `0x` address on
+  every EVM chain, so read a wallet by its `chain`, never by its address alone;
+  the device checks the chain id and a fee ceiling of its own for each. On Arc
+  the balance lists USDC once, as the native asset. `@pollar/core` exports
+  `EVM_CHAINS`, `EVM_CHAIN_INFO` and `isEvmChain(chain)`. An app must run this
+  version before it turns one of these chains on.
 - **HEDERA is a ramp chain.** `RampChain` and the adapter contract's
   `RampAdapterChain` gain `HEDERA`. An exhaustive `switch` or a `Record` over
   `WalletChain`, `RampChain` or `RampAdapterChain` needs the new case.

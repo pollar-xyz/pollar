@@ -1,3 +1,4 @@
+import { EVM_CHAIN_INFO, isEvmChain } from '@pollar/core';
 import { useInheritedLanguage } from '../language-context';
 import type { PollarLanguage, PollarLogger, StellarNetwork, WalletChain } from '@pollar/core';
 import { Component, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
@@ -70,9 +71,7 @@ export function explorerTxUrl(chain: WalletChain, hash: string, network: Stellar
   if (chain === 'SOLANA') {
     return `https://explorer.solana.com/tx/${hash}${network === 'testnet' ? '?cluster=devnet' : ''}`;
   }
-  if (chain === 'POLYGON') {
-    return `https://${network === 'testnet' ? 'amoy.' : ''}polygonscan.com/tx/${hash}`;
-  }
+  if (isEvmChain(chain)) return `${EVM_CHAIN_INFO[chain].explorerUrl[network]}/tx/${hash}`;
   if (chain === 'HEDERA') {
     // HashScan reads a transaction id in the mirror node's form: 0.0.N-seconds-nanos.
     const id = hash.replace('@', '-').replace(/\.(\d+)$/, '-$1');
@@ -83,8 +82,9 @@ export function explorerTxUrl(chain: WalletChain, hash: string, network: Stellar
 
 /**
  * The chain a transaction hash belongs to, read from its shape: a Hedera id is
- * `0.0.N@seconds.nanos`, a Polygon hash `0x` and 64 hex digits, a Solana
- * signature base58. Anything else reads as a Stellar hash.
+ * `0.0.N@seconds.nanos`, an EVM hash `0x` and 64 hex digits, a Solana signature
+ * base58. Anything else reads as a Stellar hash. The EVM chains share one shape,
+ * so theirs reads as Polygon: a caller that knows the chain passes it instead.
  */
 export function chainOfTxHash(hash: string): WalletChain {
   if (/^\d+\.\d+\.\d+[@-]/.test(hash)) return 'HEDERA';
