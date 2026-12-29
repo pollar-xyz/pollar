@@ -15,7 +15,7 @@ export interface CustodyMigrationModalTemplateProps {
   state: CustodyMigrationState;
   busy: boolean;
   /** A move that gave no answer may still be running: it is not offered again until that is known. */
-  waiting: boolean;
+  waiting?: boolean;
   error: string | null;
   /** What still points at a wallet that cannot move yet (an open ramp order, a transaction in flight). */
   blockedReasons: string[] | null;
