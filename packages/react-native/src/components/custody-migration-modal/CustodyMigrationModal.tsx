@@ -58,9 +58,8 @@ export function CustodyMigrationModal({ state, onMoved, onLater }: CustodyMigrat
         if (outcome.state) setReread(outcome.state);
         setWatching(false);
         if (outcome.kind === 'unknown') setError(copy.stillMoving);
-        else if (outcome.kind === 'failed' && outcome.reason) {
-          setError(copy.lastAttemptFailedBecause(outcome.reason.replace(/\.$/, '')));
-        } else setError(null);
+        // The reason the server keeps is an internal code or error text, for the app's logs and not for the user.
+        else setError(outcome.kind === 'failed' ? copy.lastAttemptFailed : null);
       },
     });
   }

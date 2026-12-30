@@ -884,15 +884,16 @@ const assetShown = () => document.querySelector('.pollar-send-asset-selector')?.
       await ui.click(ui.button('Moving your wallets'));
       assert.equal(moves, 1, 'a tap on the held button starts nothing');
 
-      // Still running on the next reads, then failed: the move comes back with the server's reason.
+      // Still running on the next reads, then failed: the move comes back, and the server's internal reason is not shown.
       state = { ...state, wallets: [{ ...wallet, status: 'PENDING' }] };
       await pause(250);
       assert.ok(reads > before + 1, 'the state is read on an interval');
       assert.equal(ui.button('Move my wallets') ?? null, null);
-      state = { ...state, wallets: [{ ...wallet, status: 'FAILED', error: 'The sponsor has no reserve.' }] };
+      state = { ...state, wallets: [{ ...wallet, status: 'FAILED', error: 'TX_SUBMIT_UNCONFIRMED' }] };
       await pause(250);
       assert.equal(ui.button('Move my wallets').disabled, false);
-      assert.match(notice(), /The last attempt did not finish: The sponsor has no reserve\. What did not move/);
+      assert.match(notice(), /The last attempt did not finish\. What did not move/);
+      assert.doesNotMatch(modal().textContent, /TX_SUBMIT_UNCONFIRMED/);
 
       // The server refuses a second move of a wallet it is already moving: the same notice, never a failure.
       refusal = () =>

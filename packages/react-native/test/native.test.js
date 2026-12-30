@@ -869,15 +869,16 @@ test('a move that got no answer, or that already runs, is not offered again whil
     await act(async () => fireEvent.press(view.getByText('Moving your wallets...')));
     expect(client.cosign.migrateWallets).toHaveBeenCalledTimes(1);
 
-    // Still running on the next reads, then failed: the move comes back with the server's reason.
+    // Still running on the next reads, then failed: the move comes back, and the server's internal reason is not shown.
     client.migrationState = stateWith({ ...wallet, status: 'PENDING' });
     await pause(300);
     await waitFor(() => expect(reads()).toBeGreaterThan(readsBefore + 2));
     expect(view.queryByText('Move my wallets')).toBeNull();
-    client.migrationState = stateWith({ ...wallet, status: 'FAILED', error: 'The sponsor has no reserve.' });
+    client.migrationState = stateWith({ ...wallet, status: 'FAILED', error: 'TX_SUBMIT_UNCONFIRMED' });
     await pause(300);
     await waitFor(() => expect(view.getByText('Move my wallets')).toBeTruthy());
-    expect(view.getByText(/The last attempt did not finish: The sponsor has no reserve\. What did not move/)).toBeTruthy();
+    expect(view.getByText(/The last attempt did not finish\. What did not move/)).toBeTruthy();
+    expect(view.queryByText(/TX_SUBMIT_UNCONFIRMED/)).toBeNull();
     expect(moveButton(view).props.accessibilityState.disabled).toBe(false);
 
     // The server refuses a second move of a wallet it is already moving: the same notice, never a failure.

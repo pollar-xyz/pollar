@@ -224,8 +224,8 @@
   custody-migration modal a timeout or a network error, and the server's 409
   `SDK_CUSTODY_MIGRATION_IN_PROGRESS` for a wallet it is already moving, keep
   "Move my wallets" disabled while the migration state is read every 5
-  seconds: the modal closes when the wallets moved, the button returns with
-  the server's reason when the move failed, and it returns after 3 minutes
+  seconds: the modal closes when the wallets moved, the button returns
+  with a plain sentence when the move failed, and it returns after 3 minutes
   when the state shows neither. Meanwhile it says the funds may still be
   moving, in English, Spanish and Portuguese, where it showed "Request timed
   out after 10000ms". `watchCustodyMove` and
