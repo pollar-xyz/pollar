@@ -593,6 +593,8 @@ modals do around a request with no answer:
 - the custody move template offers the move when `waiting` is left out
 - a refused move, swap quote and reward show the server's sentence
 - Send and Receive say when the Stellar wallet waits for its app to fund it
+- Sign & Send and Retry are the yes of their own signature, in the send and the
+  transaction modal, and answer no other confirmation
 
 #### `smoke-host-modal-portal.cjs`
 

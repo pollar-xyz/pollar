@@ -10,7 +10,7 @@ import { TransactionModalTemplate } from './TransactionModalTemplate';
 import { chainOfTxHash, explorerTxUrl } from '../commons';
 import { modalChrome } from '../modal-theme';
 import { PollarOverlay } from '../PollarOverlay';
-import { useInlineConfirmation } from '../../useInlineConfirmation';
+import { confirmedByClick, useInlineConfirmation } from '../../useInlineConfirmation';
 
 interface TransactionModalProps {
   onClose: () => void;
@@ -43,15 +43,20 @@ export function TransactionModal({ onClose }: TransactionModalProps) {
     ? explorerTxUrl(builtChain ?? chainOfTxHash(hash), hash, explorerNetwork === 'testnet' ? 'testnet' : 'mainnet')
     : null;
 
+  function signAndSend(unsignedXdr: string | undefined) {
+    const client = getClient();
+    return confirmedByClick(client, unsignedXdr, () => client.signAndSubmitTx(unsignedXdr));
+  }
+
   function handleSignAndSend() {
     if (transaction.step === 'built') {
-      void getClient().signAndSubmitTx(transaction.buildData.unsignedXdr);
+      void signAndSend(transaction.buildData.unsignedXdr);
     }
   }
 
   async function handleRetry() {
     if (transaction.step === 'error' && transaction.buildData) {
-      await getClient().signAndSubmitTx(transaction.buildData.unsignedXdr);
+      await signAndSend(transaction.buildData.unsignedXdr);
     }
   }
 

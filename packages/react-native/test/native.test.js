@@ -17,6 +17,7 @@ import { WalletButton } from '../src/components/wallet-button/WalletButton';
 import { SendPanel } from '../src/components/FeaturePanel';
 import { CosignModal } from '../src/components/cosign-modal/CosignModal';
 import { CustodyMigrationModalTemplate } from '../src/components/custody-migration-modal/CustodyMigrationModalUI';
+import { TransactionModal } from '../src/components/transaction-modal/TransactionModal';
 import { TxStatusBody } from '../src/components/transaction-modal/TxStatusBody';
 import { WalletBalanceModalTemplate } from '../src/components/wallet-balance-modal/WalletBalanceModalUI';
 import { chainOfTxHash, explorerTxUrl } from '../src/components/explorer';
@@ -2185,5 +2186,63 @@ test.each([
   expect(view.queryByText(other)).toBeNull();
   await act(async () => fireEvent.press(view.getByText(label)));
   expect(confirm).toHaveBeenCalledTimes(1);
+  await view.unmountAsync();
+});
+
+test('Sign & Send is the yes of its own signature and answers no other confirmation', async () => {
+  const client = fakeClient();
+  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
+  const buildData = { unsignedXdr: 'XDR-OWN', summary: { network: 'testnet', lines: ['To: GDEST', 'Amount: 4 XLM'] } };
+  client.tx = { step: 'built', buildData };
+  let pending = [];
+  const listeners = new Set();
+  const push = (next) => {
+    pending = next;
+    listeners.forEach((cb) => cb(pending));
+  };
+  client.getPendingConfirmations = () => pending;
+  client.onConfirmationRequest = jest.fn((cb) => {
+    listeners.add(cb);
+    cb(pending);
+    return () => listeners.delete(cb);
+  });
+  const ask = (id, unsignedXdr, confirm) => ({
+    id,
+    kind: 'sign_and_send',
+    network: 'STELLAR',
+    unsignedXdr,
+    confirm,
+    reject: jest.fn(),
+  });
+  const other = jest.fn();
+  pending = [ask('other', 'XDR-OWN', other)];
+  const own = jest.fn();
+  client.signAndSubmitTx = jest.fn(
+    (xdr) =>
+      new Promise((resolve) => {
+        const confirm = () => {
+          own();
+          push(pending.filter((c) => c.id !== 'own'));
+          resolve({ status: 'success', hash: 'h' });
+        };
+        push([...pending, ask('own', xdr, confirm)]);
+      }),
+  );
+  PollarClient.mockImplementation(() => client);
+  const Host = () => <TransactionModal onClose={() => {}} />;
+  // Nothing waits when the modal opens, so it offers Sign & Send; the other call's confirmation arrives after.
+  const waiting = pending;
+  pending = [];
+  const view = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <Host />
+    </PollarProvider>,
+  );
+  await waitFor(() => expect(view.getByText('Sign & Send')).toBeTruthy());
+  pending = waiting;
+  await act(async () => fireEvent.press(view.getByText('Sign & Send')));
+  expect(client.signAndSubmitTx).toHaveBeenCalledWith('XDR-OWN');
+  expect(own).toHaveBeenCalledTimes(1);
+  expect(other).not.toHaveBeenCalled();
   await view.unmountAsync();
 });

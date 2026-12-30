@@ -1,6 +1,6 @@
 'use client';
 
-import type { PendingConfirmation } from '@pollar/core';
+import type { PendingConfirmation, PollarClient } from '@pollar/core';
 import { useCallback, useEffect, useRef } from 'react';
 import { usePollar } from './context';
 
@@ -39,4 +39,33 @@ export function useDeclineOnClose(confirmation: PendingConfirmation | null): {
     if (pending.current > 0) confirmation?.reject();
   }, [confirmation]);
   return { track, declineOnClose };
+}
+
+/**
+ * Runs a `signAndSubmitTx` the user asked for with a click under the review of that same transaction
+ * (Sign & Send, Retry), and takes that click as the yes its signature waits for: asked again, the user
+ * would confirm the same view twice. Only the confirmation this call opens for `unsignedXdr` is answered;
+ * one that was already waiting, or another transaction's, is left for the user.
+ */
+export async function confirmedByClick<T>(
+  client: Pick<PollarClient, 'getPendingConfirmations' | 'onConfirmationRequest'>,
+  unsignedXdr: string | undefined,
+  call: () => Promise<T>,
+): Promise<T> {
+  // A smart wallet's build has no envelope, and its send opens no confirmation: the passkey asks.
+  if (!unsignedXdr) return call();
+  const waiting = new Set(client.getPendingConfirmations().map((c) => c.id));
+  let answered = false;
+  const unsubscribe = client.onConfirmationRequest((pending) => {
+    const own = pending.find((c) => c.kind === 'sign_and_send' && c.unsignedXdr === unsignedXdr && !waiting.has(c.id));
+    if (answered || !own) return;
+    answered = true;
+    // After this round of listeners: answered inside it, the ones still to be called would hear the list out of order.
+    queueMicrotask(own.confirm);
+  });
+  try {
+    return await call();
+  } finally {
+    unsubscribe();
+  }
 }

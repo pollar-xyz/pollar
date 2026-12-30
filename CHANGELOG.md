@@ -1546,6 +1546,11 @@ SDK_WALLET_RECOVERY_REQUIRED` when a co-signed wallet without a recovery
   bridge transfers come in as `kind: 'bridge'` rows, in the history of the chain
   they leave and of the one they reach. The history modal shows the amount and
   the direction, web and React Native.
+- **Sign & Send asks once.** In `<SendModal>` and the transaction modal, web and
+  React Native, the click on Sign & Send (or Retry) under the review confirms
+  that signature, where a Confirm button asked again on the same view. A
+  signature your code asks for still follows the confirmation policy, and a user
+  who signs with a passkey still gets its prompt.
 - **One themed select.** `PollarSelect` replaces every native `<select>` in the
   web modals (ramp, swap, send, earn, bridge, card, requirement forms, asset and
   chain pickers): it follows the modal theme, groups options, shows a flag or a

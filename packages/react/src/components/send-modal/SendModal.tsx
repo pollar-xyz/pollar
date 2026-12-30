@@ -19,7 +19,7 @@ import { SEND_COPY } from './send-copy';
 import { SendModalTemplate, type SendMemoType } from './SendModalTemplate';
 import { modalChrome } from '../modal-theme';
 import { PollarOverlay } from '../PollarOverlay';
-import { useDeclineOnClose, useInlineConfirmation } from '../../useInlineConfirmation';
+import { confirmedByClick, useDeclineOnClose, useInlineConfirmation } from '../../useInlineConfirmation';
 
 /** Where the send modal opens: a starting point the user can change. An option the wallet cannot use is left out. */
 export interface SendModalOptions {
@@ -353,9 +353,13 @@ export function SendModal({ onClose, initial }: SendModalProps) {
     );
   }
 
+  function signAndSend(unsignedXdr: string | undefined) {
+    return track(confirmedByClick(getClient(), unsignedXdr, () => signAndSubmitTx(unsignedXdr)));
+  }
+
   function handleSignAndSend() {
     if (transaction.step === 'built') {
-      void track(signAndSubmitTx(transaction.buildData.unsignedXdr));
+      void signAndSend(transaction.buildData.unsignedXdr);
     }
   }
 
@@ -403,7 +407,7 @@ export function SendModal({ onClose, initial }: SendModalProps) {
 
   async function handleRetry() {
     if (transaction.step === 'error' && transaction.buildData) {
-      await track(signAndSubmitTx(transaction.buildData.unsignedXdr));
+      await signAndSend(transaction.buildData.unsignedXdr);
     }
   }
 

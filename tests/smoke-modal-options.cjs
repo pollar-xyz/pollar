@@ -192,6 +192,65 @@ const assetShown = () => document.querySelector('.pollar-send-asset-selector')?.
     client.destroy();
   }
 
+  // --- Sign & Send is the yes of its own signature: no second Confirm, and nobody else's confirmation answered ---
+  for (const modal of ['openSendModal', 'openTxModal']) {
+    let pushTx = () => {};
+    const signed = [];
+    const buildData = {
+      unsignedXdr: 'XDR-OWN',
+      summary: { network: 'mainnet', lines: [`From: ${STELLAR}`, `To: ${STELLAR}`, 'Amount: 4 XLM'] },
+    };
+    const { client } = fixture({
+      buildTx: async () => {
+        pushTx({ step: 'built', buildData });
+        return { status: 'built', buildData };
+      },
+      // Core's own confirmation, under its default policy (it asks for every signature).
+      signAndSubmitTx: async (unsignedXdr) => {
+        const answer = await client._confirm({ kind: 'sign_and_send', network: 'STELLAR', unsignedXdr, buildData });
+        if (!answer.ok) return { status: 'error', code: answer.code };
+        signed.push(unsignedXdr);
+        pushTx({ step: 'success', hash: 'hash-own', buildData });
+        return { status: 'success', hash: 'hash-own' };
+      },
+    });
+    const subscribeTx = client.onTransactionStateChange;
+    client.onTransactionStateChange = (cb) => {
+      pushTx = cb;
+      return subscribeTx(cb);
+    };
+    const ui = await mount(client);
+    await ui.open(modal, modal === 'openSendModal' ? { asset: 'XLM', destination: STELLAR, amount: '4' } : undefined);
+    if (modal === 'openSendModal') await ui.click(ui.button('Continue'));
+    else await act(async () => pushTx({ step: 'built', buildData }));
+    assert.deepEqual(signed, [], `${modal}: nothing is signed before the click`);
+    await ui.click(ui.button('Sign & Send'));
+    assert.deepEqual(signed, ['XDR-OWN'], `${modal}: one click signs`);
+    assert.equal(ui.button('Confirm'), undefined, `${modal}: and asks nothing more`);
+    assert.equal(client.getPendingConfirmations().length, 0);
+
+    // Another call's confirmation is waiting, for the same transaction even: the click does not answer it.
+    let other = null;
+    await act(async () => {
+      void client
+        ._confirm({ kind: 'sign_and_send', network: 'STELLAR', unsignedXdr: 'XDR-OWN' })
+        .then((answer) => (other = answer));
+      await new Promise((r) => setTimeout(r, 30));
+      pushTx({ step: 'error', phase: 'signing-submitting', buildData });
+    });
+    await ui.click(document.querySelector('.pollar-tx-retry-btn'));
+    assert.deepEqual(signed, ['XDR-OWN', 'XDR-OWN'], `${modal}: Retry signs with its click too`);
+    assert.equal(other, null, `${modal}: the confirmation of another call still waits for the user`);
+    assert.equal(client.getPendingConfirmations().length, 1);
+    // A signature the app's code asks for keeps asking.
+    void client.signAndSubmitTx('XDR-CODE');
+    await ui.settle();
+    assert.equal(signed.includes('XDR-CODE'), false, `${modal}: a call from the app's code is not confirmed`);
+    await act(async () => client.getPendingConfirmations().forEach((c) => c.reject()));
+    await ui.unmount();
+    client.destroy();
+  }
+
   // --- Earn: provider, opportunity, tab and amount; an unknown provider falls back ---
   {
     const { client } = fixture();
@@ -1353,7 +1412,7 @@ const assetShown = () => document.querySelector('.pollar-send-asset-selector')?.
   }
 
   console.log(
-    'Modal options: send (prefill, fallback, reset, onSuccess once), earn (provider, opportunity, tab, amount, fallback), receive and history (chain, fallback), swap (assets, late catalog, amount), a Stellar swap (both sides in the confirmation and the outcome), Solana earn (network, APY after fees, actions), swap toward Polygon (destination, fees, delivery), card (fund panel, onFunded, an approval that ends on the card, terms without a placeholder link, an issue with no answer, one key per card asked for, an issue the server holds unanswered, a failed read of the steps), one key per name and per modal, a key kept over a failed read, nothing sent for a closed modal), a custody move with no answer or already running (held, read on an interval, failed, moved, cut short with wallets left, held to its 3 minutes), a refused move, quote and reward in the words of the server, the custody template without waiting, an unfunded wallet in Send and Receive, earn against an unreadable balance passed.',
+    'Modal options: send (prefill, fallback, reset, onSuccess once), one click on Sign & Send and on Retry, earn (provider, opportunity, tab, amount, fallback), receive and history (chain, fallback), swap (assets, late catalog, amount), a Stellar swap (both sides in the confirmation and the outcome), Solana earn (network, APY after fees, actions), swap toward Polygon (destination, fees, delivery), card (fund panel, onFunded, an approval that ends on the card, terms without a placeholder link, an issue with no answer, one key per card asked for, an issue the server holds unanswered, a failed read of the steps), one key per name and per modal, a key kept over a failed read, nothing sent for a closed modal), a custody move with no answer or already running (held, read on an interval, failed, moved, cut short with wallets left, held to its 3 minutes), a refused move, quote and reward in the words of the server, the custody template without waiting, an unfunded wallet in Send and Receive, earn against an unreadable balance passed.',
   );
 })().catch((error) => {
   console.error(error);
