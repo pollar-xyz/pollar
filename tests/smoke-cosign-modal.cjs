@@ -599,6 +599,73 @@ async function mount(element) {
     await view.unmount();
   }
 
+  // -- 7. A failure the server put into words --
+  // An API error's message is its code: the sentence is in the body the server answered with.
+  console.log("\n-- 7. web, a refusal with the server's sentence --");
+  {
+    const client = fakeClient();
+    let approvals = 0;
+    client.cosign.approve = async () => {
+      approvals++;
+      throw new core.PollarApiError('SDK_COSIGN_NEVER_HEARD_OF', { message: 'This request was replaced by a newer one.' });
+    };
+    const context = { getClient: () => client, isAuthenticated: true, styles: {} };
+    const { CosignModal } = loader({
+      '../../context': { usePollar: () => context },
+      './context': { usePollar: () => context },
+      '../commons': { CopyButton: () => null, cropAddress: (s) => s, PollarModalFooter: () => null },
+    })('packages/react/src/components/cosign-modal/CosignModal.tsx');
+    await React.act(async () => client.arrive(request));
+    const view = await mount(React.createElement(CosignModal, { onClose: () => undefined }));
+    await settle();
+    const approve = [...view.container.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Approve');
+    await React.act(async () => approve?.click());
+    await settle();
+    check('the approval was asked for once', () => assert.equal(approvals, 1));
+    check('the co-sign prompt shows the sentence of a refused approval', () =>
+      assert.match(view.container.textContent, /This request was replaced by a newer one\./),
+    );
+    check('and not its code', () => assert.doesNotMatch(view.container.textContent, /SDK_COSIGN_NEVER_HEARD_OF/));
+    await view.unmount();
+
+    const recoveryClient = {
+      onAuthStateChange: () => () => undefined,
+      cosign: {
+        publicKeyHex: async () => '03' + 'cd'.repeat(32),
+        devices: async () => {
+          throw new core.PollarApiError('SDK_RECOVERY_NEVER_HEARD_OF', { message: 'Recovery is paused for this app.' });
+        },
+        recovery: {
+          passkeyAvailable: false,
+          status: async () => ({
+            required: true,
+            configured: true,
+            subOrgId: 'sub-1',
+            endUserId: 'tk-user',
+            walletId: 'w-1',
+            authProxyConfigId: 'cfg',
+            email: { address: null, verified: false },
+            passkeys: [],
+            devices: [],
+          }),
+        },
+      },
+    };
+    const recoveryContext = { getClient: () => recoveryClient, styles: {}, refreshRecovery: () => undefined, appConfig: {} };
+    const { RecoveryModal } = loader({
+      '../../context': { usePollar: () => recoveryContext },
+      './context': { usePollar: () => recoveryContext },
+      '../commons': { PollarModalFooter: () => null },
+    })('packages/react/src/components/recovery-modal/RecoveryModal.tsx');
+    const recovery = await mount(React.createElement(RecoveryModal, { onClose: () => undefined }));
+    await settle();
+    check('the recovery modal shows the sentence of a failed read', () =>
+      assert.match(recovery.container.textContent, /Wallet recovery.*Recovery is paused for this app\./),
+    );
+    check('and not its code', () => assert.doesNotMatch(recovery.container.textContent, /SDK_RECOVERY_NEVER_HEARD_OF/));
+    await recovery.unmount();
+  }
+
   console.log(`\n${passed} pass, ${failed} fail`);
   process.exit(failed ? 1 : 0);
 })();

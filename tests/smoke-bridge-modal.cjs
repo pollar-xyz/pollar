@@ -204,6 +204,11 @@ const button = (text) => [...document.querySelectorAll('button')].find((b) => b.
     /\.pollar-bridge-modal\s*\{[^}]*max-width:\s*420px/,
     'the card has a width of its own in the bundled stylesheet',
   );
+  assert.match(
+    fs.readFileSync(path.join(__dirname, '../packages/react/dist/index.css'), 'utf8'),
+    /@media \(max-width: 360px\)\s*\{\s*\.pollar-bridge-chains\s*\{[^}]*flex-direction:\s*column/,
+    'under 360px the two chain pickers stack, From over To',
+  );
   // The amount's label names the input: a click on it must not land on Max.
   const amountLabel = document.querySelector('.pollar-bridge-modal label[for]');
   assert.equal(document.getElementById(amountLabel.htmlFor), document.querySelector('.pollar-bridge-modal input'));

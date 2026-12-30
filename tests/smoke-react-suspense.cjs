@@ -211,6 +211,107 @@ async function scenario(apiKeys, build) {
     container.remove();
   }
 
+  // The 5 s an unclaimed client waits are the provider's own `setTimeout`: the cases below shorten it, or hold it and
+  // end it themselves.
+  const realSetTimeout = globalThis.setTimeout;
+
+  console.log('\n-- 6. A child suspended for longer than an unclaimed client waits: the next render builds its own --');
+  {
+    globalThis.setTimeout = (fn, ms, ...rest) => realSetTimeout(fn, ms === 5_000 ? 80 : ms, ...rest);
+    try {
+      let done = false;
+      let release;
+      const pending = new Promise((resolve) => (release = resolve)).then(() => (done = true));
+      const Child = () => {
+        if (!done) throw pending;
+        return h('div', null, 'loaded');
+      };
+      const App = ({ shared }) => h(PollarProvider, { client: { apiKey: 'pub_testnet_slow', ...shared } }, h(Child));
+      const before = storageListeners;
+      const live = [];
+      // The suspension ends only after the count is taken, well past the shortened wait.
+      const sample = realSetTimeout(() => {
+        live.push(storageListeners - before);
+        release();
+      }, 200);
+      const seen = await scenario(['pub_testnet_slow'], (shared) =>
+        h(React.Suspense, { fallback: h('i', null, '...') }, h(App, { shared })),
+      );
+      clearTimeout(sample);
+      check('the tree rendered after the suspension', seen.text === 'loaded', seen.text);
+      check('the first client was given up while the child was suspended', live[0] === 0, `listeners=${live[0]}`);
+      check(
+        'a second client was built for the render that committed',
+        seen.constructed === 2,
+        `constructed=${seen.constructed}`,
+      );
+      check('one client is live while mounted', seen.listeners === 1, `listeners=${seen.listeners}`);
+      check('none left after the unmount', seen.leaked === 0, `leaked=${seen.leaked}`);
+    } finally {
+      globalThis.setTimeout = realSetTimeout;
+    }
+  }
+
+  console.log('\n-- 7. A render that commits after its client was given up: the provider builds another --');
+  {
+    // The wait is held, and a layout effect of the child ends it: layout effects run in the commit, before the
+    // provider's own effect claims the client. That is a commit landing after the 5 s, without waiting for them.
+    const expiries = [];
+    globalThis.setTimeout = (fn, ms, ...rest) => (ms === 5_000 ? expiries.push(fn) : realSetTimeout(fn, ms, ...rest));
+    try {
+      const { usePollar } = require(path.resolve(__dirname, '../packages/react/dist/index.js'));
+      const clients = [];
+      let gaveUp = 0;
+      const Child = () => {
+        clients.push(usePollar().getClient());
+        React.useLayoutEffect(() => {
+          gaveUp += expiries.length;
+          for (const expire of expiries.splice(0)) expire();
+        }, []);
+        return h('div', null, 'mounted');
+      };
+      const seen = await scenario(['pub_testnet_late'], (shared) =>
+        h(PollarProvider, { client: { apiKey: 'pub_testnet_late', ...shared } }, h(Child)),
+      );
+      check('the client of the render was given up before the provider claimed it', gaveUp === 1, `gaveUp=${gaveUp}`);
+      check('the provider built another', seen.constructed === 2, `constructed=${seen.constructed}`);
+      check('and its children were handed that one', clients.at(-1) !== clients[0], `renders=${clients.length}`);
+      check('one client is live while mounted, not the destroyed one', seen.listeners === 1, `listeners=${seen.listeners}`);
+      check('the tree stayed mounted', seen.text === 'mounted', seen.text);
+      check('none left after the unmount', seen.leaked === 0, `leaked=${seen.leaked}`);
+    } finally {
+      globalThis.setTimeout = realSetTimeout;
+    }
+  }
+
+  console.log('\n-- 8. Two providers with the same config share one client, and it outlives the first to unmount --');
+  {
+    let setBoth;
+    const Pair = ({ shared }) => {
+      const [both, set] = React.useState(true);
+      setBoth = set;
+      return h(
+        'div',
+        null,
+        h(PollarProvider, { client: { apiKey: 'pub_testnet_pair', ...shared } }, h('span', null, 'a')),
+        both && h(PollarProvider, { client: { apiKey: 'pub_testnet_pair', ...shared } }, h('span', null, 'b')),
+      );
+    };
+    const before = storageListeners;
+    let afterOne = null;
+    const sample = realSetTimeout(() => {
+      setBoth(false);
+      realSetTimeout(() => (afterOne = storageListeners - before), 100);
+    }, 150);
+    const seen = await scenario(['pub_testnet_pair'], (shared) => h(Pair, { shared }));
+    clearTimeout(sample);
+    check('one client for the two', seen.constructed === 1, `constructed=${seen.constructed}`);
+    check('no "another client is already active" warning', seen.collisions === 0, `collisions=${seen.collisions}`);
+    check('the client is still live after one of the two unmounted', afterOne === 1, `listeners=${afterOne}`);
+    check('the provider left kept its tree', seen.text === 'a', seen.text);
+    check('it is torn down with the last one', seen.leaked === 0, `leaked=${seen.leaked}`);
+  }
+
   console.log(`\n${pass} passed, ${fail} failed`);
   if (fail > 0) process.exit(1);
   if (!production) {

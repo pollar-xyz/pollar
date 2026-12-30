@@ -46,13 +46,13 @@ node tests/smoke-session-races.cjs
 `npm run test:smoke` is `tests/run-smoke.cjs`, which holds the list and stops at the
 first file that fails. It runs, in order: `smoke-keys`, `smoke-client`, `smoke-api-v3`,
 `smoke-wallet-less`, `smoke-rail-wallets`, `smoke-send-payment`, `smoke-solana-swap`, `smoke-solana-earn-swap`,
-`smoke-earn-review`, `smoke-card-funding-solana`, `smoke-bridge`, `smoke-bridge-modal`,
+`smoke-earn-review`, `smoke-tx-review`, `smoke-card-funding-solana`, `smoke-bridge`, `smoke-bridge-modal`,
 `smoke-rn-bridge-modal`, `smoke-send-create-account`, `smoke-cosign`,
 `smoke-cosign-third-party`, `smoke-cosign-modal`, `smoke-providers`, `smoke-session-races`, `smoke-resume`,
 `smoke-lifecycle` (with `--expose-gc`), `smoke-invariants`, `smoke-cross-document`,
 `smoke-react`, `smoke-react-suspense`, `smoke-card-secrets`, `smoke-card-stage`, `smoke-registration-fix`, `smoke-provider-registration`,
 `smoke-form-fields`, `smoke-kyc`, `smoke-kyc-modal`, `smoke-email-code-input`, `smoke-login-modal`,
-`smoke-passkey`, `smoke-rn-kyc`, `smoke-rn-adapters`, `smoke-wallet-adapters`, `smoke-rn-ramp`, `smoke-rn-modal-options`, `smoke-ramp-chain-types`,
+`smoke-passkey`, `smoke-rn-kyc`, `smoke-rn-adapters`, `smoke-wallet-adapters`, `smoke-rn-ramp`, `smoke-rn-modal-options`, `smoke-ramp-chain-types`, `smoke-template-props`,
 `smoke-ramp-client`, `smoke-ramp-stellar-signing`, `smoke-ramp-widget`,
 `smoke-modal-options`, `smoke-host-modal-portal`, `smoke-modal-keyboard`, `smoke-modal-details`,
 `smoke-clipboard-explorer`,
@@ -301,6 +301,12 @@ again on the production build, so it uses no `act()`.
   configs differ in a logger
 - a render that never commits leaves no client running: it is destroyed after
   five seconds
+- a child suspended for longer than that: the render after it builds a client
+  of its own, and only that one is live
+- a render that commits after its client was given up gets another (the wait is
+  held and ended from a layout effect, which runs before the provider's effect)
+- two providers with the same config share one client, which outlives the first
+  of them to unmount
 
 ### Payments, swaps and co-signing
 
@@ -369,7 +375,8 @@ output, so no network is needed.
 The co-signed wallet prompt, web and React Native: the real modals, with the
 client faked the way core behaves. A refresh of the pending list hands back new
 objects for the same requests and lands before the slower co-signing check; the
-check must survive it and enable Approve.
+check must survive it and enable Approve. A refused approval and a failed read
+of the recovery modal show the sentence the server answered with, not its code.
 
 #### `smoke-earn-review.cjs`
 
@@ -423,15 +430,16 @@ The options `openBridgeModal` takes in `@pollar/react`: the modal opens on the
 direction and amount given, a direction the user cannot bridge in falls back to
 the first one offered, opening on none after some leaves nothing behind,
 `onSuccess` hears the USDC arrive once, the card has a width of its own in the
-bundled stylesheet, and the balance is read when the modal opens and is the
-bridged USDC's, by issuer.
+bundled stylesheet and stacks its two chain pickers under 360px, and the
+balance is read when the modal opens and is the bridged USDC's, by issuer.
 
 #### `smoke-rn-bridge-modal.cjs`
 
 The same options on the React Native `<BridgeModal>`: the direction and amount
 given, a direction the user cannot move in falling back to the first one
-offered, an amount that is not a plain decimal left out, and `onSuccess` heard
-once when the USDC arrives.
+offered, an amount that is not a plain decimal left out, `onSuccess` heard
+once when the USDC arrives, and the balance read once when the modal opens and
+taken from the USDC of the known issuer.
 
 ### KYC and requirement forms
 
@@ -537,6 +545,12 @@ field in the ramp API paths is the closed `RampChain` union
 (`'STELLAR' | 'POLYGON' | 'SOLANA'`), the React Native entry exports the same
 catalog, and ramp amounts are strings.
 
+#### `smoke-template-props.cjs`
+
+Type-checks `template-props.types.ts` against the built declarations of
+`@pollar/react` and `@pollar/react-native`: `waiting` is optional on the custody
+move template, so an app that renders the template itself still compiles.
+
 #### `smoke-ramp-client.cjs`
 
 The v3 ramp client: the paths and bodies on `/v3/ramps`, a quote with no route
@@ -566,7 +580,19 @@ send, swap, earn, receive, history and card modals open on them, an option the
 app or wallet cannot use falls back to the default, opening on none after some
 leaves nothing behind, a swap token that loads late is still picked, a Stellar
 swap draws what is sold and the least that arrives in its confirmation and its
-outcome, and `onSuccess` / `onFunded` hear the outcome once.
+outcome, and `onSuccess` / `onFunded` hear the outcome once. Also what the
+modals do around a request with no answer:
+
+- a card issue keeps one key per card asked for: the same key after no answer
+  and over a failed read of the cards, a new one after a refusal, a success,
+  another name or a modal opened again; a key the server holds unanswered goes
+  again a bounded number of times, and never for a modal that is gone
+- a custody move with no answer, or that the server says already runs, is held
+  while its state is read: until it moved, failed, ended with wallets left, or
+  3 minutes passed (the clock is moved under the watch)
+- the custody move template offers the move when `waiting` is left out
+- a refused move, swap quote and reward show the server's sentence
+- Send and Receive say when the Stellar wallet waits for its app to fund it
 
 #### `smoke-host-modal-portal.cjs`
 
@@ -612,7 +638,9 @@ The options the React Native `open*Modal` actions take: the send, swap, earn
 panels and the history open on them (the send memo, a Solana swap quoted in base
 units, the earn tab, the history network), the swap's Max, venue, enabled-asset
 and user-added buy assets with the trustline notice, an option the app or wallet
-cannot use falls back to the default, and `onSuccess` hears the outcome once.
+cannot use falls back to the default, and `onSuccess` hears the outcome once. A
+Stellar swap that waits for a yes is drawn from its quote, and the trustline it
+adds first asks as itself.
 
 #### `smoke-custom-ramp.cjs` and `test:custom-ramp-example`
 

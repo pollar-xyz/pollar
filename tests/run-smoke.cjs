@@ -47,6 +47,7 @@ const STEPS = [
   ['node', 'tests/smoke-rn-ramp.cjs'],
   ['node', 'tests/smoke-rn-modal-options.cjs'],
   ['node', 'tests/smoke-ramp-chain-types.cjs'],
+  ['node', 'tests/smoke-template-props.cjs'],
   ['node', 'tests/smoke-ramp-client.cjs'],
   ['node', 'tests/smoke-ramp-stellar-signing.cjs'],
   ['node', 'tests/smoke-ramp-widget.cjs'],

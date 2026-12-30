@@ -7,6 +7,9 @@ import { mock, test } from 'node:test';
 import { API_KEY, json, makeClient, memoryStorage, sessionKey, sessionRow, settle } from './helpers/client-runtime';
 import { NobleKeyManager } from '../src/keys/noble';
 import { WebCryptoKeyManager } from '../src/keys/web-crypto';
+import type { KeyManager } from '../src/keys/types';
+import { walletTypeStorageKey } from '../src/client/session';
+import { hashApiKey } from '../src/lib/api-key-hash';
 
 const never = <T>() => new Promise<T>(() => {});
 const ok = () => json({ success: true, content: { clientSessionId: 'cs_1' } });
@@ -173,6 +176,120 @@ test('a device key that is known to be another one still ends the session', asyn
   assert.equal(made.client.getAuthState().step, 'idle');
   assert.equal(storage.data.has(key), false, 'the row is removed');
   made.client.destroy();
+});
+
+/** The methods every key manager has, over one whose stored key could not be read; `extra` adds the optional ones. */
+function customKeyManager(inner: NobleKeyManager, extra: Partial<KeyManager> = {}): KeyManager {
+  return {
+    init: () => inner.init(),
+    reset: () => inner.reset(),
+    getPublicJwk: () => inner.getPublicJwk(),
+    getThumbprint: () => inner.getThumbprint(),
+    sign: (payload) => inner.sign(payload),
+    ...extra,
+  };
+}
+
+/** A stored session bound to the key in `storage`, whose key rows then stop being readable. */
+async function sessionWithUnreadableKey() {
+  const storage = memoryStorage();
+  const jkt = await new NobleKeyManager(storage, API_KEY).getThumbprint();
+  const key = await sessionKey();
+  storage.data.set(key, JSON.stringify(sessionRow({ dpopJkt: jkt })));
+  storage.failGet = (k) => k.startsWith('pollar:dpop-key:');
+  return { storage, key };
+}
+
+test('a key manager of the app with no storedKeyUnread() is taken at its word: a session bound to another key ends', async () => {
+  const { storage, key } = await sessionWithUnreadableKey();
+  const made = makeClient(ok, { storage, config: { keyManager: customKeyManager(new NobleKeyManager(storage, API_KEY)) } });
+  try {
+    await made.client.ready();
+    await settle();
+    assert.equal(made.client.getAuthState().step, 'idle');
+    assert.equal(storage.data.has(key), false, 'the row is removed, as before the method existed');
+    assert.equal(made.log.said('left in storage'), false);
+    assert.equal(made.paths().includes('GET /auth/session/resume'), false);
+  } finally {
+    made.client.destroy();
+  }
+});
+
+test('a key manager of the app that says its stored key was not read keeps the session row', async () => {
+  const { storage, key } = await sessionWithUnreadableKey();
+  const keyManager = customKeyManager(new NobleKeyManager(storage, API_KEY), { storedKeyUnread: () => true });
+  const made = makeClient(ok, { storage, config: { keyManager } });
+  try {
+    await made.client.ready();
+    await settle();
+    assert.equal(made.client.getAuthState().step, 'idle');
+    assert.ok(storage.data.has(key), 'the row is still there');
+    assert.ok(made.log.said('left in storage'));
+  } finally {
+    made.client.destroy();
+  }
+});
+
+test('a stand-in key that is then stored for good is no longer one that hides a stored key', async () => {
+  const storage = memoryStorage();
+  storage.failGet = (k) => k.startsWith('pollar:dpop-key:');
+  const keys = new NobleKeyManager(storage, API_KEY);
+  await keys.init();
+  assert.equal(keys.storedKeyUnread(), true);
+  assert.equal(await keys.ensurePersisted(), false, 'a store that still cannot be read back did not take the key');
+  assert.equal(keys.storedKeyUnread(), true);
+  storage.failGet = null;
+  assert.equal(await keys.ensurePersisted(), true);
+  assert.equal(keys.storedKeyUnread(), false);
+});
+
+test('a key manager whose thumbprint never answers is waited for five seconds, then the session is restored unchecked', async () => {
+  await withMockedTimers(async () => {
+    const storage = memoryStorage();
+    const key = await sessionKey();
+    storage.data.set(key, JSON.stringify(sessionRow({ dpopJkt: 'bound-to-some-key' })));
+    const keyManager = new NobleKeyManager(storage, API_KEY);
+    keyManager.getThumbprint = () => never();
+    const made = makeClient(ok, { storage, config: { keyManager } });
+    try {
+      const ready = watch(made.client.ready());
+      await settle(30);
+      await tick(4_999);
+      assert.equal(ready.settled, false);
+      await tick(2);
+      assert.equal(ready.settled, true);
+      assert.ok(made.log.said('did not answer its thumbprint'));
+      assert.ok(storage.data.has(key), 'a key that could not be compared ends no session');
+      assert.equal(made.client.getAuthState().step, 'authenticated');
+    } finally {
+      mock.timers.reset();
+      made.client.destroy();
+    }
+  });
+});
+
+test('a wallet-type read that never answers holds the restore of an external session for one second', async () => {
+  await withMockedTimers(async () => {
+    const storage = memoryStorage();
+    const key = await sessionKey();
+    storage.data.set(key, JSON.stringify(sessionRow({ wallet: { type: 'external', address: 'GABC', provisioning: 'READY' } })));
+    const typeKey = walletTypeStorageKey(await hashApiKey(API_KEY));
+    const get = storage.get.bind(storage);
+    storage.get = (k: string) => (k === typeKey ? never() : get(k));
+    const made = makeClient(ok, { storage });
+    try {
+      const ready = watch(made.client.ready());
+      await settle(30);
+      await tick(999);
+      assert.equal(ready.settled, false);
+      await tick(2);
+      assert.equal(ready.settled, true);
+      assert.equal(made.client.getAuthState().step, 'authenticated', 'the session stands without its adapter');
+    } finally {
+      mock.timers.reset();
+      made.client.destroy();
+    }
+  });
 });
 
 type OpenRequest = {

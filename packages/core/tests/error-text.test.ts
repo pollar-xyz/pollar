@@ -25,6 +25,15 @@ test('an API error is read by its code, then by the sentence the server sent, ne
   assert.equal(thrownText(new Error('The pool is empty.'), 'en', 'fallback'), 'The pool is empty.');
 });
 
+test('a body message that is not text, and a thrown value that is no error, read as the fallback', () => {
+  for (const message of [42, null, { text: 'Nested words.' }, ['Listed words.']]) {
+    const err = new PollarApiError('SDK_NEVER_HEARD_OF', { message } as unknown as Record<string, unknown>);
+    assert.equal(thrownText(err, 'en', 'fallback'), 'fallback');
+  }
+  assert.equal(thrownText('boom', 'es', 'No se pudo.'), 'No se pudo.');
+  assert.equal(thrownText(null, 'en', 'fallback'), 'fallback');
+});
+
 test('signAuthEntry keeps the reason of a wallet its app has not funded, as signTx does', async () => {
   const storage = memoryStorage();
   storage.data.set(await sessionKey(), JSON.stringify(sessionRow()));

@@ -1,7 +1,7 @@
 // A custody move that gave no answer is followed by its state until it shows
 // how the move ended, or a bound passes. Run with `npm test` in packages/core.
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import { type CustodyMoveOutcome, watchCustodyMove } from '../src/lib/custody-move-watch';
 import type { CustodyMigrationState } from '../src/types';
 
@@ -106,4 +106,69 @@ test('stopping ends the reads and settles nothing', async () => {
   await wait(30);
   assert.equal(w.count(), reads);
   assert.equal(settled, false);
+});
+
+test('left to its defaults the watch reads every 5 s and gives up at 3 minutes, not one read sooner', async () => {
+  const turns = async () => {
+    for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
+  };
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    const pending = stateOf(row('SOLANA', 'PENDING'));
+    let reads = 0;
+    let outcome: CustodyMoveOutcome | null = null;
+    watchCustodyMove({
+      read: async () => {
+        reads++;
+        return pending;
+      },
+      before: stateOf(row('SOLANA', 'NONE')),
+      onSettled: (settled) => (outcome = settled),
+    });
+    await turns();
+    assert.equal(reads, 1, 'the state is read at once');
+    mock.timers.tick(4_999);
+    await turns();
+    assert.equal(reads, 1);
+    mock.timers.tick(1);
+    await turns();
+    assert.equal(reads, 2, 'and again 5 s later');
+    for (let at = 10_000; at <= 175_000; at += 5_000) {
+      mock.timers.tick(5_000);
+      await turns();
+    }
+    assert.equal(reads, 36);
+    mock.timers.tick(4_999);
+    await turns();
+    assert.equal(outcome, null, 'one millisecond short of 3 minutes the move is still watched');
+    mock.timers.tick(1);
+    await turns();
+    assert.deepEqual(outcome, { kind: 'unknown', state: pending });
+    assert.equal(reads, 37, 'the read at the bound is the last');
+    mock.timers.tick(60_000);
+    await turns();
+    assert.equal(reads, 37);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('a read that fails at the bound settles unknown with no state', async () => {
+  const outcome = await watch(stateOf(row('SOLANA', 'NONE')), [null], 20).settled;
+  assert.deepEqual(outcome, { kind: 'unknown', state: null });
+});
+
+test("a wallet that failed while another still moves is the run failing, and the reason is that wallet's", async () => {
+  const before = stateOf(row('STELLAR', 'NONE'), row('SOLANA', 'NONE'));
+  const now = stateOf(row('STELLAR', 'PENDING'), row('SOLANA', 'FAILED', { error: 'no gas wallet' }));
+  assert.deepEqual(await watch(before, [now]).settled, { kind: 'failed', state: now, reason: 'no gas wallet' });
+});
+
+test('a failure with no reason recorded settles failed with a null reason', async () => {
+  const failed = stateOf(row('STELLAR', 'FAILED'));
+  assert.deepEqual(await watch(stateOf(row('STELLAR', 'NONE')), [failed]).settled, {
+    kind: 'failed',
+    state: failed,
+    reason: null,
+  });
 });

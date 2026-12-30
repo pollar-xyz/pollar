@@ -1,7 +1,7 @@
 // React Native BridgeModal opened on options: the direction and amount given,
 // a direction the user cannot move in falling back to the first one offered,
-// an amount that is not a decimal left out, and onSuccess heard once when the
-// USDC arrives.
+// an amount that is not a decimal left out, onSuccess heard once when the
+// USDC arrives, and the balance of the bridged USDC read on open.
 //
 // Run with `node tests/smoke-rn-bridge-modal.cjs` after `npm run build`.
 const assert = require('node:assert/strict');
@@ -134,14 +134,26 @@ const client = {
   },
   getBridgeTransfer: async () => done,
 };
+const CIRCLE_USDC = 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN';
+const OTHER_USDC = 'GDUKMGUGDZQK6YHYA5Z6AY2G4XDSZPSZ3SW5UN3ARVMO6QSRDWP5YLEX';
+let balanceReads = 0;
 ctx = {
   styles: {},
   getClient: () => client,
   walletBalance: {
     step: 'loaded',
-    data: { balances: [{ chain: 'STELLAR', code: 'USDC', balance: '50', available: '50' }] },
+    data: {
+      balances: [
+        // A look-alike listed first: the bridge moves the USDC of the known issuer.
+        { chain: 'STELLAR', code: 'USDC', issuer: OTHER_USDC, balance: '7', available: '7' },
+        { chain: 'STELLAR', code: 'USDC', issuer: CIRCLE_USDC, balance: '50', available: '50' },
+        { chain: 'POLYGON', code: 'USDC', issuer: '0x000000000000000000000000000000000000dEaD', balance: '3', available: '3' },
+      ],
+    },
   },
-  refreshWalletBalance: async () => {},
+  refreshWalletBalance: async () => {
+    balanceReads++;
+  },
   openCosignModal: () => {},
   copyText: async () => {},
   confirmations: [],
@@ -168,6 +180,8 @@ const amount = () => inputs.filter((i) => i.accessibilityLabel === 'Amount (USDC
   root = createRoot(container);
 
   await show({ fromChain: 'POLYGON', toChain: 'SOLANA', amount: '5' });
+  assert.equal(balanceReads, 1, 'the modal reads the balance when it opens, once');
+  assert.match(container.textContent, /Balance 3(?!\d)/, 'a chain with no USDC of a known contract shows the one it has');
   assert.deepEqual(checked().slice(-2), ['Polygon', 'Solana'], 'the direction given');
   assert.equal(amount(), '5', 'the amount given');
   assert.deepEqual(
@@ -183,6 +197,8 @@ const amount = () => inputs.filter((i) => i.accessibilityLabel === 'Amount (USDC
 
   await show({ fromChain: 'STELLAR', toChain: 'STELLAR' });
   assert.deepEqual(checked().slice(-2), ['Stellar', 'Solana'], 'a destination not offered from the source falls back');
+  assert.match(container.textContent, /Balance 50(?!\d)/, 'the USDC of the known issuer, not the first row with that code');
+  assert.equal(balanceReads, 3, 'each modal opened reads the balance once');
 
   const arrived = [];
   await show({ fromChain: 'STELLAR', toChain: 'SOLANA', amount: '5', onSuccess: (t) => arrived.push(t.id) });
@@ -194,7 +210,7 @@ const amount = () => inputs.filter((i) => i.accessibilityLabel === 'Amount (USDC
   assert.deepEqual(arrived, ['bt-1'], 'onSuccess heard once');
 
   await React.act(async () => root.unmount());
-  console.log('React Native bridge modal options: direction, amount, fallbacks and onSuccess once passed.');
+  console.log('React Native bridge modal: direction, amount, fallbacks, onSuccess once and the balance passed.');
 })().catch((error) => {
   console.error(error);
   process.exit(1);
