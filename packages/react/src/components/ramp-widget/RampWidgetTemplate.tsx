@@ -724,7 +724,7 @@ export function RampWidgetTemplate({
                   : i === currentScreen
                     ? 'current'
                     : 'upcoming';
-            // A step that waits on the user shows its number: a spinner would say the order is busy.
+            // A step that waits on the user shows a pulsing dot: a spinner would say the order is busy.
             const busy = state === 'current' && !settled && !(screen?.kind === 'action' && order?.pendingAction);
             return (
               <li key={screen?.key ?? 'final'}>
@@ -738,32 +738,28 @@ export function RampWidgetTemplate({
                   disabled={i > currentScreen}
                   onClick={() => setViewing(i >= currentScreen ? null : i)}
                 >
-                  {state === 'done' ? (
-                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden>
-                      <path
-                        d="M3 8.5 6.5 12 13 4.5"
-                        stroke="currentColor"
-                        strokeWidth="2.2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  ) : state === 'failed' ? (
-                    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden>
-                      <path d="M3 3l10 10M13 3 3 13" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-                    </svg>
-                  ) : state === 'current' ? (
-                    <span className="pollar-ramp-stepper-current">
-                      {i + 1}
-                      {busy ? (
-                        <span className="pollar-spinner" aria-hidden />
-                      ) : (
-                        <span className="pollar-ramp-stepper-pulse" aria-hidden />
-                      )}
-                    </span>
-                  ) : (
-                    i + 1
-                  )}
+                  <span className="pollar-ramp-stepper-label">
+                    {i + 1}
+                    {state === 'done' ? (
+                      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden>
+                        <path
+                          d="M3 8.5 6.5 12 13 4.5"
+                          stroke="currentColor"
+                          strokeWidth="2.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    ) : state === 'failed' ? (
+                      <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden>
+                        <path d="M3 3l10 10M13 3 3 13" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+                      </svg>
+                    ) : busy ? (
+                      <span className="pollar-spinner" aria-hidden />
+                    ) : state === 'current' ? (
+                      <span className="pollar-ramp-stepper-pulse" aria-hidden />
+                    ) : null}
+                  </span>
                 </button>
               </li>
             );
