@@ -28,7 +28,7 @@ function rampFiat(details: TxHistoryRecord['details']): string | null {
   return typeof fiatAmount === 'string' && typeof fiatCurrency === 'string' ? `${fiatAmount} ${fiatCurrency}` : null;
 }
 
-/** A bridge row's direction (`Stellar → Solana`). */
+/** A bridge row's direction (`Stellar -> Solana`). */
 function bridgeRoute(details: TxHistoryRecord['details'], chains: Record<WalletChain, string>): string | null {
   const { fromChain, toChain } = details ?? {};
   if (typeof fromChain !== 'string' || typeof toChain !== 'string') return null;
