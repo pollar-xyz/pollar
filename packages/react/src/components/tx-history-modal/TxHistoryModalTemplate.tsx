@@ -6,6 +6,7 @@ import { type ReactNode } from 'react';
 import { NetworkPill } from '../ChainSelect';
 import { CopyButton, cropAddress, explorerTxUrl, PollarModalFooter } from '../commons';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
+import { TX_REVIEW_COPY } from '../tx-review/tx-review-copy';
 import { TX_HISTORY_COPY } from './tx-history-copy';
 import { dialogProps } from '../dialog-props';
 
@@ -83,6 +84,13 @@ function formatRampFiat(details: TxHistoryRecord['details']): string | null {
   return typeof fiatAmount === 'string' && typeof fiatCurrency === 'string' ? `${fiatAmount} ${fiatCurrency}` : null;
 }
 
+/** A bridge row's direction (`Stellar → Solana`). */
+function formatBridgeRoute(details: TxHistoryRecord['details'], chains: Record<WalletChain, string>): string | null {
+  const { fromChain, toChain } = details ?? {};
+  if (typeof fromChain !== 'string' || typeof toChain !== 'string') return null;
+  return `${chains[fromChain as WalletChain] ?? fromChain} → ${chains[toChain as WalletChain] ?? toChain}`;
+}
+
 // Stellar account (G) and contract (C) strkeys are 56 base32 chars.
 const STELLAR_ADDRESS = /\b[GC][A-Z2-7]{55}\b/g;
 
@@ -142,6 +150,7 @@ export function TxHistoryModalTemplate({
   const language = useInheritedLanguage(languageProp);
   const cssVars = buildModalCssVars(theme, accentColor, styleOverrides);
   const copy = TX_HISTORY_COPY[language];
+  const chainNames = TX_REVIEW_COPY[language].chains;
 
   const isLoading = txHistory.step === 'loading';
   const records = txHistory.step === 'loaded' ? txHistory.data.records : [];
@@ -276,6 +285,9 @@ export function TxHistoryModalTemplate({
                 <span>{copy.operations[record.operation] ?? record.operation}</span>
                 {record.kind === 'ramp' && formatRampFiat(record.details) && <span>· {formatRampFiat(record.details)}</span>}
                 {record.kind === 'ramp' && record.resultCode === 'refunded' && <span>· {copy.refunded}</span>}
+                {record.kind === 'bridge' && formatBridgeRoute(record.details, chainNames) && (
+                  <span>· {formatBridgeRoute(record.details, chainNames)}</span>
+                )}
                 {record.kind !== 'ramp' && record.chain !== 'STELLAR' && formatAmount(record.details) && (
                   <span>· {formatAmount(record.details)}</span>
                 )}

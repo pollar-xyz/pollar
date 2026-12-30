@@ -66,6 +66,7 @@ export const TX_HISTORY_COPY: Record<
       manage_data: 'manage data',
       onramp: 'buy',
       offramp: 'sell',
+      bridge: 'bridge',
     },
   },
   es: {
@@ -102,6 +103,7 @@ export const TX_HISTORY_COPY: Record<
       manage_data: 'gestionar datos',
       onramp: 'compra',
       offramp: 'venta',
+      bridge: 'puente',
     },
   },
   pt: {
@@ -138,6 +140,7 @@ export const TX_HISTORY_COPY: Record<
       manage_data: 'gerenciar dados',
       onramp: 'compra',
       offramp: 'venda',
+      bridge: 'ponte',
     },
   },
 };

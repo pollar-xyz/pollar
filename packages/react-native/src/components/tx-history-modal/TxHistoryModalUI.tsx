@@ -28,6 +28,19 @@ function rampFiat(details: TxHistoryRecord['details']): string | null {
   return typeof fiatAmount === 'string' && typeof fiatCurrency === 'string' ? `${fiatAmount} ${fiatCurrency}` : null;
 }
 
+/** A bridge row's direction (`Stellar → Solana`). */
+function bridgeRoute(details: TxHistoryRecord['details'], chains: Record<WalletChain, string>): string | null {
+  const { fromChain, toChain } = details ?? {};
+  if (typeof fromChain !== 'string' || typeof toChain !== 'string') return null;
+  return `${chains[fromChain as WalletChain] ?? fromChain} → ${chains[toChain as WalletChain] ?? toChain}`;
+}
+
+/** What a bridge row moves (`0.5 USDC`); its amounts are decimal strings, not base units. */
+function bridgeAmount(details: TxHistoryRecord['details']): string | null {
+  const { amountIn, assetCode } = details ?? {};
+  return typeof amountIn === 'string' && typeof assetCode === 'string' ? `${amountIn} ${assetCode}` : null;
+}
+
 export function TxHistoryModalTemplate({
   theme,
   accentColor,
@@ -121,6 +134,13 @@ export function TxHistoryModalTemplate({
                   {item.kind === 'ramp' && (
                     <Text style={{ color: colors.muted, fontSize: 12 }}>
                       {[rampFiat(item.details), item.resultCode === 'refunded' ? copy.refunded : null]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </Text>
+                  )}
+                  {item.kind === 'bridge' && (
+                    <Text style={{ color: colors.muted, fontSize: 12 }}>
+                      {[bridgeAmount(item.details), bridgeRoute(item.details, TX_REVIEW_COPY[language].chains)]
                         .filter(Boolean)
                         .join(' · ')}
                     </Text>

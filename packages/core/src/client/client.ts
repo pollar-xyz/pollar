@@ -2946,9 +2946,12 @@ export class PollarClient {
     return () => this._txHistoryStateListeners.delete(cb);
   }
 
-  /** Ramp orders come in as `kind: 'ramp'` rows unless `includeRamps: 'false'` is passed. */
+  /**
+   * Ramp orders come in as `kind: 'ramp'` rows and bridge transfers as `kind: 'bridge'` rows, unless
+   * `includeRamps: 'false'` or `includeBridges: 'false'` is passed.
+   */
   async fetchTxHistory(input: TxHistoryParams = {}): Promise<void> {
-    const params: TxHistoryParams = { includeRamps: 'true', ...input };
+    const params: TxHistoryParams = { includeRamps: 'true', includeBridges: 'true', ...input };
     const gen = ++this._txHistoryGen;
     this._setTxHistoryState({ step: 'loading', params });
     try {

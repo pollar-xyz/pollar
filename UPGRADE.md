@@ -315,7 +315,11 @@ does this.
 so `txHistory` carries `kind: 'ramp'` rows (`operation` `onramp` or `offramp`,
 `id` the order id) next to the transactions, counted in `total`. A ramp row may
 have no hash yet, so key rows by `id`. An app that renders the history itself
-and wants transactions only passes `fetchTxHistory({ includeRamps: 'false' })`.
+and wants transactions only passes
+`fetchTxHistory({ includeRamps: 'false', includeBridges: 'false' })`: the user's
+bridge transfers between their own wallets come too, as `kind: 'bridge'` rows
+(`operation` `bridge`, `id` the transfer id), in the history of both chains.
+With `chain`, a row's `hash` is the transaction on that chain.
 
 A refused email on `sendEmailCode` ends in the new `EMAIL_NOT_ALLOWED` auth
 error code (with the backend `code`, `EMAIL_DISPOSABLE_NOT_ALLOWED` or

@@ -1348,7 +1348,7 @@ const unsubTx = client.onTransactionStateChange((s) => {
   /* build -> sign -> submit */
 });
 const unsubHistory = client.onTxHistoryStateChange((s) => {
-  /* paginated rows, loaded with fetchTxHistory(); ramp orders come in as kind: 'ramp' rows unless includeRamps: 'false' */
+  /* paginated rows, loaded with fetchTxHistory(); ramp orders come in as kind: 'ramp' rows and bridges as kind: 'bridge', unless includeRamps or includeBridges is 'false' */
 });
 const unsubBalance = client.onWalletBalanceStateChange((s) => {
   /* balances */

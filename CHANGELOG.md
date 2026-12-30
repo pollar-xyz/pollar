@@ -1541,6 +1541,11 @@ SDK_WALLET_RECOVERY_REQUIRED` when a co-signed wallet without a recovery
   `includeRamps: 'true'` unless the caller passes `'false'`, so ramp orders come
   in as `kind: 'ramp'` rows. The history modal shows a ramp row's fiat side,
   says when it was refunded, and links to the explorer once it has a hash.
+- **The history shows bridges.** `fetchTxHistory` asks for
+  `includeBridges: 'true'` unless the caller passes `'false'`, so the user's
+  bridge transfers come in as `kind: 'bridge'` rows, in the history of the chain
+  they leave and of the one they reach. The history modal shows the amount and
+  the direction, web and React Native.
 - **One themed select.** `PollarSelect` replaces every native `<select>` in the
   web modals (ramp, swap, send, earn, bridge, card, requirement forms, asset and
   chain pickers): it follows the modal theme, groups options, shows a flag or a
