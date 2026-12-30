@@ -13,7 +13,8 @@
 > wallets, a transaction review with a fee badge in every approval and status
 > screen, the sign-in and KYC inline in a page (`<LoginFlow>`, `<KycFlow>`),
 > swaps and ramps inline in a page (`<SwapModal inline>`, `<RampWidget inline>`),
-> Hedera as a wallet chain on testnet, and fixes. The Stellar Wallets Kit and
+> Hedera as a wallet chain on testnet, Arbitrum, Base and Arc as wallet chains, and
+> fixes. The Stellar Wallets Kit and
 > Solana Wallet Standard adapters are released as `0.12.1` with the SDK and
 > require `@pollar/core@^0.12.1`; the kit adapter requires
 > `@creit.tech/stellar-wallets-kit@^2.2.0`. `@pollar/privy-adapter` has no 0.12 release yet, and
@@ -37,6 +38,14 @@
 > closed prompt ends in `SDK_PASSKEY_CANCELLED`, and
 > `onPasskeySetupRequired(cb)` says when the user has to create one.
 >
+> **Arbitrum, Base and Arc.** An app that enables them gives each user a wallet
+> there, with balances, `sendPayment({ chain: 'BASE', ... })`, history and USDC
+> to and from every other chain (`client.bridge()`, `<BridgeModal>`). A co-signed
+> or self-custody wallet has one 0x address on every EVM chain, so read an
+> address next to its wallet's `chain`. On Arc the gas token is USDC. Swaps,
+> ramps, cards, Earn and signing in with an EVM wallet are not on them. The
+> links of `<BridgeModal>` open the explorer of the app's network.
+>
 > What an app on 0.12.0 can notice, each with its step in
 > [UPGRADE.md](./UPGRADE.md#0120---0121):
 >
@@ -55,7 +64,7 @@
 >   in `SDK_SMART_WALLET_RETIRED`, and the login modal has no Smart Wallet button.
 > - Closed unions gain a member, so an exhaustive `switch` or a `Record` over
 >   them needs the new case: `WalletChain`, `RampChain` and `RampAdapterChain`
->   gain `HEDERA`; `StellarMessageProof`, `Sep10Proof`, `SignAuthEntryOutcome`
+>   gain `HEDERA`, and `WalletChain` also `ARBITRUM`, `BASE` and `ARC`; `StellarMessageProof`, `Sep10Proof`, `SignAuthEntryOutcome`
 >   and `CardFundingOutcome` gain `cosign_pending`; the send memo type gains
 >   `hash`; the transaction and auth error codes gain values.
 > - The React Native adapters import their peers statically: a missing peer

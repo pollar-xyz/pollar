@@ -16,6 +16,9 @@ export const CHAIN_LOGOS: Partial<Record<WalletChain, string>> = {
   STELLAR: 'https://www.pollar.xyz/chains/stellar.png',
   POLYGON: 'https://www.pollar.xyz/chains/polygon.png',
   SOLANA: 'https://www.pollar.xyz/chains/solana.png',
+  ARBITRUM: 'https://www.pollar.xyz/chains/arbitrum.png',
+  BASE: 'https://www.pollar.xyz/chains/base.png',
+  ARC: 'https://www.pollar.xyz/chains/arc.png',
   HEDERA: 'https://www.pollar.xyz/chains/hedera.png',
 };
 
@@ -34,6 +37,7 @@ export const TOKEN_LOGOS: Record<string, string> = {
   XLM: 'https://www.pollar.xyz/tokens/xlm.png',
   SOL: 'https://www.pollar.xyz/tokens/sol.png',
   POL: 'https://www.pollar.xyz/tokens/pol.png',
+  ETH: 'https://www.pollar.xyz/tokens/eth.png',
   PYUSD: 'https://www.pollar.xyz/tokens/pyusd.png',
   USDG: 'https://www.pollar.xyz/tokens/usdg.png',
 };

@@ -42,7 +42,8 @@
 Closed unions gain a member, and code that covers every case of one stops
 compiling until it handles the new one:
 
-- `WalletChain`, `RampChain` and `RampAdapterChain` gain `HEDERA` (testnet). A
+- `WalletChain`, `RampChain` and `RampAdapterChain` gain `HEDERA` (testnet), and
+  `WalletChain` also gains `ARBITRUM`, `BASE` and `ARC`. A
   `Record` keyed by one of them needs the fourth key.
 - `client.stellar.sep10.sign` and `client.stellar.sep53.signMessage` can answer
   `{ status: 'cosign_pending', request }` on a co-signed wallet
