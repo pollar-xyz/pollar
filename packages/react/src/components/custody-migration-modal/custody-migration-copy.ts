@@ -16,7 +16,10 @@ export const CUSTODY_MIGRATION_COPY: Record<
     selfCustodyRisks: string;
     acceptRisks: string;
     lastAttemptFailed: string;
-    /** The move got no answer in time: it may be running on the server. */
+    lastAttemptFailedBecause: (reason: string) => string;
+    /** The move got no answer, or another one runs: shown while its state is read again and the move is not offered. */
+    checkingMove: string;
+    /** The reads ended without showing how the move went: the move is offered again. */
     stillMoving: string;
     blocked: (reasons: string) => string;
     moving: string;
@@ -42,6 +45,10 @@ export const CUSTODY_MIGRATION_COPY: Record<
       'In a self-custody wallet only your device can sign. If you lose this device and every recovery method, nobody can recover the wallet or its funds, not the app and not Pollar. Nobody can undo or freeze a transaction you sign.',
     acceptRisks: 'I understand and accept these risks',
     lastAttemptFailed: 'The last attempt did not finish. What did not move is still where it was; try again.',
+    lastAttemptFailedBecause: (reason) =>
+      `The last attempt did not finish: ${reason}. What did not move is still where it was; try again.`,
+    checkingMove:
+      'Your funds may still be moving: this is taking longer than usual. We are checking and will show the result here.',
     stillMoving: 'Your funds may still be moving: this is taking longer than usual. Wait a moment, then try again.',
     blocked: (reasons) => `A wallet cannot move while something still uses it: ${reasons}. Let it finish and try again.`,
     moving: 'Moving your wallets...',
@@ -66,6 +73,10 @@ export const CUSTODY_MIGRATION_COPY: Record<
       'En una billetera de autocustodia solo tu dispositivo puede firmar. Si pierdes este dispositivo y todos tus métodos de recuperación, nadie podrá recuperar la billetera ni sus fondos: ni la app ni Pollar. Nadie puede deshacer ni congelar una transacción que firmes.',
     acceptRisks: 'Entiendo y acepto estos riesgos',
     lastAttemptFailed: 'El último intento no terminó. Lo que no se movió sigue donde estaba; intenta de nuevo.',
+    lastAttemptFailedBecause: (reason) =>
+      `El último intento no terminó: ${reason}. Lo que no se movió sigue donde estaba; intenta de nuevo.`,
+    checkingMove:
+      'Puede que tus fondos todavía se estén moviendo: está tardando más de lo habitual. Lo estamos comprobando y aquí verás el resultado.',
     stillMoving:
       'Puede que tus fondos todavía se estén moviendo: está tardando más de lo habitual. Espera un momento y vuelve a intentarlo.',
     blocked: (reasons) =>
@@ -92,6 +103,10 @@ export const CUSTODY_MIGRATION_COPY: Record<
       'Em uma carteira de autocustódia só o seu dispositivo pode assinar. Se você perder este dispositivo e todos os métodos de recuperação, ninguém poderá recuperar a carteira nem seus fundos: nem o app nem a Pollar. Ninguém pode desfazer ou congelar uma transação que você assinar.',
     acceptRisks: 'Entendo e aceito esses riscos',
     lastAttemptFailed: 'A última tentativa não terminou. O que não foi movido continua onde estava; tente novamente.',
+    lastAttemptFailedBecause: (reason) =>
+      `A última tentativa não terminou: ${reason}. O que não foi movido continua onde estava; tente novamente.`,
+    checkingMove:
+      'Seus fundos ainda podem estar sendo movidos: está demorando mais que o habitual. Estamos verificando e o resultado aparecerá aqui.',
     stillMoving:
       'Seus fundos ainda podem estar sendo movidos: está demorando mais que o habitual. Aguarde um momento e tente novamente.',
     blocked: (reasons) =>

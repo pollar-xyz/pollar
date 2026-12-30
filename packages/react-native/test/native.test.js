@@ -243,6 +243,121 @@ test('an issue that got no answer reads the cards before issuing is offered agai
   await view.unmountAsync();
 });
 
+function issuingClient() {
+  const client = fakeClient();
+  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 'cards' } };
+  client.getCardProviders = jest.fn(async () => [
+    { id: 'issuer', name: 'Card', available: true, fundingAssets: ['USDC'], supports: {} },
+  ]);
+  client.getCardHolder = jest.fn(async () => ({ kycStatus: 'APPROVED' }));
+  client.getCardRequirements = jest.fn(async () => ({ steps: [], next: null, completed: 0, total: 0 }));
+  client.getCardBalance = jest.fn(async () => ({ available: '0', currency: 'USD' }));
+  client.getCardTransactions = jest.fn(async () => ({ transactions: [] }));
+  client.listCardFundings = jest.fn(async () => []);
+  client.getCards = jest.fn(async () => []);
+  return client;
+}
+function CardsProbe() {
+  const p = usePollar();
+  return <ActionButton title="Open cards" onPress={p.openCardModal} />;
+}
+const TRAVEL_CARD = { id: 'card-1', last4: '4242', status: 'ACTIVE', type: 'VIRTUAL', nickname: 'Travel' };
+
+test('a card issue repeats its key after no answer, and a refusal, a success or another name starts a new one', async () => {
+  const { PollarApiError, PollarNetworkError } = jest.requireActual('@pollar/core');
+  const client = issuingClient();
+  let answer = () => {
+    throw new PollarNetworkError('Request timed out after 30000ms');
+  };
+  client.issueCard = jest.fn(async () => answer());
+  const key = (n) => client.issueCard.mock.calls[n][0].idempotencyKey;
+  const view = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <CardsProbe />
+    </PollarProvider>,
+  );
+  await act(async () => fireEvent.press(view.getByText('Open cards')));
+  await waitFor(() => expect(view.getByText('Issue my card')).toBeTruthy());
+  const tap = async (sends) => {
+    await act(async () => fireEvent.press(view.getByText('Issue my card')));
+    await waitFor(() => expect(client.issueCard).toHaveBeenCalledTimes(sends));
+    await waitFor(() => expect(view.getByText('Issue my card')).toBeTruthy());
+  };
+
+  // No answer, twice: one key.
+  await tap(1);
+  await tap(2);
+  expect(key(0)).toMatch(/^issue-/);
+  expect(key(1)).toBe(key(0));
+
+  // Another name is another card.
+  await act(async () => fireEvent.changeText(view.getByPlaceholderText('Everyday card'), 'Travel'));
+  await tap(3);
+  expect(client.issueCard.mock.calls[2][0].nickname).toBe('Travel');
+  expect(key(2)).not.toBe(key(0));
+
+  // A refusal says that key issued nothing: the next issue has its own.
+  answer = () => {
+    throw new PollarApiError('SDK_CARDS_PROVIDER_REJECTED', { httpStatus: 422 });
+  };
+  await tap(4);
+  expect(key(3)).toBe(key(2));
+  await tap(5);
+  expect(key(4)).not.toBe(key(3));
+
+  // An issue that answered, with a read that does not show the card yet: the next one is a new card.
+  answer = () => TRAVEL_CARD;
+  await tap(6);
+  await tap(7);
+  expect(key(6)).not.toBe(key(5));
+  await view.unmountAsync();
+});
+
+test('a card issue the server holds unanswered is read and sent again a bounded number of times, then is a new issue', async () => {
+  const { PollarApiError } = jest.requireActual('@pollar/core');
+  const client = issuingClient();
+  client.issueCard = jest.fn(async () => {
+    throw new PollarApiError('SDK_CARDS_ISSUE_IN_PROGRESS', { httpStatus: 409 });
+  });
+  const key = (n) => client.issueCard.mock.calls[n][0].idempotencyKey;
+  // The 4 s between two sends of the key, run in 20 ms. A plain function: the testing library takes a jest mock
+  // here for fake timers and stops waiting in real time.
+  const realSetTimeout = global.setTimeout;
+  global.setTimeout = (fn, ms, ...rest) => realSetTimeout(fn, ms === 4000 ? 20 : ms, ...rest);
+  const pause = (ms) => act(async () => new Promise((resolve) => realSetTimeout(resolve, ms)));
+  try {
+    const view = await renderAsync(
+      <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+        <CardsProbe />
+      </PollarProvider>,
+    );
+    await act(async () => fireEvent.press(view.getByText('Open cards')));
+    await waitFor(() => expect(view.getByText('Issue my card')).toBeTruthy());
+
+    // No read ever shows a card: the first send and five repeats of its key, then no more.
+    await act(async () => fireEvent.press(view.getByText('Issue my card')));
+    await pause(400);
+    expect(client.issueCard).toHaveBeenCalledTimes(6);
+    expect(new Set(client.issueCard.mock.calls.map(([params]) => params.idempotencyKey)).size).toBe(1);
+    expect(view.getByText(/could not confirm that your card was issued/)).toBeTruthy();
+    expect(view.queryByText(/SDK_CARDS_ISSUE_IN_PROGRESS/)).toBeNull();
+    await pause(200);
+    expect(client.issueCard).toHaveBeenCalledTimes(6);
+
+    // The next tap is a new key; the server holds that one too, and this time the second read shows the card.
+    client.getCards = jest.fn(async () => (client.getCards.mock.calls.length >= 2 ? [TRAVEL_CARD] : []));
+    await act(async () => fireEvent.press(view.getByText('Issue my card')));
+    await pause(200);
+    expect(key(6)).not.toBe(key(0));
+    expect(view.getByText(/4242/)).toBeTruthy();
+    expect(view.queryByText('Issue my card')).toBeNull();
+    expect(client.issueCard).toHaveBeenCalledTimes(8);
+    await view.unmountAsync();
+  } finally {
+    global.setTimeout = realSetTimeout;
+  }
+});
+
 test('a failed read of the card steps is a load error with a retry, and a server without the route has no steps', async () => {
   const failure = (body) => Object.assign(new Error('failed'), { name: 'PollarApiError', code: body.code ?? 'failed', body });
   const client = fakeClient();
@@ -502,6 +617,36 @@ test('a wallet without recovery hides its address in Receive and opens the recov
   expect(view.getByText('This device')).toBeTruthy();
   await view.unmountAsync();
 });
+test('a devices answer without its list is a failed read in the recovery modal, not a device outside the wallet', async () => {
+  const client = fakeClient();
+  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
+  client.recoveryState = {
+    required: true,
+    configured: false,
+    subOrgId: 'o1',
+    endUserId: 'u1',
+    walletId: 'w1',
+    authProxyConfigId: 'c1',
+    email: { address: null, verified: false },
+    passkeys: [],
+    devices: [],
+  };
+  Object.assign(client.cosign.recovery, { passkeyAvailable: false });
+  client.cosign.devices = jest.fn(async () => ({ custody: 'COSIGNED' }));
+  client.cosign.publicKeyHex = jest.fn(async () => 'ab'.repeat(33));
+  PollarClient.mockImplementation(() => client);
+  const view = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <ReceiveModal onClose={() => undefined} />
+    </PollarProvider>,
+  );
+  await act(async () => fireEvent.press(await view.findByText('Set up recovery')));
+  await waitFor(() => expect(view.getByText('Wallet recovery')).toBeTruthy());
+  await waitFor(() => expect(view.getByText("The signing service didn't answer. Please try again.")).toBeTruthy());
+  expect(view.getByText('Wallet recovery')).toBeTruthy();
+  expect(view.queryByText(/isn't part of your wallet yet/)).toBeNull();
+  await view.unmountAsync();
+});
 test('a signed-in user without a wallet picks the custody and accepts the self-custody risks', async () => {
   const client = fakeClient();
   client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
@@ -582,8 +727,8 @@ test('a custodial wallet in a co-signed app is moved before anything else, then 
   await waitFor(() => expect(view.getByText('Wallet recovery')).toBeTruthy());
   await view.unmountAsync();
 });
-test('a move that got no answer reads where it stands: still moving, or done', async () => {
-  const { PollarNetworkError } = jest.requireActual('@pollar/core');
+test('a move that got no answer, or that already runs, is not offered again while its state is read', async () => {
+  const { PollarApiError, PollarNetworkError } = jest.requireActual('@pollar/core');
   const client = fakeClient();
   client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
   const wallet = {
@@ -595,28 +740,113 @@ test('a move that got no answer reads where it stands: still moving, or done', a
     newAddress: null,
     error: null,
   };
-  client.migrationState = { required: true, toCustody: 'COSIGNED', choice: false, wallets: [wallet] };
+  const stateWith = (row) => ({ required: row.required, toCustody: 'COSIGNED', choice: false, wallets: [row] });
+  client.migrationState = stateWith(wallet);
+  let refusal = () => new PollarNetworkError('Request timed out after 90000ms');
+  client.cosign.migrateWallets = jest.fn(async () => {
+    throw refusal();
+  });
+  PollarClient.mockImplementation(() => client);
+  // The 5 s between two reads of the state, run in 80 ms. A plain function: the testing library takes a jest mock
+  // here for fake timers and stops waiting in real time.
+  const realSetTimeout = global.setTimeout;
+  global.setTimeout = (fn, ms, ...rest) => realSetTimeout(fn, ms === 5000 ? 80 : ms, ...rest);
+  const reads = () => client.cosign.custodyMigration.mock.calls.length;
+  // Inside act, so what a read on the interval changes is on screen when it returns.
+  const pause = (ms) => act(async () => new Promise((resolve) => realSetTimeout(resolve, ms)));
+  const moveButton = (view) => view.getByRole('button', { name: /Mov(e my|ing your) wallets/ });
+  try {
+    const view = await renderAsync(
+      <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+        <Text>child</Text>
+      </PollarProvider>,
+    );
+    await waitFor(() => expect(view.getByText('Move your wallets to this device')).toBeTruthy());
+    const readsBefore = reads();
+    await act(async () => fireEvent.press(view.getByText('Move my wallets')));
+    await waitFor(() => expect(view.getByText(/Your funds may still be moving.*We are checking/)).toBeTruthy());
+    expect(view.queryByText(/Request timed out/)).toBeNull();
+    expect(view.queryByText('Move my wallets')).toBeNull();
+    expect(moveButton(view).props.accessibilityState.disabled).toBe(true);
+    await act(async () => fireEvent.press(view.getByText('Moving your wallets...')));
+    expect(client.cosign.migrateWallets).toHaveBeenCalledTimes(1);
+
+    // Still running on the next reads, then failed: the move comes back with the server's reason.
+    client.migrationState = stateWith({ ...wallet, status: 'PENDING' });
+    await pause(300);
+    await waitFor(() => expect(reads()).toBeGreaterThan(readsBefore + 2));
+    expect(view.queryByText('Move my wallets')).toBeNull();
+    client.migrationState = stateWith({ ...wallet, status: 'FAILED', error: 'The sponsor has no reserve.' });
+    await pause(300);
+    await waitFor(() => expect(view.getByText('Move my wallets')).toBeTruthy());
+    expect(view.getByText(/The last attempt did not finish: The sponsor has no reserve\. What did not move/)).toBeTruthy();
+    expect(moveButton(view).props.accessibilityState.disabled).toBe(false);
+
+    // The server refuses a second move of a wallet it is already moving: the same notice, never a failure.
+    refusal = () =>
+      new PollarApiError('SDK_CUSTODY_MIGRATION_IN_PROGRESS', { message: 'This wallet is already moving.', httpStatus: 409 });
+    client.migrationState = stateWith({ ...wallet, status: 'PENDING' });
+    await act(async () => fireEvent.press(view.getByText('Move my wallets')));
+    await waitFor(() => expect(view.getByText(/Your funds may still be moving.*We are checking/)).toBeTruthy());
+    expect(client.cosign.migrateWallets).toHaveBeenCalledTimes(2);
+    expect(view.queryByText(/already moving/)).toBeNull();
+    expect(view.queryByText('Move my wallets')).toBeNull();
+
+    // The run the server was on finishes: a read says so and the modal closes.
+    client.migrationState = stateWith({ ...wallet, required: false, status: 'DONE' });
+    await pause(300);
+    await waitFor(() => expect(view.queryByText('Move your wallets to this device')).toBeNull());
+    expect(client.cosign.migrateWallets).toHaveBeenCalledTimes(2);
+    await view.unmountAsync();
+  } finally {
+    global.setTimeout = realSetTimeout;
+  }
+});
+test('a custody-migration modal closed while its state is read stops reading it', async () => {
+  const { PollarNetworkError } = jest.requireActual('@pollar/core');
+  const client = fakeClient();
+  client.auth = { step: 'authenticated', verified: true, session: { clientSessionId: 's1' } };
+  client.migrationState = {
+    required: true,
+    toCustody: 'COSIGNED',
+    choice: false,
+    wallets: [
+      {
+        chain: 'SOLANA',
+        address: 'So1anaTestAddress1111',
+        required: true,
+        status: 'PENDING',
+        addressChanges: true,
+        newAddress: null,
+        error: null,
+      },
+    ],
+  };
   client.cosign.migrateWallets = jest.fn(async () => {
     throw new PollarNetworkError('Request timed out after 90000ms');
   });
   PollarClient.mockImplementation(() => client);
-  const view = await renderAsync(
-    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
-      <Text>child</Text>
-    </PollarProvider>,
-  );
-  await waitFor(() => expect(view.getByText('Move your wallets to this device')).toBeTruthy());
-  const readsBefore = client.cosign.custodyMigration.mock.calls.length;
-  await act(async () => fireEvent.press(view.getByText('Move my wallets')));
-  await waitFor(() => expect(view.getByText(/Your funds may still be moving/)).toBeTruthy());
-  expect(view.queryByText(/Request timed out/)).toBeNull();
-  expect(client.cosign.custodyMigration.mock.calls.length).toBe(readsBefore + 1);
-
-  // The server finished the move the cut request started: the read says so and the modal closes.
-  client.migrationState = { required: false, toCustody: 'COSIGNED', choice: false, wallets: [{ ...wallet, required: false }] };
-  await act(async () => fireEvent.press(view.getByText('Move my wallets')));
-  await waitFor(() => expect(view.queryByText('Move your wallets to this device')).toBeNull());
-  await view.unmountAsync();
+  const realSetTimeout = global.setTimeout;
+  global.setTimeout = (fn, ms, ...rest) => realSetTimeout(fn, ms === 5000 ? 80 : ms, ...rest);
+  const reads = () => client.cosign.custodyMigration.mock.calls.length;
+  try {
+    const view = await renderAsync(
+      <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+        <Text>child</Text>
+      </PollarProvider>,
+    );
+    await waitFor(() => expect(view.getByText('Move your wallets to this device')).toBeTruthy());
+    const readsBefore = reads();
+    await act(async () => fireEvent.press(view.getByText('Move my wallets')));
+    await act(async () => new Promise((resolve) => realSetTimeout(resolve, 300)));
+    expect(reads()).toBeGreaterThan(readsBefore + 1);
+    await view.unmountAsync();
+    const atUnmount = reads();
+    await new Promise((resolve) => realSetTimeout(resolve, 300));
+    expect(reads()).toBe(atUnmount);
+  } finally {
+    global.setTimeout = realSetTimeout;
+  }
 });
 test('a wallet blocked by something pending says what, and lets the user carry on for now', async () => {
   const client = fakeClient();

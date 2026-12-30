@@ -71,6 +71,8 @@ export interface CardCopy {
   verified: string;
   /** An issue request that got no answer, while the cards could not be read to tell whether it went through. */
   issueUnconfirmed: string;
+  /** The server kept answering that the issue has no card yet, and no read showed one. */
+  issueNotConfirmed: string;
   checkCard: string;
   cardName: string;
   cardNamePlaceholder: string;
@@ -252,6 +254,7 @@ export const CARD_COPY: Record<PollarLanguage, CardCopy> = {
     autoUpdate: 'This screen updates on its own once the verification comes back.',
     verified: 'Your identity is verified. Issue your virtual card to start.',
     issueUnconfirmed: 'We could not confirm whether your card was issued. Check again before issuing another.',
+    issueNotConfirmed: 'We could not confirm that your card was issued. If it does not show up in a moment, issue it again.',
     checkCard: 'Check again',
     cardName: 'Card name (optional)',
     cardNamePlaceholder: 'Everyday card',
@@ -429,6 +432,7 @@ export const CARD_COPY: Record<PollarLanguage, CardCopy> = {
     autoUpdate: 'Esta pantalla se actualiza sola cuando llegue el resultado de la verificación.',
     verified: 'Tu identidad está verificada. Emite tu tarjeta virtual para empezar.',
     issueUnconfirmed: 'No pudimos confirmar si tu tarjeta fue emitida. Vuelve a comprobar antes de emitir otra.',
+    issueNotConfirmed: 'No pudimos confirmar que tu tarjeta se haya emitido. Si no aparece en un momento, emítela de nuevo.',
     checkCard: 'Comprobar de nuevo',
     cardName: 'Nombre de la tarjeta (opcional)',
     cardNamePlaceholder: 'Tarjeta del día a día',
@@ -606,6 +610,8 @@ export const CARD_COPY: Record<PollarLanguage, CardCopy> = {
     autoUpdate: 'Esta tela se atualiza sozinha quando o resultado da verificação chegar.',
     verified: 'Sua identidade está verificada. Emita seu cartão virtual para começar.',
     issueUnconfirmed: 'Não foi possível confirmar se seu cartão foi emitido. Verifique novamente antes de emitir outro.',
+    issueNotConfirmed:
+      'Não foi possível confirmar que seu cartão foi emitido. Se ele não aparecer em instantes, emita novamente.',
     checkCard: 'Verificar novamente',
     cardName: 'Nome do cartão (opcional)',
     cardNamePlaceholder: 'Cartão do dia a dia',

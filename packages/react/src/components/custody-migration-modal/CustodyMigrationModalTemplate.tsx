@@ -14,6 +14,8 @@ export interface CustodyMigrationModalTemplateProps {
   styleOverrides?: ModalStyleOverrides;
   state: CustodyMigrationState;
   busy: boolean;
+  /** A move that gave no answer may still be running: it is not offered again until that is known. */
+  waiting?: boolean;
   error: string | null;
   /** What still points at a wallet that cannot move yet (an open ramp order, a transaction in flight). */
   blockedReasons: string[] | null;
@@ -40,7 +42,7 @@ export function CustodyMigrationModalTemplate(p: CustodyMigrationModalTemplatePr
   const [pick, setPick] = useState<CosignCustody | null>(p.state.choice ? null : p.state.toCustody);
   const [risksAccepted, setRisksAccepted] = useState(false);
   const custody = p.state.choice ? pick : p.state.toCustody;
-  const canMove = !!custody && (custody !== 'SELF_CUSTODY' || risksAccepted) && !p.busy;
+  const canMove = !!custody && (custody !== 'SELF_CUSTODY' || risksAccepted) && !p.busy && !p.waiting;
   const moving = p.state.wallets.filter((w) => w.required);
   const changing = moving.filter((w) => w.addressChanges);
   const failed = moving.some((w) => w.status === 'FAILED');
@@ -108,7 +110,7 @@ export function CustodyMigrationModalTemplate(p: CustodyMigrationModalTemplatePr
           onClick={() => custody && p.onMove(p.state.choice ? custody : undefined)}
           disabled={!canMove}
         >
-          {p.busy ? copy.moving : copy.move}
+          {p.busy || p.waiting ? copy.moving : copy.move}
         </button>
         {p.blockedReasons && (
           <button type="button" className="pollar-recovery-btn pollar-recovery-btn-quiet" onClick={p.onLater} disabled={p.busy}>

@@ -6654,9 +6654,22 @@ export class PollarClient {
     return (await getCards(this._api, params.cardProviderId)).cards;
   }
 
-  /** Issue a virtual card. Needs an approved KYC. */
+  /**
+   * Issue a virtual card. Needs an approved KYC.
+   *
+   * `idempotencyKey` names one card the user means to have. Send the same key
+   * when retrying it (a double click, a response that never arrived) and the
+   * server returns the card that key issued instead of issuing another; a new
+   * card needs a new key. While that key's first request has no card yet the
+   * retry throws {@link CARD_ISSUE_IN_PROGRESS_CODE}: read {@link getCards}
+   * before issuing under another key. Without a key every call issues a card.
+   */
   async issueCard(
-    params: CardProviderParams & { nickname?: string; limit?: { amount: number; frequency: string } } = {},
+    params: CardProviderParams & {
+      nickname?: string;
+      limit?: { amount: number; frequency: string };
+      idempotencyKey?: string;
+    } = {},
   ): Promise<CardInfo> {
     return (await issueCard(this._api, params)).card;
   }

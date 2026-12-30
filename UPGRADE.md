@@ -266,8 +266,11 @@ A card provider registration waits up to 60 seconds, where it waited 30.
 `setUpRampWallet` and `bridge` wait up to 30 seconds, `createCardHolder` 60 and
 `cosign.migrateWallet` 90, where each failed with `SDK_NETWORK_TIMEOUT` at 10
 (`requestTimeoutMs`). An app that shows its own spinner for them keeps it up
-that long. `POST /cards` has no idempotency key: after an `issueCard` that
-throws a timeout or a network error, read `getCards()` before issuing again.
+that long. After an `issueCard` that throws a timeout or a network error, read
+`getCards()` before issuing again, and pass the same `idempotencyKey` to both
+calls: the server then returns the card the first one issued, or throws
+`SDK_CARDS_ISSUE_IN_PROGRESS` while that first one has no card yet. A call
+without a key issues a card every time.
 
 Custom templates: `CosignModalTemplate` takes `explorerUrlOf(request)` in
 place of `explorerUrl` in `@pollar/react`, and in place of `copied` and

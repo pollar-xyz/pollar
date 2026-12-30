@@ -1166,6 +1166,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List cards
+         * @description The user's cards, refreshed from the provider. Never includes card numbers.
+         */
+        get: operations["getCards"];
+        put?: never;
+        /**
+         * Issue a card
+         * @description Issues a virtual card. Requires an approved KYC. With `idempotencyKey`, a retry returns the card that key issued, answered as the first call was (201), and never issues a second one. While the request that key started has answered no card, a retry issues nothing and answers 409 `SDK_CARDS_ISSUE_IN_PROGRESS`: retry shortly. A request the provider refused frees its key. One the provider failed or never answered (502 `SDK_CARDS_PROVIDER_ERROR`) may have issued a card, so its key keeps answering that 409: GET /cards shows the card if there is one, and a new card needs a new key.
+         */
+        post: operations["postCards"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cards/providers": {
         parameters: {
             query?: never;
@@ -1244,30 +1268,6 @@ export interface paths {
         get: operations["getCardsKycOccupations"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/cards": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List cards
-         * @description The user's cards, refreshed from the provider. Never includes card numbers.
-         */
-        get: operations["getCards"];
-        put?: never;
-        /**
-         * Issue a card
-         * @description Issues a virtual card. Requires an approved KYC.
-         */
-        post: operations["postCards"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1606,7 +1606,7 @@ export interface paths {
         put?: never;
         /**
          * Move my Stellar wallet to the signing provider
-         * @description Stellar: creates my sub-organization at the signing provider with this device as its first credential, makes its Stellar account the wallet's signer and drops the key Pollar held to weight 0, in one sponsored transaction; the address, balances and trustlines stay. Solana and Polygon: moves every token and the native balance to my account at the signing provider on that chain, with the app paying the gas, and that account becomes my wallet; refused with 409 SDK_CUSTODY_MIGRATION_BLOCKED and the `reasons` while anything still points at the old wallet. `awaitingAccount` when that account has to be derived first. Safe to retry. `custody` is required when the app leaves it to me. Afterwards the wallet needs a recovery method like any co-signed wallet.
+         * @description Stellar: creates my sub-organization at the signing provider with this device as its first credential, makes its Stellar account the wallet's signer and drops the key Pollar held to weight 0, in one sponsored transaction; the address, balances and trustlines stay. Solana and Polygon: moves every token and the native balance to my account at the signing provider on that chain, with the app paying the gas, and that account becomes my wallet; refused with 409 SDK_CUSTODY_MIGRATION_BLOCKED and the `reasons` while anything still points at the old wallet, and with 409 SDK_CUSTODY_MIGRATION_IN_PROGRESS while another request is moving the same wallet: nothing starts, and GET /cosign/custody/migration shows where that move stands. `awaitingAccount` when that account has to be derived first. Safe to retry. `custody` is required when the app leaves it to me. Afterwards the wallet needs a recovery method like any co-signed wallet.
          */
         post: operations["postCosignCustodyMigration"];
         delete?: never;
@@ -1743,7 +1743,7 @@ export interface paths {
         put?: never;
         /**
          * Quote an asset swap
-         * @description Prices a swap across the requested venue(s), best output first. It moves nothing; the Stellar venues record the quote and check the credits of an app that pays with them. With `"chain": "SOLANA"` it quotes the Solana venues for the signed-in user's Solana wallet, in base units of each mint, and `destinationChain` asks for a route delivering to the user's own wallet on that chain; without `chain`, the Stellar venues as in v2, with a ready-to-execute `build` payload. An empty `quotes` array means no route exists for the pair.
+         * @description Prices a swap across the requested venue(s), best output first. It moves nothing; the Stellar venues record the quote and check the credits of an app that pays with them. With `"chain": "SOLANA"` it quotes the Solana venues for the signed-in user's Solana wallet, in base units of each mint, and `destinationChain` asks for a route delivering to the user's own wallet on that chain; without `chain`, the Stellar venues, with a ready-to-execute `build` payload. On either chain only the venues the app offers (GET /v3/swap/config) quote: one it leaves out is absent from `auto` and gives no quote by name. An empty `quotes` array means no route exists for the pair.
          */
         post: operations["postSwapQuote"];
         delete?: never;
@@ -1923,7 +1923,7 @@ export interface paths {
         put?: never;
         /**
          * Build a deposit or withdrawal
-         * @description Without `chain`, the Stellar XDR as in v2. With `chain: "SOLANA"`, an unsigned transaction for the signed-in user's Solana wallet, which also pays the network fee: an external wallet signs `unsignedTransaction` as is and sends it to POST /v3/tx/submit with the same `idempotencyKey`, before `lastValidBlockHeight`. A co-signed wallet answers 202 with the pending co-sign request: the SDK refreshes it right before the vote and the platform broadcasts once the user approves. Custodial and contract wallets are refused with SDK_EARN_WALLET_UNSUPPORTED.
+         * @description Without `chain`, the Stellar XDR as in v2. With `chain: "SOLANA"`, an unsigned transaction for the signed-in user's Solana wallet, which also pays the network fee: an external wallet signs `unsignedTransaction` as is and sends it to POST /v3/tx/submit with the same `idempotencyKey`, before `lastValidBlockHeight`. A co-signed wallet answers 202 with the pending co-sign request: the SDK refreshes it right before the vote and the platform broadcasts once the user approves. Custodial and contract wallets are refused with SDK_EARN_WALLET_UNSUPPORTED. A deposit on a chain the app does not serve answers 404 SDK_EARN_OPPORTUNITY_NOT_FOUND; a withdrawal is still built there.
          */
         post: operations["postEarnBuild"];
         delete?: never;
@@ -2145,7 +2145,7 @@ export interface paths {
         };
         /**
          * Get the app's own KYC steps
-         * @description The steps the app configured for its own KYC (every one required, in order, each with equivalent options) and where the user stands: each step's completion and the first pending one. Nothing is blocked on it; the app decides. A KYC step is completed through the /kyc routes with `optionId`, a FORM step through /requirements/forms/{formId}.
+         * @description The steps the app configured for its own KYC (every one required, in order, each with equivalent options) and where the user stands: each step's completion and the first pending one. Nothing is blocked on it; the app decides. A KYC step is completed through the /kyc routes with `optionId`, a FORM step through /requirements/forms/{formId}. 422 `SDK_KYC_NOT_CONFIGURED` when a step lists an option the app cannot use: `reason` says why (`option_not_found`, `option_disabled`, `settings_invalid`, `option_not_available`) and `providerId` names the option; the app's owner fixes it in the dashboard. 503 `SDK_KYC_NOT_CONFIGURED` with `reason: kyc_disabled` is the server's own state.
          */
         get: operations["getRequirements"];
         put?: never;
@@ -13130,6 +13130,325 @@ export interface operations {
             };
         };
     };
+    getCards: {
+        parameters: {
+            query?: {
+                cardProviderId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "SDK_CARDS_LIST";
+                        /** @constant */
+                        success: true;
+                        content: {
+                            cards: {
+                                id: string;
+                                /** @enum {string} */
+                                type: "VIRTUAL" | "PHYSICAL";
+                                /** @enum {string} */
+                                status: "PENDING" | "ACTIVE" | "FROZEN" | "TERMINATED";
+                                last4: string | null;
+                                expMonth: string | null;
+                                expYear: string | null;
+                                nickname: string | null;
+                                currency: string;
+                                createdAt: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+            /** @description Validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Provider not configured or request rejected by it */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Provider error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+        };
+    };
+    postCards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    cardProviderId?: string;
+                    nickname?: string;
+                    limit?: {
+                        amount: number;
+                        frequency: string;
+                    };
+                    idempotencyKey?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "SDK_CARDS_ISSUED";
+                        /** @constant */
+                        success: true;
+                        content: {
+                            card: {
+                                id: string;
+                                /** @enum {string} */
+                                type: "VIRTUAL" | "PHYSICAL";
+                                /** @enum {string} */
+                                status: "PENDING" | "ACTIVE" | "FROZEN" | "TERMINATED";
+                                last4: string | null;
+                                expMonth: string | null;
+                                expYear: string | null;
+                                nickname: string | null;
+                                currency: string;
+                                createdAt: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Provider not configured or request rejected by it */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Provider error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+        };
+    };
     getCardsProviders: {
         parameters: {
             query?: never;
@@ -13834,324 +14153,6 @@ export interface operations {
             };
             /** @description Not found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description Provider not configured or request rejected by it */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @enum {boolean} */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description Provider error */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-        };
-    };
-    getCards: {
-        parameters: {
-            query?: {
-                cardProviderId?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        code: "SDK_CARDS_LIST";
-                        /** @constant */
-                        success: true;
-                        content: {
-                            cards: {
-                                id: string;
-                                /** @enum {string} */
-                                type: "VIRTUAL" | "PHYSICAL";
-                                /** @enum {string} */
-                                status: "PENDING" | "ACTIVE" | "FROZEN" | "TERMINATED";
-                                last4: string | null;
-                                expMonth: string | null;
-                                expYear: string | null;
-                                nickname: string | null;
-                                currency: string;
-                                createdAt: string;
-                            }[];
-                        };
-                    };
-                };
-            };
-            /** @description Validation error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @enum {boolean} */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description Not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description Provider not configured or request rejected by it */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @enum {boolean} */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description Provider error */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-        };
-    };
-    postCards: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    cardProviderId?: string;
-                    nickname?: string;
-                    limit?: {
-                        amount: number;
-                        frequency: string;
-                    };
-                };
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        code: "SDK_CARDS_ISSUED";
-                        /** @constant */
-                        success: true;
-                        content: {
-                            card: {
-                                id: string;
-                                /** @enum {string} */
-                                type: "VIRTUAL" | "PHYSICAL";
-                                /** @enum {string} */
-                                status: "PENDING" | "ACTIVE" | "FROZEN" | "TERMINATED";
-                                last4: string | null;
-                                expMonth: string | null;
-                                expYear: string | null;
-                                nickname: string | null;
-                                currency: string;
-                                createdAt: string;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description Validation error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @enum {boolean} */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description Not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description Conflict */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20606,6 +20607,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description One of the app's KYC steps lists an option that cannot serve; `reason` and `providerId` say which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
                         success: false;
                         code: string;
                         message?: string;

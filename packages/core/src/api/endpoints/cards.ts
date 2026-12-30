@@ -147,7 +147,12 @@ export async function getCards(api: PollarApiClient, cardProviderId?: string): P
 /** POST /cards */
 export async function issueCard(
   api: PollarApiClient,
-  body: { cardProviderId?: string; nickname?: string; limit?: { amount: number; frequency: string } },
+  body: {
+    cardProviderId?: string;
+    nickname?: string;
+    limit?: { amount: number; frequency: string };
+    idempotencyKey?: string;
+  },
 ): Promise<{ card: CardInfo }> {
   return content(await api.POST('/cards', { body, headers: providerBudget }), 'Failed to issue card');
 }

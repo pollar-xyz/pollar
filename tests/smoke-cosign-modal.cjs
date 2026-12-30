@@ -556,6 +556,49 @@ async function mount(element) {
     await view.unmount();
   }
 
+  // -- 6. Recovery: a devices answer without its list --
+  // Such an answer does not say whether this device is one of the wallet's, so
+  // it is a failed read: the modal neither crashes nor sends the user to recover.
+  console.log('\n-- 6. web RecoveryModal, a devices answer without its list --');
+  {
+    const client = {
+      onAuthStateChange: () => () => undefined,
+      cosign: {
+        publicKeyHex: async () => '03' + 'cd'.repeat(32),
+        devices: async () => ({ subOrgId: 'sub-1', endUserId: 'tk-user', custody: 'COSIGNED', quorumState: 'VERIFIED' }),
+        recovery: {
+          passkeyAvailable: false,
+          status: async () => ({
+            required: true,
+            configured: true,
+            subOrgId: 'sub-1',
+            endUserId: 'tk-user',
+            walletId: 'w-1',
+            authProxyConfigId: 'cfg',
+            email: { address: null, verified: false },
+            passkeys: [],
+            devices: [],
+          }),
+        },
+      },
+    };
+    const context = { getClient: () => client, styles: {}, refreshRecovery: () => undefined, appConfig: {} };
+    const { RecoveryModal } = loader({
+      '../../context': { usePollar: () => context },
+      './context': { usePollar: () => context },
+      '../commons': { PollarModalFooter: () => null },
+    })('packages/react/src/components/recovery-modal/RecoveryModal.tsx');
+    const view = await mount(React.createElement(RecoveryModal, { onClose: () => undefined }));
+    await settle();
+    check('the modal stays up and says the read failed', () =>
+      assert.match(view.container.textContent, /Wallet recovery.*The signing service didn't answer/),
+    );
+    check('it does not say the device is not part of the wallet', () =>
+      assert.doesNotMatch(view.container.textContent, /isn't part of your wallet yet/),
+    );
+    await view.unmount();
+  }
+
   console.log(`\n${passed} pass, ${failed} fail`);
   process.exit(failed ? 1 : 0);
 })();
