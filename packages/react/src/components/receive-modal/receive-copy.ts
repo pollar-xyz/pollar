@@ -18,6 +18,8 @@ export const RECEIVE_COPY: Record<
     fundingTitle: string;
     fundingHint: string;
     swap: string;
+    bridgeBnb: string;
+    bridgeOptimism: string;
     bridge: string;
     noWallet: string;
     evmLabel: string;
@@ -44,6 +46,8 @@ export const RECEIVE_COPY: Record<
     fundingHint:
       'Use your other wallet on Bitpont. Check the recipient and network. If the USDC lands in that wallet, send it separately to the Polygon address above. Keep POL for gas. Bitpont may earn fees.',
     swap: 'Swap POL for USDC on Polygon',
+    bridgeBnb: 'Bridge Binance-Peg USDC from BNB Smart Chain to Polygon',
+    bridgeOptimism: 'Bridge USDC from Optimism to Polygon',
     bridge: 'Bridge USDC from Base to Polygon',
     noWallet: 'No wallet connected.',
     evmLabel: 'EVM',
@@ -70,6 +74,8 @@ export const RECEIVE_COPY: Record<
     fundingHint:
       'Usa tu otra billetera en Bitpont. Verifica el destinatario y la red. Si recibes USDC en esa billetera, envíalos por separado a la dirección de Polygon de arriba. Reserva POL para el gas. Bitpont puede cobrar comisiones.',
     swap: 'Cambiar POL por USDC en Polygon',
+    bridgeBnb: 'Transferir Binance-Peg USDC de BNB Smart Chain a Polygon',
+    bridgeOptimism: 'Transferir USDC de Optimism a Polygon',
     bridge: 'Transferir USDC de Base a Polygon',
     noWallet: 'No hay ninguna billetera conectada.',
     evmLabel: 'EVM',
@@ -96,6 +102,8 @@ export const RECEIVE_COPY: Record<
     fundingHint:
       'Use sua outra carteira na Bitpont. Confira o destinatário e a rede. Se receber USDC nessa carteira, envie os fundos separadamente para o endereço da Polygon acima. Reserve POL para o gás. A Bitpont pode receber taxas.',
     swap: 'Trocar POL por USDC na Polygon',
+    bridgeBnb: 'Transferir Binance-Peg USDC da BNB Smart Chain para a Polygon',
+    bridgeOptimism: 'Transferir USDC de Optimism para a Polygon',
     bridge: 'Transferir USDC da Base para a Polygon',
     noWallet: 'Nenhuma carteira conectada.',
     evmLabel: 'EVM',

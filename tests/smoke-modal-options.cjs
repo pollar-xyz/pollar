@@ -242,6 +242,8 @@ const assetShown = () => document.querySelector('.pollar-send-asset-selector')?.
         [
           'https://www.bitpont.com/swap/polygon/pol/usdc/#swap-workspace',
           'https://www.bitpont.com/bridge/base/usdc/polygon/usdc/#bridgeTicket',
+          'https://www.bitpont.com/bridge/evm-56/usdc/polygon/usdc/#bridgeTicket',
+          'https://www.bitpont.com/bridge/optimism/usdc/polygon/usdc/#bridgeTicket',
         ],
       );
       for (const a of links()) {

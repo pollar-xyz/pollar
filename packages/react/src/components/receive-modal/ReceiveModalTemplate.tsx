@@ -187,6 +187,20 @@ export function ReceiveModalTemplate({
               >
                 {copy.bridge}
               </a>
+              <a
+                href="https://www.bitpont.com/bridge/evm-56/usdc/polygon/usdc/#bridgeTicket"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {copy.bridgeBnb}
+              </a>
+              <a
+                href="https://www.bitpont.com/bridge/optimism/usdc/polygon/usdc/#bridgeTicket"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {copy.bridgeOptimism}
+              </a>
             </details>
           )}
         </>
