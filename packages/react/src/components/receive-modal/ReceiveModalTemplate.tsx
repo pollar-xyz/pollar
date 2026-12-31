@@ -1,5 +1,6 @@
 'use client';
 
+import { EVM_LABELS } from '../../constants';
 import { useInheritedLanguage } from '../../language-context';
 import { PollarLanguage, WalletChain } from '@pollar/core';
 import { useId, useState } from 'react';
@@ -9,11 +10,12 @@ import { PollarModalFooter } from '../commons';
 import { PollarLogo } from '../PollarLogo';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
 import { RECEIVE_COPY } from './receive-copy';
+import { dialogProps } from '../dialog-props';
 
 /** Network name as it reads in a sentence ("Share your Stellar address"). */
 const CHAIN_NAME: Record<string, string> = {
   STELLAR: 'Stellar',
-  POLYGON: 'Polygon',
+  ...EVM_LABELS,
   SOLANA: 'Solana',
   HEDERA: 'Hedera',
 };
@@ -21,7 +23,7 @@ const CHAIN_NAME: Record<string, string> = {
 export interface ReceiveModalTemplateProps {
   theme: string;
   accentColor: string;
-  /** Per-app modal chrome overrides (background, card + button radius). */
+  /** Per-app modal chrome overrides (colors, card and button radius). */
   styleOverrides?: ModalStyleOverrides;
   /** Address of the wallet on {@link selectedChain}. */
   walletAddress: string;
@@ -49,6 +51,9 @@ export interface ReceiveModalTemplateProps {
    */
   recoveryLocked?: boolean;
   onSetupRecovery?: () => void;
+  /** The user's only way in is one passkey: they add another before the address shows. */
+  signInLocked?: boolean;
+  onAddSignIn?: () => void;
   onCopy: () => void;
   /**
    * The same account's EVM address, shown under the main one, for a chain whose
@@ -74,6 +79,8 @@ export function ReceiveModalTemplate({
   notReadyReason,
   recoveryLocked,
   onSetupRecovery,
+  signInLocked,
+  onAddSignIn,
   onCopy,
   evmAddress,
   evmCopied = false,
@@ -90,6 +97,7 @@ export function ReceiveModalTemplate({
   return (
     <div
       className="pollar-modal-card pollar-receive-modal"
+      {...dialogProps(copy.title)}
       data-theme={theme}
       style={cssVars}
       onClick={(e) => e.stopPropagation()}
@@ -116,6 +124,15 @@ export function ReceiveModalTemplate({
           {onSetupRecovery && (
             <button type="button" className="pollar-receive-copy-btn" onClick={onSetupRecovery}>
               {copy.setupRecovery}
+            </button>
+          )}
+        </div>
+      ) : signInLocked ? (
+        <div className="pollar-receive-locked" role="alert">
+          <p>{copy.signInLocked}</p>
+          {onAddSignIn && (
+            <button type="button" className="pollar-receive-copy-btn" onClick={onAddSignIn}>
+              {copy.addSignIn}
             </button>
           )}
         </div>

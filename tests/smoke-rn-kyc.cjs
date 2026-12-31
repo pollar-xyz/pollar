@@ -10,7 +10,7 @@ const { JSDOM } = require('jsdom');
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://test.invalid/' });
 globalThis.window = dom.window;
 globalThis.document = dom.window.document;
-// Node 20, the CI runtime, has no global navigator; react-dom reads it on load.
+// Node 20, the floor CI runs on, has no global navigator; react-dom reads it on load.
 globalThis.navigator = dom.window.navigator;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const React = require('react');
@@ -53,7 +53,7 @@ function load(file) {
   const output = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
   }).outputText;
-  const scope = { exports: {}, setInterval, clearInterval, setTimeout, clearTimeout, globalThis };
+  const scope = { exports: {}, setInterval, clearInterval, setTimeout, clearTimeout, globalThis, AbortController };
   scope.require = (id) => {
     if (id === 'react-native') return reactNative;
     if (id === '@pollar/core') return core;

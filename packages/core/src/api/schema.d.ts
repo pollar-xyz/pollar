@@ -50,7 +50,7 @@ export interface paths {
         };
         /**
          * Get transaction history (multichain)
-         * @description Every chain by default; pass `?chain=` to narrow. Each row is tagged with its `chain`, its `kind` and a `{ amount, unit }` fee. With `includeRamps=true` the user's ramp orders come in the same list as `kind: ramp` rows (`operation` `onramp` or `offramp`, `id` the order id), counted in `total`; `chain` keeps the orders with a leg on that chain. A refunded order is `FAILED` with `resultCode: refunded`.
+         * @description Every chain by default; pass `?chain=` to narrow. Each row is tagged with its `chain`, its `kind` and a `{ amount, unit }` fee. With `includeRamps=true` the user's ramp orders come in the same list as `kind: ramp` rows (`operation` `onramp` or `offramp`, `id` the order id), counted in `total`; `chain` keeps the orders with a leg on that chain. A refunded order is `FAILED` with `resultCode: refunded`. With `includeBridges=true` the user's bridge transfers between their own wallets come as `kind: bridge` rows (`operation` `bridge`, `id` the transfer id); `chain` keeps the ones that leave or reach that chain, with the `hash` of that side's transaction. A `tx` row carries its Stellar `memo`, and `sponsored` when it is known who paid the network fee.
          */
         get: operations["getTxHistory"];
         put?: never;
@@ -92,7 +92,7 @@ export interface paths {
         put?: never;
         /**
          * Build an unsigned transaction (Stellar; Solana for an external wallet)
-         * @description Stellar: returns an unsigned XDR to sign and submit via /v2/tx/submit. SOLANA: for an external (SIWS) wallet only, returns the unsigned transaction custody compiled, to sign with the wallet and submit via /v2/tx/submit with the same idempotencyKey. Platform-managed wallets on other chains: /v2/tx/build-sign-submit.
+         * @description Stellar: returns an unsigned XDR to sign and submit via /v3/tx/submit. SOLANA: for an external (SIWS) wallet only, returns the unsigned transaction custody compiled, to sign with the wallet and submit via /v3/tx/submit with the same idempotencyKey. Platform-managed wallets on other chains: /v3/tx/build-sign-submit.
          */
         post: operations["postTxBuild"];
         delete?: never;
@@ -163,7 +163,7 @@ export interface paths {
         put?: never;
         /**
          * Atomic build + sign + submit (multichain, one round-trip)
-         * @description Platform-managed wallets. `chain` defaults to STELLAR, which behaves exactly as v1. SOLANA takes an SPL/SOL transfer, POLYGON a POL/ERC-20 transfer and HEDERA an HBAR/HTS transfer, all with integer base-unit amounts and a required idempotencyKey. An external Solana wallet uses /v2/tx/build and /v2/tx/submit instead.
+         * @description Platform-managed wallets. `chain` defaults to STELLAR, which behaves exactly as v1. SOLANA takes an SPL/SOL transfer, POLYGON, ARBITRUM, BASE and ARC a native/ERC-20 transfer and HEDERA an HBAR/HTS transfer, all with integer base-unit amounts and a required idempotencyKey. An external Solana wallet uses /v3/tx/build and /v3/tx/submit instead.
          */
         post: operations["postTxBuildSignSubmit"];
         delete?: never;
@@ -221,7 +221,7 @@ export interface paths {
         };
         /**
          * On-chain readiness of my Stellar wallet
-         * @description READY: the account exists on the ledger and operations are accepted. CREATING: its creation is queued or in flight. FAILED: creation was retried to exhaustion and is re-attempted on the next sign-in or session resume.
+         * @description READY: the account exists on the ledger and operations are accepted. CREATING: its creation is queued or in flight. FAILED: creation was retried to exhaustion and is re-attempted on the next sign-in or session resume; or, in an app that funds its wallets itself, the app has not funded this one yet (v3 marks that case `unfunded: true`).
          */
         get: operations["getWalletState"];
         put?: never;
@@ -298,7 +298,7 @@ export interface paths {
         /**
          * Send a transfer on a chain (deprecated)
          * @deprecated
-         * @description Deprecated. Use POST /v2/tx/build-sign-submit, which is multichain and records the tx.
+         * @description Deprecated. Use POST /v3/tx/build-sign-submit, which is multichain and records the tx.
          */
         post: operations["postWalletTransfer"];
         delete?: never;
@@ -407,6 +407,167 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/passkeys/challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue a WebAuthn challenge
+         * @description The challenge of the next create() or get() ceremony, bound to the client session for five minutes.
+         */
+        post: operations["postAuthPasskeysChallenge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/passkeys/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign up with a new passkey
+         * @description Verifies the create() ceremony, opens a new user whose way in is this passkey, and sets the session ready. `POST /auth/login` then creates the wallets the app is set to create, as for any other login.
+         */
+        post: operations["postAuthPasskeysRegister"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/passkeys/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in with a passkey
+         * @description Verifies the get() ceremony against the stored credential and sets the session ready.
+         */
+        post: operations["postAuthPasskeysLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the ways the user can sign in */
+        get: operations["getAuthIdentities"];
+        put?: never;
+        /**
+         * Add an email, Google or GitHub sign-in to the user
+         * @description Takes a client session that login brought to READY (the email code verified, or the provider authorized) and adds that method to the signed-in user instead of exchanging it for tokens. 409 `SDK_IDENTITY_IN_USE` when the method already belongs to another account, and `SDK_IDENTITY_ALREADY_LINKED` when the user has one of that kind.
+         */
+        post: operations["postAuthIdentities"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/identities/passkey": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a passkey to the user
+         * @description Verifies a create() ceremony over a `POST /auth/passkeys/challenge` challenge.
+         */
+        post: operations["postAuthIdentitiesPasskey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/identities/{identityId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a way to sign in
+         * @description Never the last one: 409 `SDK_LAST_SIGN_IN_METHOD`.
+         */
+        delete: operations["deleteAuthIdentitiesByIdentityId"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/passkeys/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask what a request needs to be approved with a passkey
+         * @description For a user who signs with a passkey: the challenge that approves exactly this request, once, for two minutes. Send the request with the `x-pollar-passkey` header: base64url JSON of `{ approvalId, credentialId, authenticatorData, clientDataJson, signature }`. Without it the request answers 409 `SDK_PASSKEY_SIGNATURE_REQUIRED`. `required: false` means the request goes out as it is.
+         */
+        post: operations["postAuthPasskeysApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/passkeys/signing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn signing with a passkey on or off for the user
+         * @description On: names the passkey, whose approval the request carries. Off: carries the approval of a passkey that signs, or a `clientSessionId` of a sign-in the user just completed another way. 409 `SDK_PASSKEY_NOT_IN_WALLET` when a co-signed or self-custody wallet does not hold that passkey.
+         */
+        post: operations["postAuthPasskeysSigning"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/login": {
         parameters: {
             query?: never;
@@ -417,7 +578,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Exchange a ready client session for tokens (v2)
+         * Exchange a ready client session for tokens
          * @description Finalizes authentication. The session must be in ready state. Identical to v1 except that platform-managed wallets report `type: "internal"` instead of v1's `"custodial"`.
          */
         post: operations["postAuthLogin"];
@@ -456,7 +617,7 @@ export interface paths {
         };
         /**
          * Stream client session status
-         * @description Server-Sent Events stream that emits session state every 500 ms. Closes when the session is consumed or expires.
+         * @description Server-Sent Events stream that emits session state every 500 ms (`event: status`). Closes when the session is consumed or expires. The stream always opens with 200: an unknown id or an expired session is reported as `event: error` with `{"error": "INVALID_CLIENT_SESSION_ID"}` or `{"error": "EXPIRED_CLIENT_ID"}`, and then it closes.
          */
         get: operations["getAuthSessionStatusByClientSessionId"];
         put?: never;
@@ -612,7 +773,7 @@ export interface paths {
         put?: never;
         /**
          * Authenticate with a Stellar wallet
-         * @description Verifies the SEP-10 counter-signed challenge (from /auth/wallet/challenge) and sets the session ready. A request without the signed challenge is rejected with WALLET_SIGNATURE_REQUIRED, and an address whose key Pollar or Turnkey holds with WALLET_NOT_EXTERNAL.
+         * @description Verifies the SEP-10 counter-signed challenge (from /auth/wallet/challenge) and sets the session ready. A request without the signed challenge is rejected with WALLET_SIGNATURE_REQUIRED, and an address whose key Pollar holds or co-signs with WALLET_NOT_EXTERNAL.
          */
         post: operations["postAuthWallet"];
         delete?: never;
@@ -652,7 +813,7 @@ export interface paths {
         put?: never;
         /**
          * Authenticate with a Solana wallet (SIWS)
-         * @description Verifies the SIWS ed25519 signature over the signed message (from /auth/wallet/solana/challenge), registers the connected address as an EXTERNAL Solana wallet, and sets the session ready. signedMessage and signature are base64-encoded.
+         * @description Verifies the SIWS ed25519 signature over the signed message (from /auth/wallet/solana/challenge), registers the connected address as an EXTERNAL Solana wallet, and sets the session ready. signedMessage and signature are base64url-encoded; standard base64 is read too.
          */
         post: operations["postAuthWalletSolana"];
         delete?: never;
@@ -691,8 +852,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Issue a WebAuthn challenge
-         * @description Returns a server challenge bound to the client session for the create()/get() ceremony.
+         * Issue a WebAuthn challenge (retired)
+         * @deprecated
+         * @description Retired: answers 409 SDK_SMART_WALLET_RETIRED.
          */
         post: operations["postAuthPasskeyChallenge"];
         delete?: never;
@@ -711,8 +873,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Register a passkey and create a Smart Wallet
-         * @description Verifies the WebAuthn registration, creates the user, deploys the smart-account C-address (sponsored), and sets the session ready.
+         * Register a passkey and create a Smart Wallet (retired)
+         * @deprecated
+         * @description Retired: answers 409 SDK_SMART_WALLET_RETIRED.
          */
         post: operations["postAuthPasskeyRegister"];
         delete?: never;
@@ -731,8 +894,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Authenticate a returning passkey user
-         * @description Verifies the WebAuthn assertion against the stored credential, resolves the C-address, sets the session ready.
+         * Authenticate a returning Smart Wallet user (retired)
+         * @deprecated
+         * @description Retired: answers 409 SDK_SMART_WALLET_RETIRED.
          */
         post: operations["postAuthPasskeyLogin"];
         delete?: never;
@@ -849,7 +1013,7 @@ export interface paths {
         put?: never;
         /**
          * Sign a message (SEP-53 ownership proof, embedded)
-         * @description Signs a plaintext message with the user's embedded wallet using the SEP-53 "Stellar Signed Message" framing. Returns the base64 signature and signer address. Only for a wallet whose key Pollar holds; any other wallet answers 422 SDK_STELLAR_SERVER_CANNOT_SIGN and signs client-side or on the device.
+         * @description Signs a plaintext message with the user's embedded wallet using the SEP-53 "Stellar Signed Message" framing. Returns the base64 signature and signer address. A co-signed wallet answers 202 SDK_COSIGN_PENDING with a request the user's device approves; the approved request carries the signature. An external or contract wallet answers 422 SDK_STELLAR_SERVER_CANNOT_SIGN and signs client-side.
          */
         post: operations["postStellarSep53Sign"];
         delete?: never;
@@ -869,7 +1033,7 @@ export interface paths {
         put?: never;
         /**
          * Sign a SEP-10 web-auth challenge (ownership proof, embedded)
-         * @description Signs a verifier-issued SEP-10 challenge transaction with the user's embedded wallet. wallet-service validates the challenge is a harmless, un-submittable SEP-10 tx before signing. Only for a wallet whose key Pollar holds; any other wallet answers 422 SDK_STELLAR_SERVER_CANNOT_SIGN and signs client-side or on the device.
+         * @description Signs a verifier-issued SEP-10 challenge transaction with the user's embedded wallet. wallet-service validates the challenge is a harmless, un-submittable SEP-10 tx before signing. A co-signed wallet answers 202 SDK_COSIGN_PENDING with a request the user's device approves (only a challenge for this wallet, and for the webAuthDomain given); the approved request carries the signed XDR. An external or contract wallet answers 422 SDK_STELLAR_SERVER_CANNOT_SIGN and signs client-side.
          */
         post: operations["postStellarSep10Sign"];
         delete?: never;
@@ -933,7 +1097,7 @@ export interface paths {
         put?: never;
         /**
          * Fund the card from the wallet
-         * @description Moves USDC from the user's wallet on `chain` to the card collateral. STELLAR (default): to the provider's Polygon address through CCTP. SOLANA: straight to the provider's Solana address; the fee follows the app's sponsorship rules. Pollar's custodial wallet is paid at once (201). An external Stellar wallet receives `pendingSignature` `xdr` to sign and send to /funding/{fundingId}/signature (201). An external Solana wallet receives `pendingSignature` `solana`: sign `unsignedTransaction` and send it to /tx/submit with its `idempotencyKey` before `lastValidBlockHeight` (201). A co-signed wallet, on either chain, receives `pendingSignature` `cosign`, the request its device approves (202); the funding moves on once it is approved. With `chain` in the body Pollar finds the route: a funding that moves on a bridge transfer answers `pendingSignature` `bridge` when the wallet has to sign or approve (201). The app pays the network fees of every route. With `idempotencyKey`, a retry returns the funding that key started, as it stands and without `pendingSignature` (200), and pays nothing; a failed funding stays failed, so a new attempt needs a new key.
+         * @description Moves USDC from the user's wallet on `chain` to the card collateral. STELLAR (default): to the provider's Polygon address through CCTP. SOLANA: straight to the provider's Solana address; the fee follows the app's sponsorship rules. Pollar's custodial wallet is paid at once (201). An external Stellar wallet receives `pendingSignature` `xdr` to sign and send to /funding/{fundingId}/signature (201). An external Solana wallet receives `pendingSignature` `solana`: sign `unsignedTransaction` and send it to /tx/submit with its `idempotencyKey` before `lastValidBlockHeight` (201). A co-signed wallet, on either chain, receives `pendingSignature` `cosign`, the request its device approves (202); the funding moves on once it is approved. With `chain` in the body Pollar finds the route: a funding that moves on a bridge transfer answers `pendingSignature` `bridge` when the wallet has to sign or approve (201). The app pays the network fees of every route. With `idempotencyKey`, a retry returns the funding that key started and pays nothing: with the `pendingSignature` it still waits on, answered as the first call was (201 or 202), or as it stands once nothing is left to sign (200). A failed funding stays failed, so a new attempt needs a new key.
          */
         post: operations["postCardsFunding"];
         delete?: never;
@@ -996,6 +1160,30 @@ export interface paths {
          * @description Sends the user's identity data to the provider with the provider's terms accepted. Returns a `verificationLink` the user opens to finish (document and selfie). Accepted once per user. A provider that takes only IPv4 answers a request over IPv6 with 422 `SDK_CARDS_IP_NOT_SUPPORTED` and `ipv4BaseUrl`; retry with the `x-pollar-ip-attestation` header.
          */
         post: operations["postCardsHolderKyc"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List cards
+         * @description The user's cards, refreshed from the provider. Never includes card numbers.
+         */
+        get: operations["getCards"];
+        put?: never;
+        /**
+         * Issue a card
+         * @description Issues a virtual card. Requires an approved KYC. With `idempotencyKey`, a retry returns the card that key issued, answered as the first call was (201), and never issues a second one. While the request that key started has answered no card, a retry issues nothing and answers 409 `SDK_CARDS_ISSUE_IN_PROGRESS`: retry shortly. A request the provider refused frees its key. One the provider failed or never answered (502 `SDK_CARDS_PROVIDER_ERROR`) may have issued a card, so its key keeps answering that 409: GET /cards shows the card if there is one, and a new card needs a new key.
+         */
+        post: operations["postCards"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1080,30 +1268,6 @@ export interface paths {
         get: operations["getCardsKycOccupations"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/cards": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List cards
-         * @description The user's cards, refreshed from the provider. Never includes card numbers.
-         */
-        get: operations["getCards"];
-        put?: never;
-        /**
-         * Issue a card
-         * @description Issues a virtual card. Requires an approved KYC.
-         */
-        post: operations["postCards"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1259,7 +1423,7 @@ export interface paths {
         };
         /**
          * My pending co-sign requests
-         * @description Signing activities Pollar opened on my co-signed (Turnkey) wallet that still wait for my device's vote.
+         * @description Signing activities Pollar opened on my co-signed wallet that still wait for my device's vote.
          */
         get: operations["getCosignRequests"];
         put?: never;
@@ -1279,7 +1443,7 @@ export interface paths {
         };
         /**
          * One co-sign request
-         * @description With `?sync=1` the activity is re-read from Turnkey first, so a vote cast outside the relay is picked up.
+         * @description With `?sync=1` the activity is re-read from the signing provider first, so a vote cast outside the relay is picked up.
          */
         get: operations["getCosignRequestsById"];
         put?: never;
@@ -1301,7 +1465,7 @@ export interface paths {
         put?: never;
         /**
          * Rebuild a pending request right before approving it
-         * @description Rebuilds the payload with a fresh blockhash, sequence or sponsor signature. Nothing exists in Turnkey until the device proposes the request, so the old payload leaves nothing to approve. The request keeps its id. A request the client composed itself, or one already proposed, is returned unchanged.
+         * @description Rebuilds the payload with a fresh blockhash, sequence or sponsor signature. Nothing exists at the signing provider until the device proposes the request, so the old payload leaves nothing to approve. The request keeps its id. A request the client composed itself, or one already proposed, is returned unchanged.
          */
         post: operations["postCosignRequestsByIdRefresh"];
         delete?: never;
@@ -1321,7 +1485,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel a pending co-sign request
-         * @description Closes the request as REJECTED. Before the device proposed it nothing exists in Turnkey; after, Pollar votes against the activity. Final.
+         * @description Closes the request as REJECTED. Before the device proposed it nothing exists at the signing provider; after, Pollar votes against the activity. Final.
          */
         post: operations["postCosignRequestsByIdCancel"];
         delete?: never;
@@ -1340,8 +1504,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Forward a device-stamped Turnkey request
-         * @description The device signs the exact JSON body with its P-256 key (`X-Stamp`); Pollar checks the key is one of the user's enrolled devices and that the body targets their own sub-organization, then forwards it to Turnkey unchanged. Used to propose a pending request (`sign_raw_payload`, `sign_transaction` or `create_wallet_accounts` with its `requestId`: the body must be exactly what the request calls for, and Pollar's approver then votes on the activity it opens), to read the sub-organization back for verification, and to enroll another device.
+         * Forward a device-stamped signing request
+         * @description The device signs the exact JSON body with its P-256 key (`X-Stamp`); Pollar checks the key is one of the user's enrolled devices and that the body targets their own sub-organization, then forwards it to the signing provider unchanged. Used to propose a pending request (`sign_raw_payload`, `sign_transaction` or `create_wallet_accounts` with its `requestId`: the body must be exactly what the request calls for, and Pollar's approver then votes on the activity it opens), to read the sub-organization back for verification, and to enroll another device.
          */
         post: operations["postCosignRelay"];
         delete?: never;
@@ -1361,7 +1525,7 @@ export interface paths {
         put?: never;
         /**
          * Record what the device found when it read its sub-organization
-         * @description The device reads its sub-organization from Turnkey with its own key and reports whether it is what the wallet custody calls for (COSIGNED: two root users at threshold 2; SELF_CUSTODY: the user alone at threshold 1; this device registered either way); the quorum is recorded as VERIFIED or BROKEN. Run once after the wallet is created, before the first deposit.
+         * @description The device reads its sub-organization from the signing provider with its own key and reports whether it is what the wallet custody calls for (COSIGNED: two root users at threshold 2; SELF_CUSTODY: the user alone at threshold 1; this device registered either way); the quorum is recorded as VERIFIED or BROKEN. Run once after the wallet is created, before the first deposit.
          */
         post: operations["postCosignQuorumVerify"];
         delete?: never;
@@ -1398,7 +1562,7 @@ export interface paths {
         put?: never;
         /**
          * Where moving my wallet between co-signed and self-custody stands
-         * @description Reads the sub-organization from Turnkey and answers with the next activity for the device to stamp, or `done` once the wallet is in the new custody. To self-custody: lower the root quorum to the user alone (Pollar votes on it), then delete the other users. To co-signed: add the app approver, install the end-user policies, raise the quorum to 2. Only an app in USER_CHOICE custody lets its users switch, and only with no co-sign request waiting.
+         * @description Reads the sub-organization from the signing provider and answers with the next activity for the device to stamp, or `done` once the wallet is in the new custody. To self-custody: lower the root quorum to the user alone (Pollar votes on it), then delete the other users. To co-signed: add the app approver, install the end-user policies, raise the quorum to 2. Only an app in USER_CHOICE custody lets its users switch, and only with no co-sign request waiting.
          */
         post: operations["postCosignCustodyNext"];
         delete?: never;
@@ -1418,7 +1582,7 @@ export interface paths {
         put?: never;
         /**
          * Submit one stamped step of a custody switch
-         * @description The device stamps the exact JSON of the step `/custody/next` returned (`organizationId` = `subOrgId`, a fresh `timestampMs`). Pollar forwards it to Turnkey only when it is exactly the next step, and answers with Turnkey reply and where the switch stands after it.
+         * @description The device stamps the exact JSON of the step `/custody/next` returned (`organizationId` = `subOrgId`, a fresh `timestampMs`). Pollar forwards it to the signing provider only when it is exactly the next step, and answers with the reply of the signing provider and where the switch stands after it.
          */
         post: operations["postCosignCustodyStep"];
         delete?: never;
@@ -1435,14 +1599,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Whether my wallet has to move to Turnkey
-         * @description Per chain, whether my wallet is one Pollar custodies in an app whose wallets live in Turnkey (co-signed, self-custody or the user's choice), and where its move stands. Stellar keeps its address; Solana and Polygon move their funds to my Turnkey account on that chain, a new address.
+         * Whether my wallet has to move to the signing provider
+         * @description Per chain, whether my wallet is one Pollar custodies in an app whose wallets live at the signing provider (co-signed, self-custody or the user's choice), and where its move stands. Stellar keeps its address; Solana and Polygon move their funds to my account at the signing provider on that chain, a new address.
          */
         get: operations["getCosignCustodyMigration"];
         put?: never;
         /**
-         * Move my Stellar wallet to Turnkey
-         * @description Stellar: creates my Turnkey sub-org with this device as its first credential, makes its Stellar account the wallet's signer and drops the key Pollar held to weight 0, in one sponsored transaction; the address, balances and trustlines stay. Solana and Polygon: moves every token and the native balance to my Turnkey account on that chain, with the app paying the gas, and that account becomes my wallet; refused with 409 SDK_CUSTODY_MIGRATION_BLOCKED and the `reasons` while anything still points at the old wallet. `awaitingAccount` when that account has to be derived first. Safe to retry. `custody` is required when the app leaves it to me. Afterwards the wallet needs a recovery method like any Turnkey wallet.
+         * Move my Stellar wallet to the signing provider
+         * @description Stellar: creates my sub-organization at the signing provider with this device as its first credential, makes its Stellar account the wallet's signer and drops the key Pollar held to weight 0, in one sponsored transaction; the address, balances and trustlines stay. Solana and Polygon: moves every token and the native balance to my account at the signing provider on that chain, with the app paying the gas, and that account becomes my wallet; refused with 409 SDK_CUSTODY_MIGRATION_BLOCKED and the `reasons` while anything still points at the old wallet, and with 409 SDK_CUSTODY_MIGRATION_IN_PROGRESS while another request is moving the same wallet: nothing starts, and GET /cosign/custody/migration shows where that move stands. `awaitingAccount` when that account has to be derived first. Safe to retry. `custody` is required when the app leaves it to me. Afterwards the wallet needs a recovery method like any co-signed wallet.
          */
         post: operations["postCosignCustodyMigration"];
         delete?: never;
@@ -1460,7 +1624,7 @@ export interface paths {
         };
         /**
          * My recovery methods
-         * @description Whether my Turnkey wallet can be recovered without this device (a passkey, a second device, or an email confirmed with an OTP code), and the methods it has. Until `configured`, every signature but the wallet setup (its account and trustlines) answers 409 SDK_WALLET_RECOVERY_REQUIRED, and so does starting an on-ramp, on testnet and mainnet.
+         * @description Whether my co-signed wallet can be recovered without this device (a passkey, a second device, or an email confirmed with an OTP code), and the methods it has. Until `configured`, every signature but the wallet setup (its account and trustlines) answers 409 SDK_WALLET_RECOVERY_REQUIRED, and so does starting an on-ramp, on testnet and mainnet.
          */
         get: operations["getCosignRecovery"];
         put?: never;
@@ -1579,7 +1743,7 @@ export interface paths {
         put?: never;
         /**
          * Quote an asset swap
-         * @description Prices a swap across the requested venue(s), best output first. Read-only. With `"chain": "SOLANA"` it quotes the Solana venues for the signed-in user's Solana wallet, in base units of each mint, and `destinationChain` asks for a route delivering to the user's own wallet on that chain; without `chain`, the Stellar venues as in v2, with a ready-to-execute `build` payload. An empty `quotes` array means no route exists for the pair.
+         * @description Prices a swap across the requested venue(s), best output first. It moves nothing; the Stellar venues record the quote and check the credits of an app that pays with them. With `"chain": "SOLANA"` it quotes the Solana venues for the signed-in user's Solana wallet, in base units of each mint, and `destinationChain` asks for a route delivering to the user's own wallet on that chain; without `chain`, the Stellar venues, with a ready-to-execute `build` payload. On either chain only the venues the app offers (GET /v3/swap/config) quote: one it leaves out is absent from `auto` and gives no quote by name. An empty `quotes` array means no route exists for the pair.
          */
         post: operations["postSwapQuote"];
         delete?: never;
@@ -1759,7 +1923,7 @@ export interface paths {
         put?: never;
         /**
          * Build a deposit or withdrawal
-         * @description Without `chain`, the Stellar XDR as in v2. With `chain: "SOLANA"`, an unsigned transaction for the signed-in user's Solana wallet, which also pays the network fee: an external wallet signs `unsignedTransaction` as is and sends it to POST /v3/tx/submit with the same `idempotencyKey`, before `lastValidBlockHeight`. A co-signed wallet answers 202 with the pending co-sign request: the SDK refreshes it right before the vote and the platform broadcasts once the user approves. Custodial and contract wallets are refused with SDK_EARN_WALLET_UNSUPPORTED.
+         * @description Without `chain`, the Stellar XDR as in v2. With `chain: "SOLANA"`, an unsigned transaction for the signed-in user's Solana wallet, which also pays the network fee: an external wallet signs `unsignedTransaction` as is and sends it to POST /v3/tx/submit with the same `idempotencyKey`, before `lastValidBlockHeight`. A co-signed wallet answers 202 with the pending co-sign request: the SDK refreshes it right before the vote and the platform broadcasts once the user approves. Custodial and contract wallets are refused with SDK_EARN_WALLET_UNSUPPORTED. A deposit on a chain the app does not serve answers 404 SDK_EARN_OPPORTUNITY_NOT_FOUND; a withdrawal is still built there.
          */
         post: operations["postEarnBuild"];
         delete?: never;
@@ -1828,6 +1992,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/kyc/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List available KYC providers
+         * @description Returns the KYC providers enabled for the application. With `country` (ISO 3166-1 alpha-2), only the ones offered in that country; without it, all of them. Use this to show the user which KYC options are available before calling POST /kyc/start.
+         */
+        get: operations["getKycProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/kyc/status": {
         parameters: {
             query?: never;
@@ -1848,26 +2032,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/kyc/providers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List available KYC providers
-         * @description Returns the KYC providers enabled for the application, filtered by the given country (ISO 3166-1 alpha-2). Use this to show the user which KYC options are available before calling POST /kyc/start.
-         */
-        get: operations["getKycProviders"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/kyc/start": {
         parameters: {
             query?: never;
@@ -1879,7 +2043,7 @@ export interface paths {
         put?: never;
         /**
          * Start a KYC session
-         * @description Creates a session through a configured KYC adapter. Returns the local sessionId and verification URL. Expiry comes from the provider. Supply country for global/multi-country providers and reuse idempotencyKey for retries. Unconfigured providers return 503.
+         * @description Creates a session through a configured KYC adapter. Returns the local sessionId and verification URL. Expiry comes from the provider. Supply country for global/multi-country providers and reuse idempotencyKey for retries. Unconfigured providers return 503. A 400 `VALIDATION_ERROR` with a `reason` names what to change: `country_required` (the option serves more than one country and none was sent), `country_not_supported` or `level_not_supported`; `details` points at the field.
          */
         post: operations["postKycStart"];
         delete?: never;
@@ -1981,7 +2145,7 @@ export interface paths {
         };
         /**
          * Get the app's own KYC steps
-         * @description The steps the app configured for its own KYC (every one required, in order, each with equivalent options) and where the user stands: each step's completion and the first pending one. Nothing is blocked on it; the app decides. A KYC step is completed through the /kyc routes with `optionId`, a FORM step through /requirements/forms/{formId}.
+         * @description The steps the app configured for its own KYC (every one required, in order, each with equivalent options) and where the user stands: each step's completion and the first pending one. Nothing is blocked on it; the app decides. A KYC step is completed through the /kyc routes with `optionId`, a FORM step through /requirements/forms/{formId}. 422 `SDK_KYC_NOT_CONFIGURED` when a step lists an option the app cannot use: `reason` says why (`option_not_found`, `option_disabled`, `settings_invalid`, `option_not_available`) and `providerId` names the option; the app's owner fixes it in the dashboard. 503 `SDK_KYC_NOT_CONFIGURED` with `reason: kyc_disabled` is the server's own state.
          */
         get: operations["getRequirements"];
         put?: never;
@@ -2055,7 +2219,7 @@ export interface paths {
         put?: never;
         /**
          * Register with the ramp provider
-         * @description The user's consent: their verified identity, the route's form answers and the registry validation are sent to the ramp provider, and its orders carry the user from then on. 409 `KYC_REGISTRATION_STEPS_PENDING` while an earlier step is open; 422 `KYC_REGISTRATION_MISSING_DATA` lists in `missing` each field the identity or the forms lack. Quote again afterwards.
+         * @description The user's consent: their verified identity, the route's form answers and the registry validation are sent to the ramp provider, and its orders carry the user from then on. 409 `KYC_REGISTRATION_STEPS_PENDING` while an earlier step is open; 422 `KYC_REGISTRATION_MISSING_DATA` lists in `missing` each field the identity or the forms lack. Quote again afterwards. The body is optional: with `fields`, the list the consent screen showed (from the GET), a registration that would share another list is refused with 422 `KYC_REGISTRATION_CONSENT_INVALID`.
          */
         post: operations["postRequirementsRegistrationByCorridorId"];
         delete?: never;
@@ -2259,7 +2423,7 @@ export interface paths {
         put?: never;
         /**
          * Set up my wallet on a chain a route passes through
-         * @description For a quote rejected with `set_up_wallet` (the chain is the failure's `detail`): creates my Turnkey wallet with this device as its first credential, holding only that chain's account, in the app's custody (`custody` is required when the app leaves it to me). A user who already has a Turnkey wallet gets the account derived in it, a request they approve (422 SDK_RAMPS_WALLET_NOT_READY until then). The wallet signs once it has a recovery method (`recoveryConfigured`). Then quote again.
+         * @description For a quote rejected with `set_up_wallet` (the chain is the failure's `detail`): creates my co-signed wallet with this device as its first credential, holding only that chain's account, in the app's custody (`custody` is required when the app leaves it to me). A user who already has a co-signed wallet gets the account derived in it, a request they approve (422 SDK_RAMPS_WALLET_NOT_READY until then). The wallet signs once it has a recovery method (`recoveryConfigured`). Then quote again.
          */
         post: operations["postRampsWalletsByChain"];
         delete?: never;
@@ -2454,6 +2618,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
         };
     };
     getTxStatus: {
@@ -2520,6 +2699,36 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
         };
     };
     getTxHistory: {
@@ -2527,8 +2736,9 @@ export interface operations {
             query?: {
                 limit?: number;
                 offset?: number;
-                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                 includeRamps?: "true" | "false";
+                includeBridges?: "true" | "false";
             };
             header?: never;
             path?: never;
@@ -2551,7 +2761,7 @@ export interface operations {
                             records: {
                                 id: string;
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 hash: string;
                                 /** @enum {string} */
                                 network: "testnet" | "mainnet";
@@ -2569,7 +2779,13 @@ export interface operations {
                                 summary: string;
                                 createdAt: string;
                                 /** @enum {string} */
-                                kind: "tx" | "ramp";
+                                kind: "tx" | "ramp" | "bridge";
+                                memo?: {
+                                    /** @enum {string} */
+                                    type: "text" | "id" | "hash" | "return";
+                                    value: string;
+                                };
+                                sponsored?: boolean;
                             }[];
                             total: number;
                             limit: number;
@@ -2601,6 +2817,36 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -2707,6 +2953,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The application is out of credits (`SDK_CREDITS_INSUFFICIENT`) or has an overdue statement (`SDK_BILLING_OVERDUE`) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Forbidden */
             403: {
                 headers: {
@@ -2760,6 +3021,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -3086,6 +3362,36 @@ export interface operations {
                     };
                 };
             };
+            /** @description The application is out of credits (`SDK_CREDITS_INSUFFICIENT`) or has an overdue statement (`SDK_BILLING_OVERDUE`) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Conflict */
             409: {
                 headers: {
@@ -3094,6 +3400,36 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description A precondition of the build is not met (`TX_LOW_RESERVE`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -3158,7 +3494,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Co-signed (Turnkey) wallet: the request the user's device must approve before a signature exists */
+            /** @description Co-signed wallet: the request the user's device must approve before a signature exists */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -3178,7 +3514,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -3199,6 +3535,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -3206,6 +3543,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
@@ -3249,6 +3587,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The application is out of credits (`SDK_CREDITS_INSUFFICIENT`) or has an overdue statement (`SDK_BILLING_OVERDUE`) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Forbidden */
             403: {
                 headers: {
@@ -3257,6 +3610,51 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The user has no wallet yet (`SDK_WALLET_REQUIRED`), or it is not ready (`SDK_WALLET_NOT_READY`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The network refused the transaction; the code says why (`TX_LOW_RESERVE`, `TX_NO_TRUSTLINE`, ...) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -3319,7 +3717,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Co-signed (Turnkey) wallet: the request the user's device must approve before a signature exists */
+            /** @description Co-signed wallet: the request the user's device must approve before a signature exists */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -3339,7 +3737,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -3360,6 +3758,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -3367,6 +3766,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
@@ -3410,6 +3810,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The application is out of credits (`SDK_CREDITS_INSUFFICIENT`) or has an overdue statement (`SDK_BILLING_OVERDUE`) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Forbidden */
             403: {
                 headers: {
@@ -3418,6 +3833,51 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The user has no wallet yet (`SDK_WALLET_REQUIRED`), or it is not ready (`SDK_WALLET_NOT_READY`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The network refused the transaction; the code says why (`TX_LOW_RESERVE`, `TX_NO_TRUSTLINE`, ...) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -3477,7 +3937,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Co-signed (Turnkey) wallet: the request the user's device must approve before the entry is signed */
+            /** @description Co-signed wallet: the request the user's device must approve before the entry is signed */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -3497,7 +3957,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -3518,6 +3978,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -3525,6 +3986,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
@@ -3568,6 +4030,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The application is out of credits (`SDK_CREDITS_INSUFFICIENT`) or has an overdue statement (`SDK_BILLING_OVERDUE`) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Policy denial */
             403: {
                 headers: {
@@ -3576,6 +4053,51 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The user has no wallet yet (`SDK_WALLET_REQUIRED`), or it is not ready (`SDK_WALLET_NOT_READY`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The network refused the transaction; the code says why (`TX_LOW_RESERVE`, `TX_NO_TRUSTLINE`, ...) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -3622,8 +4144,8 @@ export interface operations {
                     idempotencyKey: string;
                     waitForConfirmation?: boolean;
                 } | {
-                    /** @constant */
-                    chain: "POLYGON";
+                    /** @enum {string} */
+                    chain: "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                     /** @constant */
                     operation: "payment";
                     params: {
@@ -3894,7 +4416,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Co-signed (Turnkey) wallet: the request the user's device must approve before a signature exists */
+            /** @description Co-signed wallet: the request the user's device must approve before a signature exists */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -3914,7 +4436,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -3935,6 +4457,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -3942,6 +4465,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
@@ -3985,6 +4509,36 @@ export interface operations {
                     };
                 };
             };
+            /** @description The application is out of credits (`SDK_CREDITS_INSUFFICIENT`) or has an overdue statement (`SDK_BILLING_OVERDUE`) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -3993,6 +4547,51 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The user has no wallet yet (`SDK_WALLET_REQUIRED`), or it is not ready (`SDK_WALLET_NOT_READY`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The network refused the transaction; the code says why (`TX_LOW_RESERVE`, `TX_NO_TRUSTLINE`, ...) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -4087,6 +4686,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The application is out of credits (`SDK_CREDITS_INSUFFICIENT`) or has an overdue statement (`SDK_BILLING_OVERDUE`) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Forbidden */
             403: {
                 headers: {
@@ -4140,6 +4754,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -4216,6 +4845,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The application is out of credits (`SDK_CREDITS_INSUFFICIENT`) or has an overdue statement (`SDK_BILLING_OVERDUE`) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Forbidden */
             403: {
                 headers: {
@@ -4276,6 +4920,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Upstream provider error */
             502: {
                 headers: {
@@ -4316,9 +4975,10 @@ export interface operations {
                         content: {
                             address: string;
                             /** @enum {string} */
-                            chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                            chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                             /** @enum {string} */
                             provisioning: "READY" | "CREATING" | "FAILED";
+                            unfunded?: boolean;
                             existsOnStellar: boolean;
                             wallets: {
                                 /** @enum {string} */
@@ -4327,7 +4987,7 @@ export interface operations {
                                 publicKey: string | null;
                                 address: string | null;
                                 /** @enum {string} */
-                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 existsOnStellar?: boolean;
                                 /** @enum {string} */
                                 fundingMode?: "IMMEDIATE" | "DEFERRED";
@@ -4337,6 +4997,8 @@ export interface operations {
                                 deployTxHash?: string | null;
                                 /** @enum {string} */
                                 provisioning?: "READY" | "CREATING" | "FAILED" | "NONE";
+                                unfunded?: boolean;
+                                rail?: boolean;
                             }[];
                         };
                     };
@@ -4357,6 +5019,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Conflict */
             409: {
                 headers: {
@@ -4365,6 +5042,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -4411,7 +5103,7 @@ export interface operations {
                                 publicKey: string | null;
                                 address: string | null;
                                 /** @enum {string} */
-                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 existsOnStellar?: boolean;
                                 /** @enum {string} */
                                 fundingMode?: "IMMEDIATE" | "DEFERRED";
@@ -4421,6 +5113,8 @@ export interface operations {
                                 deployTxHash?: string | null;
                                 /** @enum {string} */
                                 provisioning?: "READY" | "CREATING" | "FAILED" | "NONE";
+                                unfunded?: boolean;
+                                rail?: boolean;
                             };
                             wallets: {
                                 /** @enum {string} */
@@ -4429,7 +5123,7 @@ export interface operations {
                                 publicKey: string | null;
                                 address: string | null;
                                 /** @enum {string} */
-                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 existsOnStellar?: boolean;
                                 /** @enum {string} */
                                 fundingMode?: "IMMEDIATE" | "DEFERRED";
@@ -4439,6 +5133,8 @@ export interface operations {
                                 deployTxHash?: string | null;
                                 /** @enum {string} */
                                 provisioning?: "READY" | "CREATING" | "FAILED" | "NONE";
+                                unfunded?: boolean;
+                                rail?: boolean;
                             }[];
                         };
                     };
@@ -4464,7 +5160,7 @@ export interface operations {
                                 publicKey: string | null;
                                 address: string | null;
                                 /** @enum {string} */
-                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 existsOnStellar?: boolean;
                                 /** @enum {string} */
                                 fundingMode?: "IMMEDIATE" | "DEFERRED";
@@ -4474,6 +5170,8 @@ export interface operations {
                                 deployTxHash?: string | null;
                                 /** @enum {string} */
                                 provisioning?: "READY" | "CREATING" | "FAILED" | "NONE";
+                                unfunded?: boolean;
+                                rail?: boolean;
                             };
                             wallets: {
                                 /** @enum {string} */
@@ -4482,7 +5180,7 @@ export interface operations {
                                 publicKey: string | null;
                                 address: string | null;
                                 /** @enum {string} */
-                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 existsOnStellar?: boolean;
                                 /** @enum {string} */
                                 fundingMode?: "IMMEDIATE" | "DEFERRED";
@@ -4492,8 +5190,25 @@ export interface operations {
                                 deployTxHash?: string | null;
                                 /** @enum {string} */
                                 provisioning?: "READY" | "CREATING" | "FAILED" | "NONE";
+                                unfunded?: boolean;
+                                rail?: boolean;
                             }[];
                         };
+                    };
+                };
+            };
+            /** @description The body names a custody the application does not offer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
                     };
                 };
             };
@@ -4505,6 +5220,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The application is out of credits (`SDK_CREDITS_INSUFFICIENT`) or has an overdue statement (`SDK_BILLING_OVERDUE`) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -4542,12 +5272,27 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
         };
     };
     getWalletBalance: {
         parameters: {
             query?: {
-                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
             };
             header?: never;
             path?: never;
@@ -4569,7 +5314,7 @@ export interface operations {
                         content: {
                             chains: ({
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 address: string;
                                 /** @enum {string} */
                                 network?: "testnet" | "mainnet";
@@ -4589,7 +5334,7 @@ export interface operations {
                                 }[];
                             } | {
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @enum {string} */
                                 error: "no_wallet" | "chain_unavailable" | "unreadable";
                             })[];
@@ -4627,12 +5372,42 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
         };
     };
     getWalletAssets: {
         parameters: {
             query?: {
-                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
             };
             header?: never;
             path?: never;
@@ -4654,7 +5429,7 @@ export interface operations {
                         content: {
                             chains: ({
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 address: string;
                                 exists: boolean;
                                 assets: {
@@ -4671,7 +5446,7 @@ export interface operations {
                                 }[];
                             } | {
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @enum {string} */
                                 error: "no_wallet" | "chain_unavailable" | "unreadable";
                             })[];
@@ -4702,6 +5477,36 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -4793,6 +5598,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Conflict */
             409: {
                 headers: {
@@ -4801,6 +5621,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -4878,7 +5713,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -4899,6 +5734,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -4906,6 +5742,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
@@ -4949,6 +5786,36 @@ export interface operations {
                     };
                 };
             };
+            /** @description The application is out of credits (`SDK_CREDITS_INSUFFICIENT`) or has an overdue statement (`SDK_BILLING_OVERDUE`) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -4957,6 +5824,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -5032,6 +5914,36 @@ export interface operations {
                     };
                 };
             };
+            /** @description The application is out of credits (`SDK_CREDITS_INSUFFICIENT`) or has an overdue statement (`SDK_BILLING_OVERDUE`) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -5040,6 +5952,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -5106,6 +6033,36 @@ export interface operations {
                     };
                 };
             };
+            /** @description The application is out of credits (`SDK_CREDITS_INSUFFICIENT`) or has an overdue statement (`SDK_BILLING_OVERDUE`) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -5114,6 +6071,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -5197,6 +6169,36 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
         };
     };
     postWalletSolanaTransfer: {
@@ -5268,9 +6270,39 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
         };
     };
-    postAuthLogin: {
+    postAuthPasskeysChallenge: {
         parameters: {
             query?: never;
             header?: never;
@@ -5281,23 +6313,11 @@ export interface operations {
             content: {
                 "application/json": {
                     clientSessionId: string;
-                    dpopJwk?: {
-                        /** @constant */
-                        kty: "EC";
-                        /** @constant */
-                        crv: "P-256";
-                        x: string;
-                        y: string;
-                    };
-                    deviceLabel?: string;
-                    devicePublicKey?: string;
-                    /** @enum {string} */
-                    custody?: "COSIGNED" | "SELF_CUSTODY";
                 };
             };
         };
         responses: {
-            /** @description Authenticated */
+            /** @description Challenge issued */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5305,77 +6325,587 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
-                        code: "SDK_LOGIN_SUCCESS";
+                        code: "SDK_PASSKEY_CHALLENGE_CREATED";
                         /** @constant */
                         success: true;
                         content: {
                             clientSessionId: string;
-                            userId: string | null;
-                            status: string;
-                            token: {
-                                accessToken: string;
-                                refreshToken: string;
-                                expiresAt: number;
-                            };
-                            user: {
-                                id?: string;
-                                ready: boolean;
-                            };
-                            wallet: {
+                            challenge: string;
+                        };
+                    };
+                };
+            };
+            /** @description Validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Gone (expired) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unprocessable */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Upstream provider error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+        };
+    };
+    postAuthPasskeysRegister: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    clientSessionId: string;
+                    response: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Passkey registered */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "SDK_PASSKEY_REGISTERED";
+                        /** @constant */
+                        success: true;
+                        content: {
+                            clientSessionId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Gone (expired) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unprocessable */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Upstream provider error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+        };
+    };
+    postAuthPasskeysLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    clientSessionId: string;
+                    response: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Passkey authenticated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "SDK_PASSKEY_AUTHENTICATED";
+                        /** @constant */
+                        success: true;
+                        content: {
+                            clientSessionId: string;
+                        };
+                    };
+                };
+            };
+            /** @description Validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Gone (expired) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unprocessable */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Upstream provider error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+        };
+    };
+    getAuthIdentities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sign-in methods, oldest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "SDK_IDENTITIES_LIST";
+                        /** @constant */
+                        success: true;
+                        content: {
+                            methods: {
+                                id: string;
                                 /** @enum {string} */
-                                type: "internal" | "smart" | "external";
-                                provider?: string;
-                                publicKey: string | null;
-                                address: string | null;
-                                /** @enum {string} */
-                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
-                                existsOnStellar?: boolean;
-                                /** @enum {string} */
-                                fundingMode?: "IMMEDIATE" | "DEFERRED";
-                                createdAt?: number;
-                                linkedAt?: number;
-                                network?: string;
-                                deployTxHash?: string | null;
-                                /** @enum {string} */
-                                provisioning?: "READY" | "CREATING" | "FAILED" | "NONE";
-                            };
-                            wallets: {
-                                /** @enum {string} */
-                                type: "internal" | "smart" | "external";
-                                provider?: string;
-                                publicKey: string | null;
-                                address: string | null;
-                                /** @enum {string} */
-                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
-                                existsOnStellar?: boolean;
-                                /** @enum {string} */
-                                fundingMode?: "IMMEDIATE" | "DEFERRED";
-                                createdAt?: number;
-                                linkedAt?: number;
-                                network?: string;
-                                deployTxHash?: string | null;
-                                /** @enum {string} */
-                                provisioning?: "READY" | "CREATING" | "FAILED" | "NONE";
+                                provider: "email" | "google" | "github" | "oidc" | "wallet" | "passkey";
+                                /** @description The address of an email method, null for the others. */
+                                email: string | null;
+                                createdAt: string;
+                                /** @description False for the last method left, and for a wallet login. */
+                                removable: boolean;
+                                /** @description The user confirms signatures with this passkey. */
+                                signs: boolean;
                             }[];
-                            data: {
-                                mail: string;
-                                first_name: string;
-                                last_name: string;
-                                avatar: string;
-                                providers: {
-                                    email: {
-                                        address: string;
-                                    } | null;
-                                    google: {
-                                        id: string;
-                                    } | null;
-                                    github: {
-                                        id: string;
-                                    } | null;
-                                    wallet: {
-                                        address: string;
-                                    } | null;
-                                };
+                            passkeySigning: {
+                                /**
+                                 * @description The app's setting.
+                                 * @enum {string}
+                                 */
+                                mode: "DISABLED" | "OPTIONAL" | "REQUIRED";
+                                /** @description Every signature of this user takes a passkey. */
+                                active: boolean;
+                                /** @description The app requires a passkey and the user has none that signs: create one first. */
+                                setupRequired: boolean;
+                                /** @description The passkeys that sign, by WebAuthn credential id. */
+                                credentialIds: string[];
                             };
                         };
                     };
@@ -5479,6 +7009,1337 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Upstream provider error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+        };
+    };
+    postAuthIdentities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    clientSessionId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Method added */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "SDK_IDENTITY_LINKED";
+                        /** @constant */
+                        success: true;
+                        content: {
+                            methods: {
+                                id: string;
+                                /** @enum {string} */
+                                provider: "email" | "google" | "github" | "oidc" | "wallet" | "passkey";
+                                /** @description The address of an email method, null for the others. */
+                                email: string | null;
+                                createdAt: string;
+                                /** @description False for the last method left, and for a wallet login. */
+                                removable: boolean;
+                                /** @description The user confirms signatures with this passkey. */
+                                signs: boolean;
+                            }[];
+                            passkeySigning: {
+                                /**
+                                 * @description The app's setting.
+                                 * @enum {string}
+                                 */
+                                mode: "DISABLED" | "OPTIONAL" | "REQUIRED";
+                                /** @description Every signature of this user takes a passkey. */
+                                active: boolean;
+                                /** @description The app requires a passkey and the user has none that signs: create one first. */
+                                setupRequired: boolean;
+                                /** @description The passkeys that sign, by WebAuthn credential id. */
+                                credentialIds: string[];
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Gone (expired) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unprocessable */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Upstream provider error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+        };
+    };
+    postAuthIdentitiesPasskey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    clientSessionId: string;
+                    response: {
+                        [key: string]: unknown;
+                    };
+                    /** @description Confirm signatures with it too. With signing already on, the request needs the approval of a passkey that signs. */
+                    signs?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Passkey added */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "SDK_IDENTITY_LINKED";
+                        /** @constant */
+                        success: true;
+                        content: {
+                            methods: {
+                                id: string;
+                                /** @enum {string} */
+                                provider: "email" | "google" | "github" | "oidc" | "wallet" | "passkey";
+                                /** @description The address of an email method, null for the others. */
+                                email: string | null;
+                                createdAt: string;
+                                /** @description False for the last method left, and for a wallet login. */
+                                removable: boolean;
+                                /** @description The user confirms signatures with this passkey. */
+                                signs: boolean;
+                            }[];
+                            passkeySigning: {
+                                /**
+                                 * @description The app's setting.
+                                 * @enum {string}
+                                 */
+                                mode: "DISABLED" | "OPTIONAL" | "REQUIRED";
+                                /** @description Every signature of this user takes a passkey. */
+                                active: boolean;
+                                /** @description The app requires a passkey and the user has none that signs: create one first. */
+                                setupRequired: boolean;
+                                /** @description The passkeys that sign, by WebAuthn credential id. */
+                                credentialIds: string[];
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Gone (expired) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unprocessable */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Upstream provider error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+        };
+    };
+    deleteAuthIdentitiesByIdentityId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Method removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "SDK_IDENTITY_UNLINKED";
+                        /** @constant */
+                        success: true;
+                        content: {
+                            methods: {
+                                id: string;
+                                /** @enum {string} */
+                                provider: "email" | "google" | "github" | "oidc" | "wallet" | "passkey";
+                                /** @description The address of an email method, null for the others. */
+                                email: string | null;
+                                createdAt: string;
+                                /** @description False for the last method left, and for a wallet login. */
+                                removable: boolean;
+                                /** @description The user confirms signatures with this passkey. */
+                                signs: boolean;
+                            }[];
+                            passkeySigning: {
+                                /**
+                                 * @description The app's setting.
+                                 * @enum {string}
+                                 */
+                                mode: "DISABLED" | "OPTIONAL" | "REQUIRED";
+                                /** @description Every signature of this user takes a passkey. */
+                                active: boolean;
+                                /** @description The app requires a passkey and the user has none that signs: create one first. */
+                                setupRequired: boolean;
+                                /** @description The passkeys that sign, by WebAuthn credential id. */
+                                credentialIds: string[];
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Gone (expired) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unprocessable */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Upstream provider error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+        };
+    };
+    postAuthPasskeysApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    method: "POST" | "DELETE";
+                    /** @description The path of the request to approve, version included. */
+                    path: string;
+                    /** @description Its body, the exact string that will be sent. Empty for none. */
+                    body: string;
+                };
+            };
+        };
+        responses: {
+            /** @description What approving it takes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "SDK_PASSKEY_APPROVAL";
+                        /** @constant */
+                        success: true;
+                        content: {
+                            required: boolean;
+                            approvalId: string | null;
+                            /** @description base64url; the `get()` ceremony signs it with user verification required. */
+                            challenge: string | null;
+                            /** @description The passkeys that can approve it. */
+                            credentialIds: string[];
+                        };
+                    };
+                };
+            };
+            /** @description Validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Gone (expired) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unprocessable */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Upstream provider error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+        };
+    };
+    postAuthPasskeysSigning: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @constant */
+                    enabled: true;
+                    identityId: string;
+                } | {
+                    /** @constant */
+                    enabled: false;
+                    /** @description A client session the user just brought to READY another way, for one who lost the passkey. */
+                    clientSessionId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "SDK_PASSKEY_SIGNING_UPDATED";
+                        /** @constant */
+                        success: true;
+                        content: {
+                            methods: {
+                                id: string;
+                                /** @enum {string} */
+                                provider: "email" | "google" | "github" | "oidc" | "wallet" | "passkey";
+                                /** @description The address of an email method, null for the others. */
+                                email: string | null;
+                                createdAt: string;
+                                /** @description False for the last method left, and for a wallet login. */
+                                removable: boolean;
+                                /** @description The user confirms signatures with this passkey. */
+                                signs: boolean;
+                            }[];
+                            passkeySigning: {
+                                /**
+                                 * @description The app's setting.
+                                 * @enum {string}
+                                 */
+                                mode: "DISABLED" | "OPTIONAL" | "REQUIRED";
+                                /** @description Every signature of this user takes a passkey. */
+                                active: boolean;
+                                /** @description The app requires a passkey and the user has none that signs: create one first. */
+                                setupRequired: boolean;
+                                /** @description The passkeys that sign, by WebAuthn credential id. */
+                                credentialIds: string[];
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Gone (expired) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unprocessable */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Upstream provider error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+        };
+    };
+    postAuthLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    clientSessionId: string;
+                    dpopJwk?: {
+                        /** @constant */
+                        kty: "EC";
+                        /** @constant */
+                        crv: "P-256";
+                        x: string;
+                        y: string;
+                    };
+                    deviceLabel?: string;
+                    devicePublicKey?: string;
+                    /** @enum {string} */
+                    custody?: "COSIGNED" | "SELF_CUSTODY";
+                };
+            };
+        };
+        responses: {
+            /** @description Authenticated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "SDK_LOGIN_SUCCESS";
+                        /** @constant */
+                        success: true;
+                        content: {
+                            clientSessionId: string;
+                            userId: string | null;
+                            status: string;
+                            token: {
+                                accessToken: string;
+                                refreshToken: string;
+                                expiresAt: number;
+                            };
+                            user: {
+                                id?: string;
+                                ready: boolean;
+                            };
+                            wallet: {
+                                /** @enum {string} */
+                                type: "internal" | "smart" | "external";
+                                provider?: string;
+                                publicKey: string | null;
+                                address: string | null;
+                                /** @enum {string} */
+                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
+                                existsOnStellar?: boolean;
+                                /** @enum {string} */
+                                fundingMode?: "IMMEDIATE" | "DEFERRED";
+                                createdAt?: number;
+                                linkedAt?: number;
+                                network?: string;
+                                deployTxHash?: string | null;
+                                /** @enum {string} */
+                                provisioning?: "READY" | "CREATING" | "FAILED" | "NONE";
+                                unfunded?: boolean;
+                                rail?: boolean;
+                            };
+                            wallets: {
+                                /** @enum {string} */
+                                type: "internal" | "smart" | "external";
+                                provider?: string;
+                                publicKey: string | null;
+                                address: string | null;
+                                /** @enum {string} */
+                                chain?: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
+                                existsOnStellar?: boolean;
+                                /** @enum {string} */
+                                fundingMode?: "IMMEDIATE" | "DEFERRED";
+                                createdAt?: number;
+                                linkedAt?: number;
+                                network?: string;
+                                deployTxHash?: string | null;
+                                /** @enum {string} */
+                                provisioning?: "READY" | "CREATING" | "FAILED" | "NONE";
+                                unfunded?: boolean;
+                                rail?: boolean;
+                            }[];
+                            data: {
+                                mail: string;
+                                first_name: string;
+                                last_name: string;
+                                avatar: string;
+                                providers: {
+                                    email: {
+                                        address: string;
+                                    } | null;
+                                    google: {
+                                        id: string;
+                                    } | null;
+                                    github: {
+                                        id: string;
+                                    } | null;
+                                    wallet: {
+                                        address: string;
+                                    } | null;
+                                };
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The application is out of credits (`SDK_CREDITS_INSUFFICIENT`) or has an overdue statement (`SDK_BILLING_OVERDUE`) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Gone (expired) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unprocessable */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -5589,6 +8450,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
         };
     };
     getAuthSessionStatusByClientSessionId: {
@@ -5613,6 +8489,21 @@ export interface operations {
                         user: {
                             ready: boolean;
                         };
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
                     };
                 };
             };
@@ -5672,6 +8563,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -5761,6 +8667,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
         };
     };
     getAuthGithub: {
@@ -5843,6 +8764,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
         };
     };
     getAuthOidc: {
@@ -5902,6 +8838,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -6044,6 +8995,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -6214,6 +9180,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -6392,6 +9373,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Upstream provider error */
             502: {
                 headers: {
@@ -6557,6 +9553,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -6744,6 +9755,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Upstream provider error */
             502: {
                 headers: {
@@ -6910,6 +9936,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -7091,6 +10132,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Upstream provider error */
             502: {
                 headers: {
@@ -7254,6 +10310,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -7434,6 +10505,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Upstream provider error */
             502: {
                 headers: {
@@ -7600,6 +10686,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -7780,6 +10881,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Upstream provider error */
             502: {
                 headers: {
@@ -7859,6 +10975,36 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
         };
     };
     getAuthSessions: {
@@ -7904,6 +11050,36 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -7971,6 +11147,36 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
         };
     };
     deleteAuthSessionsByFamilyId: {
@@ -8016,6 +11222,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -8024,6 +11245,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -8065,6 +11301,69 @@ export interface operations {
                             signerAddress: string;
                             /** @constant */
                             scheme: "sep53";
+                        };
+                    };
+                };
+            };
+            /** @description Co-signed wallet: the request the user approves on their device */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "SDK_COSIGN_PENDING";
+                        /** @constant */
+                        success: true;
+                        content: {
+                            pendingSignature: {
+                                /** @constant */
+                                kind: "cosign";
+                                request: {
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
+                                    /** @enum {string} */
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
+                                    /** @enum {string} */
+                                    status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
+                                    subOrgId: string;
+                                    activityId: string | null;
+                                    fingerprint: string | null;
+                                    signWith: string;
+                                    account?: string;
+                                    unsignedPayload: string;
+                                    payloadHash: string;
+                                    refreshable: boolean;
+                                    /** @enum {string} */
+                                    intent: "sign" | "sign_and_send" | "account_create" | "add_accounts";
+                                    operation?: string;
+                                    summary?: string;
+                                    details?: {
+                                        [key: string]: unknown;
+                                    };
+                                    stepKey?: string;
+                                    signedXdr?: string;
+                                    signedAuthEntry?: string;
+                                    signature?: string;
+                                    appPaysFee: boolean;
+                                    submit?: {
+                                        hash: string;
+                                        /** @enum {string} */
+                                        status: "PENDING" | "SUCCESS" | "FAILED";
+                                        resultCode?: string;
+                                        message?: string;
+                                        code?: string;
+                                        sponsored?: boolean;
+                                    };
+                                    txRecordId?: string;
+                                    failureReason?: string;
+                                    expiresAt: string;
+                                    createdAt: string;
+                                    resolvedAt: string | null;
+                                };
+                            };
                         };
                     };
                 };
@@ -8129,7 +11428,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description SDK_STELLAR_SERVER_CANNOT_SIGN: the wallet's key is not Pollar's (co-signed, external or contract wallet) */
+            /** @description SDK_STELLAR_SERVER_CANNOT_SIGN: the wallet is external or a contract wallet, whose key Pollar does not hold */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -8137,6 +11436,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -8197,6 +11511,69 @@ export interface operations {
                     };
                 };
             };
+            /** @description Co-signed wallet: the request the user approves on their device */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "SDK_COSIGN_PENDING";
+                        /** @constant */
+                        success: true;
+                        content: {
+                            pendingSignature: {
+                                /** @constant */
+                                kind: "cosign";
+                                request: {
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
+                                    /** @enum {string} */
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
+                                    /** @enum {string} */
+                                    status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
+                                    subOrgId: string;
+                                    activityId: string | null;
+                                    fingerprint: string | null;
+                                    signWith: string;
+                                    account?: string;
+                                    unsignedPayload: string;
+                                    payloadHash: string;
+                                    refreshable: boolean;
+                                    /** @enum {string} */
+                                    intent: "sign" | "sign_and_send" | "account_create" | "add_accounts";
+                                    operation?: string;
+                                    summary?: string;
+                                    details?: {
+                                        [key: string]: unknown;
+                                    };
+                                    stepKey?: string;
+                                    signedXdr?: string;
+                                    signedAuthEntry?: string;
+                                    signature?: string;
+                                    appPaysFee: boolean;
+                                    submit?: {
+                                        hash: string;
+                                        /** @enum {string} */
+                                        status: "PENDING" | "SUCCESS" | "FAILED";
+                                        resultCode?: string;
+                                        message?: string;
+                                        code?: string;
+                                        sponsored?: boolean;
+                                    };
+                                    txRecordId?: string;
+                                    failureReason?: string;
+                                    expiresAt: string;
+                                    createdAt: string;
+                                    resolvedAt: string | null;
+                                };
+                            };
+                        };
+                    };
+                };
+            };
             /** @description Validation error */
             400: {
                 headers: {
@@ -8257,7 +11634,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description SDK_STELLAR_SERVER_CANNOT_SIGN: the wallet's key is not Pollar's (co-signed, external or contract wallet) */
+            /** @description SDK_STELLAR_SERVER_CANNOT_SIGN: the wallet is external or a contract wallet, whose key Pollar does not hold */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -8265,6 +11642,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -8355,6 +11747,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -8378,6 +11785,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -8468,6 +11890,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -8491,6 +11928,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -8596,6 +12048,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -8611,6 +12078,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The card holder is not approved yet (`SDK_CARDS_KYC_NOT_APPROVED`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Provider not configured or request rejected by it */
             422: {
                 headers: {
@@ -8619,6 +12101,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -8662,7 +12159,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Retry of an idempotency key: the funding it already started */
+            /** @description Retry of an idempotency key: the funding it already started, with nothing left to sign */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -8750,7 +12247,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -8771,6 +12268,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -8778,6 +12276,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
@@ -8801,7 +12300,7 @@ export interface operations {
                                     kind: "SIGNATURE";
                                     actionId: string;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "SOLANA" | "POLYGON";
+                                    chain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                     payload: {
                                         /** @enum {string} */
                                         encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -8869,7 +12368,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -8890,6 +12389,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -8897,6 +12397,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
@@ -8920,7 +12421,7 @@ export interface operations {
                                     kind: "SIGNATURE";
                                     actionId: string;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "SOLANA" | "POLYGON";
+                                    chain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                     payload: {
                                         /** @enum {string} */
                                         encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -8970,6 +12471,36 @@ export interface operations {
                     };
                 };
             };
+            /** @description The application is out of credits (`SDK_CREDITS_INSUFFICIENT`) or has an overdue statement (`SDK_BILLING_OVERDUE`) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -8978,6 +12509,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The user has no wallet on the chain (`SDK_WALLET_REQUIRED`), or a requirement of the card is still open */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -9000,6 +12546,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Provider error */
             502: {
                 headers: {
@@ -9008,6 +12569,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Co-signing is not configured on this network (`SDK_COSIGN_NOT_CONFIGURED`) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -9098,6 +12674,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -9121,6 +12712,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -9232,6 +12838,36 @@ export interface operations {
                     };
                 };
             };
+            /** @description The application is out of credits (`SDK_CREDITS_INSUFFICIENT`) or has an overdue statement (`SDK_BILLING_OVERDUE`) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -9270,6 +12906,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -9394,6 +13045,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -9432,6 +13098,340 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Provider error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+        };
+    };
+    getCards: {
+        parameters: {
+            query?: {
+                cardProviderId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "SDK_CARDS_LIST";
+                        /** @constant */
+                        success: true;
+                        content: {
+                            cards: {
+                                id: string;
+                                /** @enum {string} */
+                                type: "VIRTUAL" | "PHYSICAL";
+                                /** @enum {string} */
+                                status: "PENDING" | "ACTIVE" | "FROZEN" | "TERMINATED";
+                                last4: string | null;
+                                expMonth: string | null;
+                                expYear: string | null;
+                                nickname: string | null;
+                                currency: string;
+                                createdAt: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+            /** @description Validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Provider not configured or request rejected by it */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Provider error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+        };
+    };
+    postCards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    cardProviderId?: string;
+                    nickname?: string;
+                    limit?: {
+                        amount: number;
+                        frequency: string;
+                    };
+                    idempotencyKey?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "SDK_CARDS_ISSUED";
+                        /** @constant */
+                        success: true;
+                        content: {
+                            card: {
+                                id: string;
+                                /** @enum {string} */
+                                type: "VIRTUAL" | "PHYSICAL";
+                                /** @enum {string} */
+                                status: "PENDING" | "ACTIVE" | "FROZEN" | "TERMINATED";
+                                last4: string | null;
+                                expMonth: string | null;
+                                expYear: string | null;
+                                nickname: string | null;
+                                currency: string;
+                                createdAt: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Provider not configured or request rejected by it */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -9539,6 +13539,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -9562,6 +13577,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -9664,6 +13694,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -9687,6 +13732,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -9778,6 +13838,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -9801,6 +13876,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -9900,6 +13990,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -9915,6 +14020,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description A requirement of the card is still open (`SDK_CARDS_REQUIREMENT_REQUIRED`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Provider not configured or request rejected by it */
             422: {
                 headers: {
@@ -9923,6 +14043,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -10008,116 +14143,14 @@ export interface operations {
                     };
                 };
             };
-            /** @description Not found */
-            404: {
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description Provider not configured or request rejected by it */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description Provider error */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-        };
-    };
-    getCards: {
-        parameters: {
-            query?: {
-                cardProviderId?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        code: "SDK_CARDS_LIST";
-                        /** @constant */
-                        success: true;
-                        content: {
-                            cards: {
-                                id: string;
-                                /** @enum {string} */
-                                type: "VIRTUAL" | "PHYSICAL";
-                                /** @enum {string} */
-                                status: "PENDING" | "ACTIVE" | "FROZEN" | "TERMINATED";
-                                last4: string | null;
-                                expMonth: string | null;
-                                expYear: string | null;
-                                nickname: string | null;
-                                currency: string;
-                                createdAt: string;
-                            }[];
-                        };
-                    };
-                };
-            };
-            /** @description Validation error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -10155,140 +14188,14 @@ export interface operations {
                     };
                 };
             };
-            /** @description Provider error */
-            502: {
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-        };
-    };
-    postCards: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    cardProviderId?: string;
-                    nickname?: string;
-                    limit?: {
-                        amount: number;
-                        frequency: string;
-                    };
-                };
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        code: "SDK_CARDS_ISSUED";
-                        /** @constant */
-                        success: true;
-                        content: {
-                            card: {
-                                id: string;
-                                /** @enum {string} */
-                                type: "VIRTUAL" | "PHYSICAL";
-                                /** @enum {string} */
-                                status: "PENDING" | "ACTIVE" | "FROZEN" | "TERMINATED";
-                                last4: string | null;
-                                expMonth: string | null;
-                                expYear: string | null;
-                                nickname: string | null;
-                                currency: string;
-                                createdAt: string;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description Validation error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description Not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description Provider not configured or request rejected by it */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -10377,6 +14284,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -10400,6 +14322,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -10505,6 +14442,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -10528,6 +14480,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -10610,6 +14577,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -10633,6 +14615,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -10732,6 +14729,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -10755,6 +14767,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -10804,7 +14831,7 @@ export interface operations {
                                 name: string;
                                 /** @enum {string} */
                                 network: "testnet" | "mainnet";
-                                chains: ("STELLAR" | "POLYGON" | "SOLANA" | "HEDERA")[];
+                                chains: ("STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC")[];
                                 /** @enum {string} */
                                 walletProvisioning?: "AT_LOGIN" | "ON_DEMAND" | "NONE";
                                 /** @enum {string} */
@@ -10815,6 +14842,8 @@ export interface operations {
                                     windowSeconds: number;
                                     maxUsd: string;
                                 };
+                                /** @enum {string} */
+                                passkeySigning?: "DISABLED" | "OPTIONAL" | "REQUIRED";
                                 support?: {
                                     email: string;
                                     url: string | null;
@@ -10836,6 +14865,7 @@ export interface operations {
                                 emailEnabled?: boolean;
                                 embeddedWallets?: boolean;
                                 smartWallet?: boolean;
+                                passkeyLogin?: boolean;
                                 providers?: {
                                     google?: boolean;
                                     discord?: boolean;
@@ -10843,6 +14873,7 @@ export interface operations {
                                     github?: boolean;
                                     apple?: boolean;
                                 };
+                                authentikEnabled?: boolean;
                             };
                         };
                     };
@@ -10886,6 +14917,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -10930,6 +14976,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
         };
     };
     getPricesUsd: {
@@ -10955,7 +15016,7 @@ export interface operations {
                         content: {
                             prices: {
                                 /** @enum {string} */
-                                chain: "STELLAR" | "SOLANA" | "POLYGON";
+                                chain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                 asset: string;
                                 decimals?: number;
                                 usd: string;
@@ -10994,6 +15055,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
         };
     };
     getCosignRequests: {
@@ -11022,7 +15098,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                 /** @enum {string} */
-                                network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @enum {string} */
                                 status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                 subOrgId: string;
@@ -11043,6 +15119,7 @@ export interface operations {
                                 stepKey?: string;
                                 signedXdr?: string;
                                 signedAuthEntry?: string;
+                                signature?: string;
                                 appPaysFee: boolean;
                                 submit?: {
                                     hash: string;
@@ -11050,6 +15127,7 @@ export interface operations {
                                     status: "PENDING" | "SUCCESS" | "FAILED";
                                     resultCode?: string;
                                     message?: string;
+                                    code?: string;
                                     sponsored?: boolean;
                                 };
                                 txRecordId?: string;
@@ -11070,6 +15148,36 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -11109,7 +15217,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                 /** @enum {string} */
-                                network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @enum {string} */
                                 status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                 subOrgId: string;
@@ -11130,6 +15238,7 @@ export interface operations {
                                 stepKey?: string;
                                 signedXdr?: string;
                                 signedAuthEntry?: string;
+                                signature?: string;
                                 appPaysFee: boolean;
                                 submit?: {
                                     hash: string;
@@ -11137,6 +15246,7 @@ export interface operations {
                                     status: "PENDING" | "SUCCESS" | "FAILED";
                                     resultCode?: string;
                                     message?: string;
+                                    code?: string;
                                     sponsored?: boolean;
                                 };
                                 txRecordId?: string;
@@ -11164,6 +15274,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -11172,6 +15297,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -11209,7 +15349,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                 /** @enum {string} */
-                                network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @enum {string} */
                                 status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                 subOrgId: string;
@@ -11230,6 +15370,7 @@ export interface operations {
                                 stepKey?: string;
                                 signedXdr?: string;
                                 signedAuthEntry?: string;
+                                signature?: string;
                                 appPaysFee: boolean;
                                 submit?: {
                                     hash: string;
@@ -11237,6 +15378,7 @@ export interface operations {
                                     status: "PENDING" | "SUCCESS" | "FAILED";
                                     resultCode?: string;
                                     message?: string;
+                                    code?: string;
                                     sponsored?: boolean;
                                 };
                                 txRecordId?: string;
@@ -11264,6 +15406,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -11272,6 +15429,36 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description A swap whose price fell under the minimum it was opened with (`SDK_SWAP_ROUTE_REFUSED`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -11309,7 +15496,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                 /** @enum {string} */
-                                network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @enum {string} */
                                 status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                 subOrgId: string;
@@ -11330,6 +15517,7 @@ export interface operations {
                                 stepKey?: string;
                                 signedXdr?: string;
                                 signedAuthEntry?: string;
+                                signature?: string;
                                 appPaysFee: boolean;
                                 submit?: {
                                     hash: string;
@@ -11337,6 +15525,7 @@ export interface operations {
                                     status: "PENDING" | "SUCCESS" | "FAILED";
                                     resultCode?: string;
                                     message?: string;
+                                    code?: string;
                                     sponsored?: boolean;
                                 };
                                 txRecordId?: string;
@@ -11357,6 +15546,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -11394,6 +15598,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
         };
     };
     postCosignRelay: {
@@ -11417,15 +15636,15 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Turnkey's answer, plus the updated request when the call was a proposal */
+            /** @description The signing provider's answer, plus the updated request when the call was a proposal */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        /** @constant */
-                        code: "SDK_COSIGN_REQUEST";
+                        /** @enum {string} */
+                        code: "SDK_COSIGN_REQUEST" | "SDK_COSIGN_PENDING" | "SDK_COSIGN_APPROVED" | "SDK_COSIGN_REJECTED";
                         /** @constant */
                         success: true;
                         content: {
@@ -11436,7 +15655,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                 /** @enum {string} */
-                                network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @enum {string} */
                                 status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                 subOrgId: string;
@@ -11457,6 +15676,7 @@ export interface operations {
                                 stepKey?: string;
                                 signedXdr?: string;
                                 signedAuthEntry?: string;
+                                signature?: string;
                                 appPaysFee: boolean;
                                 submit?: {
                                     hash: string;
@@ -11464,6 +15684,7 @@ export interface operations {
                                     status: "PENDING" | "SUCCESS" | "FAILED";
                                     resultCode?: string;
                                     message?: string;
+                                    code?: string;
                                     sponsored?: boolean;
                                 };
                                 txRecordId?: string;
@@ -11544,6 +15765,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -11635,6 +15871,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -11643,6 +15894,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -11705,6 +15971,36 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -11834,6 +16130,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
         };
     };
     postCosignCustodyStep: {
@@ -11856,7 +16167,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Turnkey's answer and the next step, or done */
+            /** @description The signing provider's answer and the next step, or done */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -11964,6 +16275,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Upstream provider error */
             502: {
                 headers: {
@@ -12029,6 +16355,36 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -12121,6 +16477,36 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The application has no wallet to pay the move */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Conflict */
             409: {
                 headers: {
@@ -12144,6 +16530,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -12204,6 +16605,8 @@ export interface operations {
                                 credentialId: string;
                                 name: string;
                                 createdAt: string;
+                                provider: string | null;
+                                synced: boolean | null;
                             }[];
                             devices: {
                                 apiKeyId: string;
@@ -12211,6 +16614,7 @@ export interface operations {
                                 publicKey: string;
                                 createdAt: string;
                             }[];
+                            onlyDeviceBound: boolean;
                         };
                     };
                 };
@@ -12223,6 +16627,36 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -12311,6 +16745,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -12334,6 +16783,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -12387,6 +16851,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -12395,6 +16874,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -12449,6 +16943,36 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -12523,6 +17047,36 @@ export interface operations {
                     };
                 };
             };
+            /** @description The application is out of credits (`SDK_CREDITS_INSUFFICIENT`) or has an overdue statement (`SDK_BILLING_OVERDUE`) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Rule not found, or application has no distribution wallet */
             404: {
                 headers: {
@@ -12546,6 +17100,51 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The distribution wallet cannot pay the claim (its balance, a trustline); the code says why */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The claim could not be submitted */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -12594,6 +17193,36 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -12915,6 +17544,36 @@ export interface operations {
                     };
                 };
             };
+            /** @description The application is out of credits (`SDK_CREDITS_INSUFFICIENT`) or has an overdue statement (`SDK_BILLING_OVERDUE`) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description The user has no Solana wallet */
             409: {
                 headers: {
@@ -12938,6 +17597,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -13066,7 +17740,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -13087,6 +17761,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -13094,6 +17769,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
@@ -13130,6 +17806,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The application is out of credits (`SDK_CREDITS_INSUFFICIENT`) or has an overdue statement (`SDK_BILLING_OVERDUE`) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -13175,6 +17866,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -13282,6 +17988,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description No swap of this user's under that key */
             404: {
                 headers: {
@@ -13290,6 +18011,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -13338,6 +18074,36 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -13439,6 +18205,36 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
         };
     };
     getEarnOperations: {
@@ -13518,6 +18314,36 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
         };
     };
     getEarnProviders: {
@@ -13575,6 +18401,36 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -13697,6 +18553,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Provider not configured */
             422: {
                 headers: {
@@ -13705,6 +18576,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -13822,6 +18708,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Opportunity not found */
             404: {
                 headers: {
@@ -13860,6 +18761,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -14019,7 +18935,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -14040,6 +18956,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -14047,6 +18964,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
@@ -14083,6 +19001,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The application is out of credits (`SDK_CREDITS_INSUFFICIENT`) or has an overdue statement (`SDK_BILLING_OVERDUE`) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -14150,6 +19083,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description The provider or custody failed; try again in a moment */
             503: {
                 headers: {
@@ -14180,6 +19128,7 @@ export interface operations {
                     branchId: string;
                     amountExpected: string;
                     reason?: string;
+                    expiresInMinutes?: number;
                 };
             };
         };
@@ -14263,6 +19212,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -14384,6 +19348,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
         };
     };
     getCheckoutById: {
@@ -14413,6 +19392,7 @@ export interface operations {
                         content: {
                             chargeId: string;
                             merchantName: string;
+                            branchName: string;
                             hasRampOrder: boolean;
                             awaitingSettlement: boolean;
                             reconciliationPending: boolean;
@@ -14436,6 +19416,165 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+        };
+    };
+    getKycProviders: {
+        parameters: {
+            query?: {
+                corridorId?: string;
+                cardProviderId?: string;
+                /** @description ISO 3166-1 alpha-2 country code (e.g. MX, BR, CO). Omit it to list every option whatever the countries it serves. POST /kyc/start still needs the country for an option that serves more than one. */
+                country?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of KYC providers, for the country when one is sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "SDK_KYC_PROVIDERS";
+                        /** @constant */
+                        success: true;
+                        content: {
+                            providers: {
+                                id: string;
+                                name: string;
+                                /** @enum {string} */
+                                flow: "iframe" | "form" | "redirect";
+                                levels: ("basic" | "intermediate" | "enhanced")[];
+                            }[];
+                        };
+                    };
+                };
+            };
+            /** @description Validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Unprocessable */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Not configured */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14525,6 +19664,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -14548,6 +19702,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -14557,119 +19726,6 @@ export interface operations {
             };
             /** @description Upstream provider error */
             502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description Not configured */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-        };
-    };
-    getKycProviders: {
-        parameters: {
-            query: {
-                corridorId?: string;
-                country: string;
-                cardProviderId?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description List of KYC providers available for the country */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        code: "SDK_KYC_PROVIDERS";
-                        /** @constant */
-                        success: true;
-                        content: {
-                            providers: {
-                                id: string;
-                                name: string;
-                                /** @enum {string} */
-                                flow: "iframe" | "form" | "redirect";
-                                levels: ("basic" | "intermediate" | "enhanced")[];
-                            }[];
-                        };
-                    };
-                };
-            };
-            /** @description Validation error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description Not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        success: false;
-                        code: string;
-                        message?: string;
-                        resultCode?: string;
-                    };
-                };
-            };
-            /** @description Unprocessable */
-            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14777,6 +19833,36 @@ export interface operations {
                     };
                 };
             };
+            /** @description The application is out of credits (`SDK_CREDITS_INSUFFICIENT`) or has an overdue statement (`SDK_BILLING_OVERDUE`) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Provider not found or not enabled for this application */
             404: {
                 headers: {
@@ -14830,6 +19916,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -14916,6 +20017,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
         };
     };
     getKycLinksByPublicId: {
@@ -14968,6 +20084,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -15043,6 +20174,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -15081,6 +20227,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -15153,6 +20314,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -15161,6 +20337,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -15248,6 +20439,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -15286,6 +20492,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -15385,6 +20606,51 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description One of the app's KYC steps lists an option that cannot serve; `reason` and `providerId` say which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not configured */
             503: {
                 headers: {
@@ -15472,7 +20738,7 @@ export interface operations {
                             corrections?: {
                                 keys: string[];
                                 codes: {
-                                    [key: string]: "invalid_cpf" | "invalid_postal_code" | "invalid_state" | "invalid_country" | "refused" | "review";
+                                    [key: string]: "invalid_cpf" | "invalid_postal_code" | "invalid_state" | "invalid_country" | "refused" | "review" | "in_use";
                                 };
                                 note: string | null;
                             } | null;
@@ -15510,6 +20776,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -15518,6 +20799,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -15610,6 +20906,36 @@ export interface operations {
                     };
                 };
             };
+            /** @description The application is out of credits (`SDK_CREDITS_INSUFFICIENT`) or has an overdue statement (`SDK_BILLING_OVERDUE`) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -15633,6 +20959,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -15741,6 +21082,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -15764,6 +21120,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -15858,6 +21229,36 @@ export interface operations {
                     };
                 };
             };
+            /** @description The application is out of credits (`SDK_CREDITS_INSUFFICIENT`) or has an overdue statement (`SDK_BILLING_OVERDUE`) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -15896,6 +21297,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -15998,6 +21414,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -16006,6 +21437,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -16039,7 +21485,13 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    fields?: string[];
+                };
+            };
+        };
         responses: {
             /** @description Registered */
             200: {
@@ -16091,6 +21543,36 @@ export interface operations {
                     };
                 };
             };
+            /** @description The application is out of credits (`SDK_CREDITS_INSUFFICIENT`) or has an overdue statement (`SDK_BILLING_OVERDUE`) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -16129,6 +21611,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -16214,6 +21711,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Unprocessable */
             422: {
                 headers: {
@@ -16222,6 +21734,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -16269,7 +21796,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 };
                                 legs: ("PROVIDER_ONRAMP" | "PROVIDER_OFFRAMP" | "SWAP" | "BRIDGE")[];
                             }[];
@@ -16307,6 +21834,36 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
         };
     };
     postRampsQuotes: {
@@ -16331,7 +21888,7 @@ export interface operations {
                         code: string;
                         identifier: string | null;
                         /** @enum {string} */
-                        chain: "STELLAR" | "POLYGON" | "SOLANA";
+                        chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                     };
                     amount: {
                         value: string;
@@ -16370,7 +21927,7 @@ export interface operations {
                                         code: string;
                                         identifier: string | null;
                                         /** @enum {string} */
-                                        chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                        chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     } | {
                                         /** @constant */
                                         kind: "fiat";
@@ -16385,7 +21942,7 @@ export interface operations {
                                         code: string;
                                         identifier: string | null;
                                         /** @enum {string} */
-                                        chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                        chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     } | {
                                         /** @constant */
                                         kind: "fiat";
@@ -16413,7 +21970,7 @@ export interface operations {
                                     expiresAt: string | null;
                                     wallet: {
                                         /** @enum {string} */
-                                        chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                        chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                         address: string;
                                         /** @enum {string} */
                                         mode: "COSIGNED" | "EXTERNAL" | "APP_CUSTODY" | "SELF_CUSTODY" | "INTERNAL";
@@ -16449,7 +22006,7 @@ export interface operations {
                                         code: string;
                                         identifier: string | null;
                                         /** @enum {string} */
-                                        chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                        chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     } | {
                                         /** @constant */
                                         kind: "fiat";
@@ -16464,7 +22021,7 @@ export interface operations {
                                         code: string;
                                         identifier: string | null;
                                         /** @enum {string} */
-                                        chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                        chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     } | {
                                         /** @constant */
                                         kind: "fiat";
@@ -16561,6 +22118,36 @@ export interface operations {
                     };
                 };
             };
+            /** @description The application is out of credits (`SDK_CREDITS_INSUFFICIENT`) or has an overdue statement (`SDK_BILLING_OVERDUE`) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description A route could not proceed. Amount-limit rejections include the current limit and any available verification upgrade. */
             422: {
                 headers: {
@@ -16583,7 +22170,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -16598,7 +22185,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -16664,6 +22251,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
         };
     };
     getRampsOrders: {
@@ -16714,7 +22316,7 @@ export interface operations {
                                         code: string;
                                         identifier: string | null;
                                         /** @enum {string} */
-                                        chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                        chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     } | {
                                         /** @constant */
                                         kind: "fiat";
@@ -16729,7 +22331,7 @@ export interface operations {
                                         code: string;
                                         identifier: string | null;
                                         /** @enum {string} */
-                                        chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                        chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     } | {
                                         /** @constant */
                                         kind: "fiat";
@@ -16746,7 +22348,7 @@ export interface operations {
                                     signingMode: ("COSIGNED" | "EXTERNAL" | "APP_CUSTODY" | "SELF_CUSTODY") | null;
                                     fundsLocation: {
                                         /** @enum {string} */
-                                        chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                        chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                         address: string;
                                         asset: string;
                                         amount: string;
@@ -16761,6 +22363,20 @@ export interface operations {
                                         /** @enum {string} */
                                         resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                         detail: string | null;
+                                        requirement?: {
+                                            corridorId: string;
+                                            position: number;
+                                            completed: number;
+                                            total: number;
+                                            /** @enum {string} */
+                                            type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                            optionId: string;
+                                            /** @enum {string} */
+                                            status: "none" | "pending" | "rejected" | "expired";
+                                            reviewReason?: string;
+                                            /** @constant */
+                                            purpose?: "TIER_UPGRADE";
+                                        };
                                     } | null;
                                     steps: {
                                         /** @enum {string} */
@@ -16870,7 +22486,7 @@ export interface operations {
                                     actionId: string;
                                     legIndex: number;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     payload: {
                                         /** @enum {string} */
                                         encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -16908,6 +22524,20 @@ export interface operations {
                                     /** @enum {string} */
                                     resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                     detail: string | null;
+                                    requirement?: {
+                                        corridorId: string;
+                                        position: number;
+                                        completed: number;
+                                        total: number;
+                                        /** @enum {string} */
+                                        type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                        optionId: string;
+                                        /** @enum {string} */
+                                        status: "none" | "pending" | "rejected" | "expired";
+                                        reviewReason?: string;
+                                        /** @constant */
+                                        purpose?: "TIER_UPGRADE";
+                                    };
                                 } | null;
                                 nextPollAfter: string | null;
                             }[];
@@ -16946,6 +22576,36 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
         };
     };
     postRampsOrders: {
@@ -16974,7 +22634,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
-                        code: "SDK_RAMPS_ORDER";
+                        code: "SDK_RAMPS_ORDER_CREATED";
                         /** @constant */
                         success: true;
                         content: {
@@ -16997,7 +22657,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17012,7 +22672,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17029,7 +22689,7 @@ export interface operations {
                                 signingMode: ("COSIGNED" | "EXTERNAL" | "APP_CUSTODY" | "SELF_CUSTODY") | null;
                                 fundsLocation: {
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     address: string;
                                     asset: string;
                                     amount: string;
@@ -17044,6 +22704,20 @@ export interface operations {
                                     /** @enum {string} */
                                     resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                     detail: string | null;
+                                    requirement?: {
+                                        corridorId: string;
+                                        position: number;
+                                        completed: number;
+                                        total: number;
+                                        /** @enum {string} */
+                                        type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                        optionId: string;
+                                        /** @enum {string} */
+                                        status: "none" | "pending" | "rejected" | "expired";
+                                        reviewReason?: string;
+                                        /** @constant */
+                                        purpose?: "TIER_UPGRADE";
+                                    };
                                 } | null;
                                 steps: {
                                     /** @enum {string} */
@@ -17153,7 +22827,7 @@ export interface operations {
                                 actionId: string;
                                 legIndex: number;
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 payload: {
                                     /** @enum {string} */
                                     encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -17191,6 +22865,20 @@ export interface operations {
                                 /** @enum {string} */
                                 resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                 detail: string | null;
+                                requirement?: {
+                                    corridorId: string;
+                                    position: number;
+                                    completed: number;
+                                    total: number;
+                                    /** @enum {string} */
+                                    type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                    optionId: string;
+                                    /** @enum {string} */
+                                    status: "none" | "pending" | "rejected" | "expired";
+                                    reviewReason?: string;
+                                    /** @constant */
+                                    purpose?: "TIER_UPGRADE";
+                                };
                             } | null;
                             nextPollAfter: string | null;
                         };
@@ -17220,6 +22908,36 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The application is out of credits (`SDK_CREDITS_INSUFFICIENT`) or has an overdue statement (`SDK_BILLING_OVERDUE`) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -17279,7 +22997,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17294,7 +23012,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17360,6 +23078,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
         };
     };
     getRampsOrdersById: {
@@ -17404,7 +23137,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17419,7 +23152,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17436,7 +23169,7 @@ export interface operations {
                                 signingMode: ("COSIGNED" | "EXTERNAL" | "APP_CUSTODY" | "SELF_CUSTODY") | null;
                                 fundsLocation: {
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     address: string;
                                     asset: string;
                                     amount: string;
@@ -17451,6 +23184,20 @@ export interface operations {
                                     /** @enum {string} */
                                     resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                     detail: string | null;
+                                    requirement?: {
+                                        corridorId: string;
+                                        position: number;
+                                        completed: number;
+                                        total: number;
+                                        /** @enum {string} */
+                                        type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                        optionId: string;
+                                        /** @enum {string} */
+                                        status: "none" | "pending" | "rejected" | "expired";
+                                        reviewReason?: string;
+                                        /** @constant */
+                                        purpose?: "TIER_UPGRADE";
+                                    };
                                 } | null;
                                 steps: {
                                     /** @enum {string} */
@@ -17560,7 +23307,7 @@ export interface operations {
                                 actionId: string;
                                 legIndex: number;
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 payload: {
                                     /** @enum {string} */
                                     encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -17598,6 +23345,20 @@ export interface operations {
                                 /** @enum {string} */
                                 resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                 detail: string | null;
+                                requirement?: {
+                                    corridorId: string;
+                                    position: number;
+                                    completed: number;
+                                    total: number;
+                                    /** @enum {string} */
+                                    type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                    optionId: string;
+                                    /** @enum {string} */
+                                    status: "none" | "pending" | "rejected" | "expired";
+                                    reviewReason?: string;
+                                    /** @constant */
+                                    purpose?: "TIER_UPGRADE";
+                                };
                             } | null;
                             nextPollAfter: string | null;
                         };
@@ -17619,6 +23380,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -17627,6 +23403,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -17678,7 +23469,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17693,7 +23484,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17710,7 +23501,7 @@ export interface operations {
                                 signingMode: ("COSIGNED" | "EXTERNAL" | "APP_CUSTODY" | "SELF_CUSTODY") | null;
                                 fundsLocation: {
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     address: string;
                                     asset: string;
                                     amount: string;
@@ -17725,6 +23516,20 @@ export interface operations {
                                     /** @enum {string} */
                                     resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                     detail: string | null;
+                                    requirement?: {
+                                        corridorId: string;
+                                        position: number;
+                                        completed: number;
+                                        total: number;
+                                        /** @enum {string} */
+                                        type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                        optionId: string;
+                                        /** @enum {string} */
+                                        status: "none" | "pending" | "rejected" | "expired";
+                                        reviewReason?: string;
+                                        /** @constant */
+                                        purpose?: "TIER_UPGRADE";
+                                    };
                                 } | null;
                                 steps: {
                                     /** @enum {string} */
@@ -17834,7 +23639,7 @@ export interface operations {
                                 actionId: string;
                                 legIndex: number;
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 payload: {
                                     /** @enum {string} */
                                     encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -17872,6 +23677,20 @@ export interface operations {
                                 /** @enum {string} */
                                 resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                 detail: string | null;
+                                requirement?: {
+                                    corridorId: string;
+                                    position: number;
+                                    completed: number;
+                                    total: number;
+                                    /** @enum {string} */
+                                    type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                    optionId: string;
+                                    /** @enum {string} */
+                                    status: "none" | "pending" | "rejected" | "expired";
+                                    reviewReason?: string;
+                                    /** @constant */
+                                    purpose?: "TIER_UPGRADE";
+                                };
                             } | null;
                             nextPollAfter: string | null;
                         };
@@ -17893,6 +23712,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -17901,6 +23735,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -17960,7 +23809,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17975,7 +23824,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -17992,7 +23841,7 @@ export interface operations {
                                 signingMode: ("COSIGNED" | "EXTERNAL" | "APP_CUSTODY" | "SELF_CUSTODY") | null;
                                 fundsLocation: {
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     address: string;
                                     asset: string;
                                     amount: string;
@@ -18007,6 +23856,20 @@ export interface operations {
                                     /** @enum {string} */
                                     resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                     detail: string | null;
+                                    requirement?: {
+                                        corridorId: string;
+                                        position: number;
+                                        completed: number;
+                                        total: number;
+                                        /** @enum {string} */
+                                        type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                        optionId: string;
+                                        /** @enum {string} */
+                                        status: "none" | "pending" | "rejected" | "expired";
+                                        reviewReason?: string;
+                                        /** @constant */
+                                        purpose?: "TIER_UPGRADE";
+                                    };
                                 } | null;
                                 steps: {
                                     /** @enum {string} */
@@ -18116,7 +23979,7 @@ export interface operations {
                                 actionId: string;
                                 legIndex: number;
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 payload: {
                                     /** @enum {string} */
                                     encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -18154,6 +24017,20 @@ export interface operations {
                                 /** @enum {string} */
                                 resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                 detail: string | null;
+                                requirement?: {
+                                    corridorId: string;
+                                    position: number;
+                                    completed: number;
+                                    total: number;
+                                    /** @enum {string} */
+                                    type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                    optionId: string;
+                                    /** @enum {string} */
+                                    status: "none" | "pending" | "rejected" | "expired";
+                                    reviewReason?: string;
+                                    /** @constant */
+                                    purpose?: "TIER_UPGRADE";
+                                };
                             } | null;
                             nextPollAfter: string | null;
                         };
@@ -18183,6 +24060,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -18242,7 +24134,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -18257,7 +24149,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -18323,6 +24215,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
         };
     };
     postRampsOrdersByIdRetry: {
@@ -18367,7 +24274,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -18382,7 +24289,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -18399,7 +24306,7 @@ export interface operations {
                                 signingMode: ("COSIGNED" | "EXTERNAL" | "APP_CUSTODY" | "SELF_CUSTODY") | null;
                                 fundsLocation: {
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     address: string;
                                     asset: string;
                                     amount: string;
@@ -18414,6 +24321,20 @@ export interface operations {
                                     /** @enum {string} */
                                     resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                     detail: string | null;
+                                    requirement?: {
+                                        corridorId: string;
+                                        position: number;
+                                        completed: number;
+                                        total: number;
+                                        /** @enum {string} */
+                                        type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                        optionId: string;
+                                        /** @enum {string} */
+                                        status: "none" | "pending" | "rejected" | "expired";
+                                        reviewReason?: string;
+                                        /** @constant */
+                                        purpose?: "TIER_UPGRADE";
+                                    };
                                 } | null;
                                 steps: {
                                     /** @enum {string} */
@@ -18523,7 +24444,7 @@ export interface operations {
                                 actionId: string;
                                 legIndex: number;
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 payload: {
                                     /** @enum {string} */
                                     encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -18561,9 +24482,38 @@ export interface operations {
                                 /** @enum {string} */
                                 resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                 detail: string | null;
+                                requirement?: {
+                                    corridorId: string;
+                                    position: number;
+                                    completed: number;
+                                    total: number;
+                                    /** @enum {string} */
+                                    type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                    optionId: string;
+                                    /** @enum {string} */
+                                    status: "none" | "pending" | "rejected" | "expired";
+                                    reviewReason?: string;
+                                    /** @constant */
+                                    purpose?: "TIER_UPGRADE";
+                                };
                             } | null;
                             nextPollAfter: string | null;
                         };
+                    };
+                };
+            };
+            /** @description The quote expired (`SDK_RAMPS_QUOTE_EXPIRED`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
                     };
                 };
             };
@@ -18575,6 +24525,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -18605,6 +24570,36 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The route's wallet is not ready (`SDK_RAMPS_WALLET_NOT_READY`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -18656,7 +24651,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -18671,7 +24666,7 @@ export interface operations {
                                     code: string;
                                     identifier: string | null;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 } | {
                                     /** @constant */
                                     kind: "fiat";
@@ -18688,7 +24683,7 @@ export interface operations {
                                 signingMode: ("COSIGNED" | "EXTERNAL" | "APP_CUSTODY" | "SELF_CUSTODY") | null;
                                 fundsLocation: {
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                    chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                     address: string;
                                     asset: string;
                                     amount: string;
@@ -18703,6 +24698,20 @@ export interface operations {
                                     /** @enum {string} */
                                     resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                     detail: string | null;
+                                    requirement?: {
+                                        corridorId: string;
+                                        position: number;
+                                        completed: number;
+                                        total: number;
+                                        /** @enum {string} */
+                                        type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                        optionId: string;
+                                        /** @enum {string} */
+                                        status: "none" | "pending" | "rejected" | "expired";
+                                        reviewReason?: string;
+                                        /** @constant */
+                                        purpose?: "TIER_UPGRADE";
+                                    };
                                 } | null;
                                 steps: {
                                     /** @enum {string} */
@@ -18812,7 +24821,7 @@ export interface operations {
                                 actionId: string;
                                 legIndex: number;
                                 /** @enum {string} */
-                                chain: "STELLAR" | "POLYGON" | "SOLANA";
+                                chain: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
                                 payload: {
                                     /** @enum {string} */
                                     encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -18850,6 +24859,20 @@ export interface operations {
                                 /** @enum {string} */
                                 resolutionAction: "correct_input" | "contact_pollar" | "accept_new_quote" | "automatic_retry" | "complete_verification" | "pollar_follows_up" | "wait_reconciliation" | "start_again" | "fund_gas_wallet" | "add_funds" | "sign_again" | "approve_again" | "enable_signing_mode" | "link_wallet" | "create_wallet" | "add_trustline" | "migrate_custody" | "set_up_wallet" | "set_up_recovery" | "change_amount";
                                 detail: string | null;
+                                requirement?: {
+                                    corridorId: string;
+                                    position: number;
+                                    completed: number;
+                                    total: number;
+                                    /** @enum {string} */
+                                    type: "KYC" | "FORM" | "REGISTRY_CHECK" | "PROVIDER_REGISTRATION";
+                                    optionId: string;
+                                    /** @enum {string} */
+                                    status: "none" | "pending" | "rejected" | "expired";
+                                    reviewReason?: string;
+                                    /** @constant */
+                                    purpose?: "TIER_UPGRADE";
+                                };
                             } | null;
                             nextPollAfter: string | null;
                         };
@@ -18864,6 +24887,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -18894,6 +24932,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -18974,6 +25027,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -19019,6 +25087,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
         };
     };
     getBridgeConfig: {
@@ -19048,9 +25131,9 @@ export interface operations {
                             asset: "USDC";
                             directions: {
                                 /** @enum {string} */
-                                fromChain: "STELLAR" | "SOLANA" | "POLYGON";
+                                fromChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @enum {string} */
-                                toChain: "STELLAR" | "SOLANA" | "POLYGON";
+                                toChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                             }[];
                         };
                     };
@@ -19086,6 +25169,36 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
         };
     };
     postBridgeQuote: {
@@ -19099,9 +25212,9 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    fromChain: "STELLAR" | "SOLANA" | "POLYGON";
+                    fromChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                     /** @enum {string} */
-                    toChain: "STELLAR" | "SOLANA" | "POLYGON";
+                    toChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                     amount: string;
                 };
             };
@@ -19120,9 +25233,9 @@ export interface operations {
                         success: true;
                         content: {
                             /** @enum {string} */
-                            fromChain: "STELLAR" | "SOLANA" | "POLYGON";
+                            fromChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                             /** @enum {string} */
-                            toChain: "STELLAR" | "SOLANA" | "POLYGON";
+                            toChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                             /** @constant */
                             asset: "USDC";
                             amountIn: string;
@@ -19186,6 +25299,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Unprocessable */
             422: {
                 headers: {
@@ -19194,6 +25322,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -19229,9 +25372,9 @@ export interface operations {
                                 /** @enum {string} */
                                 status: "PENDING" | "AWAITING_ACTION" | "BURNED" | "ATTESTED" | "COMPLETED" | "FAILED" | "HELD";
                                 /** @enum {string} */
-                                fromChain: "STELLAR" | "SOLANA" | "POLYGON";
+                                fromChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @enum {string} */
-                                toChain: "STELLAR" | "SOLANA" | "POLYGON";
+                                toChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @constant */
                                 asset: "USDC";
                                 amount: string;
@@ -19245,7 +25388,7 @@ export interface operations {
                                     kind: "SIGNATURE";
                                     actionId: string;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "SOLANA" | "POLYGON";
+                                    chain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                     payload: {
                                         /** @enum {string} */
                                         encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -19302,6 +25445,36 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
         };
     };
     postBridgeTransfers: {
@@ -19315,9 +25488,9 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    fromChain: "STELLAR" | "SOLANA" | "POLYGON";
+                    fromChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                     /** @enum {string} */
-                    toChain: "STELLAR" | "SOLANA" | "POLYGON";
+                    toChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                     amount: string;
                     idempotencyKey?: string;
                 };
@@ -19341,9 +25514,9 @@ export interface operations {
                                 /** @enum {string} */
                                 status: "PENDING" | "AWAITING_ACTION" | "BURNED" | "ATTESTED" | "COMPLETED" | "FAILED" | "HELD";
                                 /** @enum {string} */
-                                fromChain: "STELLAR" | "SOLANA" | "POLYGON";
+                                fromChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @enum {string} */
-                                toChain: "STELLAR" | "SOLANA" | "POLYGON";
+                                toChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @constant */
                                 asset: "USDC";
                                 amount: string;
@@ -19357,7 +25530,7 @@ export interface operations {
                                     kind: "SIGNATURE";
                                     actionId: string;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "SOLANA" | "POLYGON";
+                                    chain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                     payload: {
                                         /** @enum {string} */
                                         encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -19401,9 +25574,9 @@ export interface operations {
                                 /** @enum {string} */
                                 status: "PENDING" | "AWAITING_ACTION" | "BURNED" | "ATTESTED" | "COMPLETED" | "FAILED" | "HELD";
                                 /** @enum {string} */
-                                fromChain: "STELLAR" | "SOLANA" | "POLYGON";
+                                fromChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @enum {string} */
-                                toChain: "STELLAR" | "SOLANA" | "POLYGON";
+                                toChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @constant */
                                 asset: "USDC";
                                 amount: string;
@@ -19417,7 +25590,7 @@ export interface operations {
                                     kind: "SIGNATURE";
                                     actionId: string;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "SOLANA" | "POLYGON";
+                                    chain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                     payload: {
                                         /** @enum {string} */
                                         encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -19489,6 +25662,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Unprocessable */
             422: {
                 headers: {
@@ -19497,6 +25685,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -19534,9 +25737,9 @@ export interface operations {
                                 /** @enum {string} */
                                 status: "PENDING" | "AWAITING_ACTION" | "BURNED" | "ATTESTED" | "COMPLETED" | "FAILED" | "HELD";
                                 /** @enum {string} */
-                                fromChain: "STELLAR" | "SOLANA" | "POLYGON";
+                                fromChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @enum {string} */
-                                toChain: "STELLAR" | "SOLANA" | "POLYGON";
+                                toChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @constant */
                                 asset: "USDC";
                                 amount: string;
@@ -19550,7 +25753,7 @@ export interface operations {
                                     kind: "SIGNATURE";
                                     actionId: string;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "SOLANA" | "POLYGON";
+                                    chain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                     payload: {
                                         /** @enum {string} */
                                         encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -19607,6 +25810,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -19615,6 +25833,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -19659,9 +25892,9 @@ export interface operations {
                                 /** @enum {string} */
                                 status: "PENDING" | "AWAITING_ACTION" | "BURNED" | "ATTESTED" | "COMPLETED" | "FAILED" | "HELD";
                                 /** @enum {string} */
-                                fromChain: "STELLAR" | "SOLANA" | "POLYGON";
+                                fromChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @enum {string} */
-                                toChain: "STELLAR" | "SOLANA" | "POLYGON";
+                                toChain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                 /** @constant */
                                 asset: "USDC";
                                 amount: string;
@@ -19675,7 +25908,7 @@ export interface operations {
                                     kind: "SIGNATURE";
                                     actionId: string;
                                     /** @enum {string} */
-                                    chain: "STELLAR" | "SOLANA" | "POLYGON";
+                                    chain: "STELLAR" | "SOLANA" | "POLYGON" | "ARBITRUM" | "BASE" | "ARC";
                                     payload: {
                                         /** @enum {string} */
                                         encoding: "xdr" | "evm-eip1559-json" | "solana-v0-json" | "solana-cctp-json" | "solana-wire-base64";
@@ -19732,6 +25965,21 @@ export interface operations {
                     };
                 };
             };
+            /** @description The origin is not allowed for this API key, the application is suspended, or the session belongs to another application */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -19755,6 +26003,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -19858,7 +26121,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "TX" | "SEP10" | "SEP53" | "AUTH_ENTRY" | "MESSAGE" | "ACCOUNT" | "EVM_AUTHORIZATION";
                                     /** @enum {string} */
-                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA";
+                                    network: "STELLAR" | "POLYGON" | "SOLANA" | "HEDERA" | "ARBITRUM" | "BASE" | "ARC";
                                     /** @enum {string} */
                                     status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "FAILED";
                                     subOrgId: string;
@@ -19879,6 +26142,7 @@ export interface operations {
                                     stepKey?: string;
                                     signedXdr?: string;
                                     signedAuthEntry?: string;
+                                    signature?: string;
                                     appPaysFee: boolean;
                                     submit?: {
                                         hash: string;
@@ -19886,6 +26150,7 @@ export interface operations {
                                         status: "PENDING" | "SUCCESS" | "FAILED";
                                         resultCode?: string;
                                         message?: string;
+                                        code?: string;
                                         sponsored?: boolean;
                                     };
                                     txRecordId?: string;
@@ -19922,6 +26187,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description The application is out of credits (`SDK_CREDITS_INSUFFICIENT`) or has an overdue statement (`SDK_BILLING_OVERDUE`) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -19967,6 +26247,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;
@@ -20112,6 +26407,21 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
+                        success: false;
+                        code: string;
+                        message?: string;
+                        resultCode?: string;
+                    };
+                };
+            };
+            /** @description Too many requests (`RATE_LIMITED`); `Retry-After` says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
                         success: false;
                         code: string;
                         message?: string;

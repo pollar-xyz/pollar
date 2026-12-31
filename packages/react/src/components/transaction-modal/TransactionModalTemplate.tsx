@@ -7,21 +7,24 @@ import { PollarModalFooter } from '../commons';
 import { TRANSACTION_COPY } from './transaction-copy';
 import { TxStatusHeading, TxStatusView, txStatusReview } from './TxStatusView';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
+import { dialogProps } from '../dialog-props';
 
 export interface TransactionModalTemplateProps {
   theme: string;
   accentColor: string;
-  /** Per-app modal chrome overrides (background, card + button radius). */
+  /** Per-app modal chrome overrides (colors, card and button radius). */
   styleOverrides?: ModalStyleOverrides;
   transaction: TransactionState;
   showXdr: boolean;
-  copied: boolean;
+  /** @deprecated Unused: the hash copies from the transaction's details. */
+  copied?: boolean;
   explorerUrl: string | null;
   walletType?: WalletId | null;
   onClose: () => void;
   onSignAndSend: () => void;
   onToggleXdr: () => void;
-  onCopyHash: () => void;
+  /** @deprecated Unused: the hash copies from the transaction's details. */
+  onCopyHash?: () => void;
   onRetry?: () => void;
   /** Language of the modal. Defaults to the user's device; the modal passes the resolved one. */
   language?: PollarLanguage | undefined;
@@ -37,13 +40,11 @@ export function TransactionModalTemplate({
   styleOverrides,
   transaction,
   showXdr,
-  copied,
   explorerUrl,
   walletType,
   onClose,
   onSignAndSend,
   onToggleXdr,
-  onCopyHash,
   onRetry,
   language: languageProp,
   confirmation = null,
@@ -54,7 +55,13 @@ export function TransactionModalTemplate({
   const copy = TRANSACTION_COPY[language];
 
   return (
-    <div className="pollar-modal-card pollar-tx-modal" data-theme={theme} style={cssVars} onClick={(e) => e.stopPropagation()}>
+    <div
+      className="pollar-modal-card pollar-tx-modal"
+      {...dialogProps(copy.title)}
+      data-theme={theme}
+      style={cssVars}
+      onClick={(e) => e.stopPropagation()}
+    >
       <div className="pollar-modal-header">
         <TxStatusHeading
           review={txStatusReview({ transaction, explorerUrl, confirmation, network, language })}
@@ -80,12 +87,10 @@ export function TransactionModalTemplate({
       <TxStatusView
         transaction={transaction}
         showXdr={showXdr}
-        copied={copied}
         explorerUrl={explorerUrl}
         walletType={walletType}
         onSignAndSend={onSignAndSend}
         onToggleXdr={onToggleXdr}
-        onCopyHash={onCopyHash}
         onRetry={onRetry}
         onDone={onClose}
         language={language}

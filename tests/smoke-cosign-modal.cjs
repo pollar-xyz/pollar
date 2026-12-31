@@ -12,7 +12,7 @@ const { JSDOM } = require('jsdom');
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://test.invalid/' });
 globalThis.window = dom.window;
 globalThis.document = dom.window.document;
-// Node 20, the CI runtime, has no global navigator; react-dom reads it on load.
+// Node 20, the floor CI runs on, has no global navigator; react-dom reads it on load.
 globalThis.navigator = dom.window.navigator;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const React = require('react');
@@ -108,8 +108,19 @@ function fakeClient({ quorum = { ok: true } } = {}) {
         await new Promise((resolve) => setTimeout(resolve, 40));
         return { ok: true };
       },
+      // A re-read of the resolved request: with `confirmed` set, the chain has answered since.
+      get: async () => {
+        client.calls.get++;
+        if (client.confirmed) {
+          state = { pending: [], lastResolved: client.confirmed };
+          emit();
+          return client.confirmed;
+        }
+        return state.lastResolved;
+      },
     },
-    calls: { pending: 0, inspectQuorum: 0, verify: 0 },
+    confirmed: null,
+    calls: { pending: 0, inspectQuorum: 0, verify: 0, get: 0 },
   };
   return client;
 }
@@ -180,6 +191,41 @@ async function mount(element) {
     const approveSignIn = [...signIn.container.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Approve');
     check('a checked sign-in can be approved', () => assert.ok(approveSignIn && !approveSignIn.disabled));
     await signIn.unmount();
+
+    // A read of the pending requests that fails is not an empty queue: the prompt says so and stays up.
+    const offline = fakeClient();
+    let failing = true;
+    const read = offline.cosign.pending;
+    offline.cosign.pending = async () => {
+      if (failing) {
+        offline.calls.pending++;
+        throw new Error('offline');
+      }
+      return read();
+    };
+    const offlineContext = { getClient: () => offline, isAuthenticated: true, styles: {} };
+    const loadOffline = loader({
+      '../../context': { usePollar: () => offlineContext },
+      './context': { usePollar: () => offlineContext },
+      '../commons': { CopyButton: () => null, cropAddress: (s) => s, PollarModalFooter: () => null },
+    });
+    const { CosignModal: OfflineCosignModal } = loadOffline('packages/react/src/components/cosign-modal/CosignModal.tsx');
+    let closed = 0;
+    const failedRead = await mount(React.createElement(OfflineCosignModal, { onClose: () => closed++ }));
+    await settle();
+    check('a failed read says it failed', () =>
+      assert.match(failedRead.container.textContent, /We could not check what waits for your approval/),
+    );
+    check('a failed read is not "nothing waits"', () => assert.doesNotMatch(failedRead.container.textContent, /Nothing waits/));
+    check('a failed read does not close the prompt', () => assert.equal(closed, 0));
+    failing = false;
+    const retry = [...failedRead.container.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Retry');
+    check('a failed read offers Retry', () => assert.ok(retry, 'no Retry button'));
+    await React.act(async () => retry?.click());
+    await settle();
+    check('the read that worked closes a prompt with nothing waiting', () => assert.equal(closed, 1));
+    check('Retry read the requests again', () => assert.equal(offline.calls.pending, 2));
+    await failedRead.unmount();
   }
 
   // ── 2. React Native ─────────────────────────────────────────────
@@ -234,10 +280,17 @@ async function mount(element) {
     ['sent and confirmed', { ...request, status: 'APPROVED', submit: { hash: sentHash, status: 'SUCCESS' } }, true],
     ['sent, not yet confirmed', { ...request, status: 'APPROVED', submit: { hash: sentHash, status: 'PENDING' } }, false],
     ['signed for the app to send', { ...request, status: 'APPROVED', signedXdr: 'AAAA' }, false],
+    // Sent and unconfirmed, then the chain answers: the prompt reads it again and closes once it is confirmed.
+    [
+      'sent, then confirmed on a re-read',
+      { ...request, status: 'APPROVED', submit: { hash: sentHash, status: 'PENDING' } },
+      false,
+      { ...request, status: 'APPROVED', submit: { hash: sentHash, status: 'SUCCESS' } },
+    ],
   ];
   for (const platform of ['web', 'react-native']) {
     console.log(`\n── 3. ${platform} auto-close ─────────────────────────────`);
-    for (const [name, resolved, closes] of outcomes) {
+    for (const [name, resolved, closes, confirmedLater] of outcomes) {
       const client = fakeClient();
       let closed = 0;
       const onClose = () => closed++;
@@ -260,7 +313,6 @@ async function mount(element) {
         const context = { getClient: () => client, styles: {}, cosign: client.getCosignState() };
         ({ CosignModal } = loader({
           'react-native': reactNative,
-          'react-native-svg': reactNativeSvg,
           'react-native-svg': reactNativeSvg,
           '../../context': { usePollar: () => context },
           './context': { usePollar: () => context },
@@ -286,6 +338,12 @@ async function mount(element) {
       await wait(50);
       check(`${name}: shows no countdown`, () => assert.doesNotMatch(view.container.textContent, /Closing in/));
       check(closes ? `${name}: closes at once` : `${name}: stays up`, () => assert.equal(closed, closes ? 1 : 0));
+      if (confirmedLater) {
+        client.confirmed = confirmedLater;
+        await wait(3_800);
+        check(`${name}: reads the request again`, () => assert.ok(client.calls.get >= 1));
+        check(`${name}: closes once confirmed`, () => assert.equal(closed, 1));
+      }
       await view.unmount();
     }
   }
@@ -496,6 +554,116 @@ async function mount(element) {
     await React.act(() => new Promise((resolve) => setTimeout(resolve, 3_300)));
     check('it stops reading once the device is in', () => assert.equal(deviceReads, readsAfterAdded));
     await view.unmount();
+  }
+
+  // -- 6. Recovery: a devices answer without its list --
+  // Such an answer does not say whether this device is one of the wallet's, so
+  // it is a failed read: the modal neither crashes nor sends the user to recover.
+  console.log('\n-- 6. web RecoveryModal, a devices answer without its list --');
+  {
+    const client = {
+      onAuthStateChange: () => () => undefined,
+      cosign: {
+        publicKeyHex: async () => '03' + 'cd'.repeat(32),
+        devices: async () => ({ subOrgId: 'sub-1', endUserId: 'tk-user', custody: 'COSIGNED', quorumState: 'VERIFIED' }),
+        recovery: {
+          passkeyAvailable: false,
+          status: async () => ({
+            required: true,
+            configured: true,
+            subOrgId: 'sub-1',
+            endUserId: 'tk-user',
+            walletId: 'w-1',
+            authProxyConfigId: 'cfg',
+            email: { address: null, verified: false },
+            passkeys: [],
+            devices: [],
+          }),
+        },
+      },
+    };
+    const context = { getClient: () => client, styles: {}, refreshRecovery: () => undefined, appConfig: {} };
+    const { RecoveryModal } = loader({
+      '../../context': { usePollar: () => context },
+      './context': { usePollar: () => context },
+      '../commons': { PollarModalFooter: () => null },
+    })('packages/react/src/components/recovery-modal/RecoveryModal.tsx');
+    const view = await mount(React.createElement(RecoveryModal, { onClose: () => undefined }));
+    await settle();
+    check('the modal stays up and says the read failed', () =>
+      assert.match(view.container.textContent, /Wallet recovery.*The signing service didn't answer/),
+    );
+    check('it does not say the device is not part of the wallet', () =>
+      assert.doesNotMatch(view.container.textContent, /isn't part of your wallet yet/),
+    );
+    await view.unmount();
+  }
+
+  // -- 7. A failure the server put into words --
+  // An API error's message is its code: the sentence is in the body the server answered with.
+  console.log("\n-- 7. web, a refusal with the server's sentence --");
+  {
+    const client = fakeClient();
+    let approvals = 0;
+    client.cosign.approve = async () => {
+      approvals++;
+      throw new core.PollarApiError('SDK_COSIGN_NEVER_HEARD_OF', { message: 'This request was replaced by a newer one.' });
+    };
+    const context = { getClient: () => client, isAuthenticated: true, styles: {} };
+    const { CosignModal } = loader({
+      '../../context': { usePollar: () => context },
+      './context': { usePollar: () => context },
+      '../commons': { CopyButton: () => null, cropAddress: (s) => s, PollarModalFooter: () => null },
+    })('packages/react/src/components/cosign-modal/CosignModal.tsx');
+    await React.act(async () => client.arrive(request));
+    const view = await mount(React.createElement(CosignModal, { onClose: () => undefined }));
+    await settle();
+    const approve = [...view.container.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Approve');
+    await React.act(async () => approve?.click());
+    await settle();
+    check('the approval was asked for once', () => assert.equal(approvals, 1));
+    check('the co-sign prompt shows the sentence of a refused approval', () =>
+      assert.match(view.container.textContent, /This request was replaced by a newer one\./),
+    );
+    check('and not its code', () => assert.doesNotMatch(view.container.textContent, /SDK_COSIGN_NEVER_HEARD_OF/));
+    await view.unmount();
+
+    const recoveryClient = {
+      onAuthStateChange: () => () => undefined,
+      cosign: {
+        publicKeyHex: async () => '03' + 'cd'.repeat(32),
+        devices: async () => {
+          throw new core.PollarApiError('SDK_RECOVERY_NEVER_HEARD_OF', { message: 'Recovery is paused for this app.' });
+        },
+        recovery: {
+          passkeyAvailable: false,
+          status: async () => ({
+            required: true,
+            configured: true,
+            subOrgId: 'sub-1',
+            endUserId: 'tk-user',
+            walletId: 'w-1',
+            authProxyConfigId: 'cfg',
+            email: { address: null, verified: false },
+            passkeys: [],
+            devices: [],
+          }),
+        },
+      },
+    };
+    const recoveryContext = { getClient: () => recoveryClient, styles: {}, refreshRecovery: () => undefined, appConfig: {} };
+    const { RecoveryModal } = loader({
+      '../../context': { usePollar: () => recoveryContext },
+      './context': { usePollar: () => recoveryContext },
+      '../commons': { PollarModalFooter: () => null },
+    })('packages/react/src/components/recovery-modal/RecoveryModal.tsx');
+    const recovery = await mount(React.createElement(RecoveryModal, { onClose: () => undefined }));
+    await settle();
+    check('the recovery modal shows the sentence of a failed read', () =>
+      assert.match(recovery.container.textContent, /Wallet recovery.*Recovery is paused for this app\./),
+    );
+    check('and not its code', () => assert.doesNotMatch(recovery.container.textContent, /SDK_RECOVERY_NEVER_HEARD_OF/));
+    await recovery.unmount();
   }
 
   console.log(`\n${passed} pass, ${failed} fail`);

@@ -1,5 +1,6 @@
 'use client';
 
+import { EVM_CHAIN_INFO, type EvmChain, isEvmChain } from '@pollar/core';
 import { fromBaseUnits, toBaseUnits, WalletBalanceRecord, WalletChain } from '@pollar/core';
 import { useEffect, useRef, useState } from 'react';
 import { usePollar } from '../../context';
@@ -9,14 +10,16 @@ import { useChains } from '../../useChains';
 import { byCode, oneOf, seededAmount, useSuccessReport } from '../../modal-options';
 import { resolveChain } from '../ChainSelect';
 import { explorerTxUrl } from '../commons';
+import { parseSendAmount } from './send-amount';
 import '../shared.css';
 import '../transaction-modal/TransactionModal.css';
+import { txHoldsModal, txInProgress } from '../transaction-modal/TxStatusView';
 import './SendModal.css';
 import { SEND_COPY } from './send-copy';
 import { SendModalTemplate, type SendMemoType } from './SendModalTemplate';
 import { modalChrome } from '../modal-theme';
 import { PollarOverlay } from '../PollarOverlay';
-import { useDeclineOnClose, useInlineConfirmation } from '../../useInlineConfirmation';
+import { confirmedByClick, useDeclineOnClose, useInlineConfirmation } from '../../useInlineConfirmation';
 
 /** Where the send modal opens: a starting point the user can change. An option the wallet cannot use is left out. */
 export interface SendModalOptions {
@@ -48,6 +51,12 @@ function solanaMaxAfterFee(available: string): string {
   return fromBaseUnits((lamports > 0n ? lamports : 0n).toString(), 9);
 }
 
+/** The most a native EVM send can move out of `available` once its own gas is left behind. On Arc that token is USDC. */
+function evmMaxAfterFee(chain: EvmChain, available: string): string {
+  const wei = BigInt(toBaseUnits(available, 18)) - EVM_CHAIN_INFO[chain].sendReserveWei;
+  return fromBaseUnits((wei > 0n ? wei : 0n).toString(), 18);
+}
+
 /** A Stellar memo as the build endpoint takes it, undefined when the field is
  *  empty, or an error string the form shows. Text is capped at 28 BYTES on-chain
  *  (a multibyte character counts more than once); an ID is an unsigned 64-bit
@@ -75,9 +84,9 @@ const MIN_STARTING_BALANCE_XLM = 1;
 function assetParam(record: WalletBalanceRecord) {
   if (record.type === 'native') return { type: 'native' as const };
   if (record.type === 'credit_alphanum4') {
-    return { type: 'credit_alphanum4' as const, code: record.code, issuer: record.issuer! };
+    return { type: 'credit_alphanum4' as const, code: record.code, issuer: record.issuer ?? '' };
   }
-  return { type: 'credit_alphanum12' as const, code: record.code, issuer: record.issuer! };
+  return { type: 'credit_alphanum12' as const, code: record.code, issuer: record.issuer ?? '' };
 }
 
 export function SendModal({ onClose, initial }: SendModalProps) {
@@ -115,11 +124,9 @@ export function SendModal({ onClose, initial }: SendModalProps) {
   );
   // The asset option, used on the first pick only: a network the user switches to starts on its first asset.
   const assetSeed = useRef(initial?.asset);
-  const [selectedAsset, setSelectedAsset] = useState<WalletBalanceRecord | null>(null);
+  const [pickedAsset, setSelectedAsset] = useState<WalletBalanceRecord | null>(null);
   const [showXdr, setShowXdr] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [formError, setFormError] = useState('');
-  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const { chains } = useChains();
   const [selectedChain, setSelectedChain] = useState<WalletChain | null>(null);
@@ -130,40 +137,50 @@ export function SendModal({ onClose, initial }: SendModalProps) {
   }, [chains, selectedChain, initial?.chain]);
 
   const canSendOnChain =
-    selectedChain === 'STELLAR' || selectedChain === 'SOLANA' || selectedChain === 'POLYGON' || selectedChain === 'HEDERA';
+    selectedChain === 'STELLAR' || selectedChain === 'SOLANA' || selectedChain === 'HEDERA' || isEvmChain(selectedChain);
   // A Stellar account still being created cannot source a payment: every
   // operation would come back `op_no_source_account`. The server refuses these
   // with SDK_WALLET_NOT_READY anyway - saying so here turns that into something
   // the user can act on (wait) instead of a failed transaction.
   const notReadyReason = walletNotReadyReason(wallet, selectedChain, language);
-  // Solana, Polygon and Hedera amounts are integer base units (lamports / wei /
+  // The app funds the wallet from its own server and nothing tells this client when: opening the modal asks again.
+  useEffect(() => {
+    if (wallet?.unfunded) void getClient().refreshWalletState();
+    // Once per open: the answer updates the session, and with it `wallet`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Solana, EVM and Hedera amounts are integer base units (lamports / wei /
   // tinybars / token units), not decimals.
-  const isBaseUnitChain = selectedChain === 'SOLANA' || selectedChain === 'POLYGON' || selectedChain === 'HEDERA';
-  // Native SOL has 9 decimals, native POL 18, HBAR 8.
-  const nativeDecimals = selectedChain === 'POLYGON' ? 18 : selectedChain === 'HEDERA' ? 8 : 9;
+  const isBaseUnitChain = selectedChain === 'SOLANA' || selectedChain === 'HEDERA' || isEvmChain(selectedChain);
+  // Native SOL has 9 decimals, HBAR 8, an EVM chain's native token 18.
+  const nativeDecimals = isEvmChain(selectedChain) ? 18 : selectedChain === 'HEDERA' ? 8 : 9;
 
   useEffect(() => {
     void refreshWalletBalance();
   }, [refreshWalletBalance]);
 
-  useEffect(
-    () => () => {
-      if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
-    },
-    [],
-  );
-
   const balanceData = walletBalance.step === 'loaded' ? walletBalance.data : null;
   // Only the picked network's assets. The backend returns every chain in one
   // payload, so this is a local filter - switching networks costs no request.
   const allAssets = (balanceData?.balances ?? []).filter((b) => resolveChain(b.chain) === selectedChain);
-  // App assets first, then native XLM (always, even at 0, so the user knows to
-  // fund) and any other non-app asset the wallet actually holds.
+  // App assets first, then the chain's native asset (always, even at 0, so the
+  // user knows to fund) and any other non-app asset the wallet actually holds.
   const sortedAssets = [
     ...allAssets.filter((b) => b.enabledInApp),
     // An unreadable balance (null) is not a positive one, so it stays out.
     ...allAssets.filter((b) => !b.enabledInApp && (b.type === 'native' || parseFloat(b.balance ?? '0') > 0)),
   ];
+
+  // The pick names an asset; its record is the one the latest balance read holds, so "Available" and Max
+  // never come from the read that was current when the user picked.
+  const selectedAsset = pickedAsset
+    ? (sortedAssets.find(
+        (a) =>
+          resolveChain(a.chain) === resolveChain(pickedAsset.chain) &&
+          a.code === pickedAsset.code &&
+          a.issuer === pickedAsset.issuer,
+      ) ?? pickedAsset)
+    : null;
 
   // Auto-select the first asset once balances load (no "Select asset" step).
   // Switching networks strands the previous chain's asset, so it is dropped and
@@ -190,42 +207,24 @@ export function SendModal({ onClose, initial }: SendModalProps) {
       : network === 'testnet'
         ? 'testnet'
         : 'public';
-  // Each chain has its own explorer, and its own way of saying "testnet".
-  const explorerUrl = !hash
-    ? null
-    : selectedChain === 'SOLANA'
-      ? `https://explorer.solana.com/tx/${hash}${explorerNetwork === 'testnet' ? '?cluster=devnet' : ''}`
-      : selectedChain === 'POLYGON'
-        ? `https://${explorerNetwork === 'testnet' ? 'amoy.' : ''}polygonscan.com/tx/${hash}`
-        : selectedChain === 'HEDERA'
-          ? explorerTxUrl('HEDERA', hash, explorerNetwork === 'testnet' ? 'testnet' : 'mainnet')
-          : `https://stellar.expert/explorer/${explorerNetwork}/tx/${hash}`;
-
-  const IN_FLIGHT_STEPS = [
-    'building',
-    'signing',
-    'submitting',
-    'submitted',
-    'signing-submitting',
-    'building-signing-submitting',
-  ] as const;
-  // A transaction past its confirmation window is read on in the background: the modal can close meanwhile.
-  const isInProgress =
-    (IN_FLIGHT_STEPS as readonly string[]).includes(transaction.step) &&
-    !(transaction.step === 'submitted' && transaction.slow);
+  const explorerUrl = hash
+    ? explorerTxUrl(selectedChain ?? 'STELLAR', hash, explorerNetwork === 'testnet' ? 'testnet' : 'mainnet')
+    : null;
+  const isInProgress = txHoldsModal(transaction);
+  const inFlight = txInProgress(transaction);
   const showBack =
     step === 'create-account' ||
     (step === 'tx' && (transaction.step === 'error' || transaction.step === 'success') && !isInProgress);
 
   const txTitle = createsAccount
-    ? isInProgress
+    ? inFlight
       ? copy.tx.creatingAccount
       : transaction.step === 'success'
         ? copy.tx.accountCreated
         : transaction.step === 'error'
           ? copy.tx.createAccountFailed
           : copy.tx.confirmCreateAccount
-    : isInProgress
+    : inFlight
       ? copy.tx.sending
       : transaction.step === 'success'
         ? copy.tx.sent
@@ -256,14 +255,14 @@ export function SendModal({ onClose, initial }: SendModalProps) {
       setFormError(copy.errors.selectAsset);
       return;
     }
-    const parsed = parseFloat(amount);
-    if (!amount || isNaN(parsed) || parsed <= 0) {
+    const parsed = parseSendAmount(amount);
+    if (isNaN(parsed) || parsed <= 0) {
       setFormError(copy.errors.invalidAmount);
       return;
     }
     // A null `available` means the chain could not be read, so it floors to 0 and
     // blocks the send: never let an unreadable balance pass as "enough".
-    if (parsed > parseFloat(selectedAsset.available ?? '0')) {
+    if (!(parsed <= parseSendAmount(selectedAsset.available ?? '0'))) {
       setFormError(copy.errors.insufficientBalance);
       return;
     }
@@ -280,7 +279,7 @@ export function SendModal({ onClose, initial }: SendModalProps) {
     // A non-native asset needs BOTH its on-chain id (the SPL mint or ERC-20
     // contract, carried in `issuer`) and its own `decimals`, and neither has a
     // safe default: without the id the payload below drops to a native transfer,
-    // so a USDC send would move SOL or POL instead, and the native fallback would
+    // so a USDC send would move the native coin instead, and the native fallback would
     // multiply a 6-decimal token by 1000 or more. The backend always sends both,
     // so this only fires on malformed data - but it fails the send rather than
     // sending the wrong thing.
@@ -290,7 +289,7 @@ export function SendModal({ onClose, initial }: SendModalProps) {
       return;
     }
 
-    // Solana and Polygon take integer base units while the form (like the balance
+    // Every chain but Stellar takes integer base units while the form (like the balance
     // above it) is in decimals, so convert before sending - with the asset's own
     // decimals, and via strings so an 18-decimal amount is not rounded by a float.
     // The fallback is the native coin's decimals, reached only on the native row
@@ -321,7 +320,7 @@ export function SendModal({ onClose, initial }: SendModalProps) {
     setCreatesAccount(false);
     setStep('tx');
 
-    if (selectedChain === 'SOLANA' || selectedChain === 'POLYGON' || selectedChain === 'HEDERA') {
+    if (selectedChain === 'SOLANA' || selectedChain === 'HEDERA' || isEvmChain(selectedChain)) {
       await track(
         sendPayment({
           chain: selectedChain,
@@ -344,7 +343,7 @@ export function SendModal({ onClose, initial }: SendModalProps) {
 
   async function handleCreateAccount() {
     const parsedMemo = parseMemo(memoType, memo, copy.errors);
-    if (typeof parsedMemo === 'string' || parseFloat(amount) < MIN_STARTING_BALANCE_XLM) return;
+    if (typeof parsedMemo === 'string' || !(parseSendAmount(amount) >= MIN_STARTING_BALANCE_XLM)) return;
     setCreatesAccount(true);
     setStep('tx');
     await buildTx(
@@ -354,9 +353,13 @@ export function SendModal({ onClose, initial }: SendModalProps) {
     );
   }
 
+  function signAndSend(unsignedXdr: string | undefined) {
+    return track(confirmedByClick(getClient(), unsignedXdr, () => signAndSubmitTx(unsignedXdr)));
+  }
+
   function handleSignAndSend() {
     if (transaction.step === 'built') {
-      void track(signAndSubmitTx(transaction.buildData.unsignedXdr));
+      void signAndSend(transaction.buildData.unsignedXdr);
     }
   }
 
@@ -364,6 +367,13 @@ export function SendModal({ onClose, initial }: SendModalProps) {
     if (selectedAsset?.available !== null && selectedAsset?.available !== undefined) {
       const paysOwnSolFee = selectedChain === 'SOLANA' && selectedAsset.type === 'native' && selectedAsset.sponsored !== true;
       let max = selectedAsset.available;
+      if (isEvmChain(selectedChain) && selectedAsset.type === 'native') {
+        try {
+          max = evmMaxAfterFee(selectedChain, selectedAsset.available);
+        } catch {
+          // Not a readable amount: the submit check reports it.
+        }
+      }
       if (paysOwnSolFee) {
         try {
           max = solanaMaxAfterFee(selectedAsset.available);
@@ -395,21 +405,9 @@ export function SendModal({ onClose, initial }: SendModalProps) {
     }
   }
 
-  function handleCopyHash() {
-    if (!hash) return;
-    navigator.clipboard.writeText(hash).then(() => {
-      setCopied(true);
-      if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => {
-        copyTimerRef.current = null;
-        setCopied(false);
-      }, 2000);
-    });
-  }
-
   async function handleRetry() {
     if (transaction.step === 'error' && transaction.buildData) {
-      await track(signAndSubmitTx(transaction.buildData.unsignedXdr));
+      await signAndSend(transaction.buildData.unsignedXdr);
     }
   }
 
@@ -422,7 +420,6 @@ export function SendModal({ onClose, initial }: SendModalProps) {
     setStep('form');
     setCreatesAccount(false);
     setShowXdr(false);
-    setCopied(false);
   }
 
   return (
@@ -449,7 +446,6 @@ export function SendModal({ onClose, initial }: SendModalProps) {
         onCreateAccount={() => void handleCreateAccount()}
         transaction={transaction}
         showXdr={showXdr}
-        copied={copied}
         explorerUrl={explorerUrl}
         walletType={walletType}
         showBack={showBack}
@@ -469,7 +465,6 @@ export function SendModal({ onClose, initial }: SendModalProps) {
         onSubmit={() => void handleSubmit()}
         onSignAndSend={handleSignAndSend}
         onToggleXdr={() => setShowXdr((v) => !v)}
-        onCopyHash={handleCopyHash}
         onRetry={() => void handleRetry()}
         onDone={onClose}
         language={language}

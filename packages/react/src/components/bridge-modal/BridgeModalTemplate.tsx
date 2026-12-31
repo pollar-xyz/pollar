@@ -1,8 +1,17 @@
 'use client';
 
-import type { BridgeChain, BridgeQuote, BridgeTransfer, PendingConfirmation, PollarLanguage } from '@pollar/core';
+import {
+  EVM_CHAIN_INFO,
+  type BridgeChain,
+  type BridgeQuote,
+  type BridgeTransfer,
+  type PendingConfirmation,
+  type PollarLanguage,
+  type StellarNetwork,
+} from '@pollar/core';
+import { useId } from 'react';
 import { useInheritedLanguage } from '../../language-context';
-import { PollarModalFooter } from '../commons';
+import { explorerTxUrl, PollarModalFooter } from '../commons';
 import { InlineConfirm } from '../confirm-modal/InlineConfirm';
 import { OutcomeIcon, TitleMark } from '../signing-marks';
 import { TxReview } from '../tx-review/TxReview';
@@ -11,18 +20,15 @@ import type { TxReviewData } from '../tx-review/tx-review-model';
 import { PollarSelect } from '../PollarSelect';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
 import { BRIDGE_COPY } from './bridge-copy';
+import { dialogProps } from '../dialog-props';
 
 export const BRIDGE_CHAIN_LABEL: Record<BridgeChain, string> = {
   STELLAR: 'Stellar',
   SOLANA: 'Solana',
-  POLYGON: 'Polygon',
-};
-
-/** Mainnet explorers: the bridge runs on mainnet only. */
-const EXPLORER: Record<BridgeChain, (hash: string) => string> = {
-  STELLAR: (hash) => `https://stellar.expert/explorer/public/tx/${hash}`,
-  SOLANA: (hash) => `https://solscan.io/tx/${hash}`,
-  POLYGON: (hash) => `https://polygonscan.com/tx/${hash}`,
+  POLYGON: EVM_CHAIN_INFO.POLYGON.label,
+  ARBITRUM: EVM_CHAIN_INFO.ARBITRUM.label,
+  BASE: EVM_CHAIN_INFO.BASE.label,
+  ARC: EVM_CHAIN_INFO.ARC.label,
 };
 
 export type BridgeModalStep = 'loading' | 'unavailable' | 'form' | 'transfer';
@@ -53,6 +59,8 @@ export interface BridgeModalTemplateProps {
   submitting: boolean;
   onSubmit: () => void;
   transfer: BridgeTransfer | null;
+  /** The app's network, for the explorer links; mainnet when omitted. */
+  network?: StellarNetwork | undefined;
   signing: boolean;
   onAuthorize: () => void;
   onApprove: () => void;
@@ -128,6 +136,7 @@ export function BridgeModalTemplate(props: BridgeModalTemplateProps) {
   const cssVars = buildModalCssVars(props.theme, props.accentColor, props.styleOverrides);
   const { transfer, quote } = props;
   const reviewCopy = TX_REVIEW_COPY[language];
+  const amountId = useId();
   // The transfer as every transaction modal draws it: USDC leaving one wallet for the user's own on the other chain,
   // with each chain's transaction in the details.
   const transferReview: TxReviewData | null = transfer
@@ -142,7 +151,7 @@ export function BridgeModalTemplate(props: BridgeModalTemplateProps) {
                 {
                   label: fill(copy.viewBurn, { chain: BRIDGE_CHAIN_LABEL[transfer.fromChain] }),
                   value: `${transfer.burnTxHash.slice(0, 8)}…${transfer.burnTxHash.slice(-6)}`,
-                  href: EXPLORER[transfer.fromChain](transfer.burnTxHash),
+                  href: explorerTxUrl(transfer.fromChain, transfer.burnTxHash, props.network ?? 'mainnet'),
                   copyValue: transfer.burnTxHash,
                 },
               ]
@@ -152,7 +161,7 @@ export function BridgeModalTemplate(props: BridgeModalTemplateProps) {
                 {
                   label: fill(copy.viewMint, { chain: BRIDGE_CHAIN_LABEL[transfer.toChain] }),
                   value: `${transfer.mintTxHash.slice(0, 8)}…${transfer.mintTxHash.slice(-6)}`,
-                  href: EXPLORER[transfer.toChain](transfer.mintTxHash),
+                  href: explorerTxUrl(transfer.toChain, transfer.mintTxHash, props.network ?? 'mainnet'),
                   copyValue: transfer.mintTxHash,
                 },
               ]
@@ -173,6 +182,7 @@ export function BridgeModalTemplate(props: BridgeModalTemplateProps) {
   return (
     <div
       className="pollar-modal-card pollar-bridge-modal"
+      {...dialogProps(inTransfer && transferReview ? transferReview.title : copy.title)}
       data-theme={props.theme}
       style={cssVars}
       onClick={(event) => event.stopPropagation()}
@@ -225,9 +235,12 @@ export function BridgeModalTemplate(props: BridgeModalTemplateProps) {
             />
           </div>
 
-          <label className="pollar-bridge-field">
+          {/* Not one <label> around the row: its first control is Max, which a click on the text would press. */}
+          <div className="pollar-bridge-field">
             <span className="pollar-bridge-label-row">
-              <span className="pollar-bridge-label">{copy.amount}</span>
+              <label className="pollar-bridge-label" htmlFor={amountId}>
+                {copy.amount}
+              </label>
               <span className="pollar-bridge-balance">
                 {copy.balance} {props.balance ?? '—'}
                 {props.balance !== null && (
@@ -238,6 +251,7 @@ export function BridgeModalTemplate(props: BridgeModalTemplateProps) {
               </span>
             </span>
             <input
+              id={amountId}
               className="pollar-input"
               type="text"
               inputMode="decimal"
@@ -246,7 +260,7 @@ export function BridgeModalTemplate(props: BridgeModalTemplateProps) {
               disabled={props.submitting}
               onChange={(event) => props.onAmountChange(event.target.value)}
             />
-          </label>
+          </div>
 
           {props.quoting && <div className="pollar-bridge-note">{copy.quoting}</div>}
           {quote && !props.quoting && (

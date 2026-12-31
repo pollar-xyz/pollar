@@ -2,17 +2,27 @@
 
 import { CHAIN_LOGOS } from '../constants';
 import { AssetLogo } from './tx-review/TxReview';
+import type { TxParty } from './tx-review/tx-review-model';
 
 /**
  * The logo next to the title: the asset the action moves with its chain in the
- * corner, or the chain alone when it moves no asset.
+ * corner, or the chain alone when it moves no asset. `party` is the end of a
+ * transaction the asset comes from (see `AssetLogo`).
  */
-export function TitleMark({ chain, asset }: { chain: string | undefined; asset?: string | undefined }) {
+export function TitleMark({
+  chain,
+  asset,
+  party,
+}: {
+  chain: string | undefined;
+  asset?: string | undefined;
+  party?: TxParty | undefined;
+}) {
   const src = chain ? CHAIN_LOGOS[chain as keyof typeof CHAIN_LOGOS] : undefined;
   if (!asset) return src ? <img className="pollar-cosign-chain" src={src} alt="" aria-hidden /> : null;
   return (
     <span className="pollar-cosign-mark" aria-hidden>
-      <AssetLogo key={asset} asset={asset} small />
+      <AssetLogo key={`${asset}:${party?.assetId}`} asset={asset} party={party} small />
       {src && <img className="pollar-cosign-mark-chain" src={src} alt="" />}
     </span>
   );

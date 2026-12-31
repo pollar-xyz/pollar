@@ -15,11 +15,11 @@ export default function Root({ children }: { children: React.ReactNode }) {
 }
 ```
 
-| Prop        | Type                                 | Notes                                                                                                                                                                                 |
-| ----------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `client`    | `PollarClient \| PollarClientConfig` | Required. **Locked at first render**, swapping it after mount is ignored                                                                                                              |
-| `appConfig` | `PollarConfig`                       | Local override of the remote `/applications/config` fetch. Its **presence** is the opt-out switch: pass it, even as `{}`, and the remote fetch is skipped. Can be swapped after mount |
-| `adapters`  | `PollarAdapters`                     | Named set of `PollarAdapter` objects for app-specific flows (escrow, and so on)                                                                                                       |
+| Prop        | Type                                 | Notes                                                                                                                                                                                                                     |
+| ----------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `client`    | `PollarClient \| PollarClientConfig` | Required. **Locked at first render**, swapping it after mount is ignored                                                                                                                                                  |
+| `appConfig` | `PollarConfig`                       | Local override of the remote `/applications/config` fetch. Its **presence** is the opt-out switch: pass it and the remote fetch is skipped; `application` (name, network, chains) is required. Can be swapped after mount |
+| `adapters`  | `PollarAdapters`                     | Named set of `PollarAdapter` objects for app-specific flows (escrow, and so on)                                                                                                                                           |
 
 `PollarProvider` already carries `'use client'`. Components calling `usePollar()` need their own
 `'use client'` because they use hooks, which is a React rule and not a Pollar one. Server-side the SDK
@@ -73,7 +73,9 @@ after narrowing on `step`, there is no `walletBalance.balance`:
 
 ```tsx
 const usdc =
-  walletBalance.step === 'loaded' ? (walletBalance.data.balances.find((b) => b.code === 'USDC')?.balance ?? null) : null; // null = not loaded or unreadable, never render it as 0
+  walletBalance.step === 'loaded'
+    ? (walletBalance.data.balances.find((b) => (b.chain ?? 'STELLAR') === 'STELLAR' && b.code === 'USDC')?.balance ?? null)
+    : null; // null = not loaded or unreadable, never render it as 0
 ```
 
 Custody is derived from the wallet, not a separate field:
@@ -101,7 +103,7 @@ export function Header() {
 for send, receive, copy, balance, history, ramp, KYC, distribution rules, sessions, sign out, plus a
 "Create account" action when an external wallet has no on-chain account yet.
 
-The rest: `<SendModal>`, `<ReceiveModal>`, `<SwapModal>`, `<EarnModal>`, `<TxHistoryModal>`,
+The rest: `<SendModal>`, `<ReceiveModal>`, `<SwapModal>`, `<EarnModal>`,
 `<WalletBalanceModal>`, `<EnabledAssetsModal>`, `<SessionsModal>`, `<DistributionRulesModal>`,
 `<KycModal>`, `<RampWidget>`, and the requirement steps `<RequirementFormModal>`, `<RegistryCheckModal>`
 and `<ProviderRegistrationModal>`. `<RampWidget>` runs a ramp on the v3 API: it lists routes, quotes
@@ -117,8 +119,9 @@ configured chain and show a network picker; a single-chain app gets no picker.
 
 To keep the data wiring but replace the chrome, use the `Template` companion of any modal
 (`<SendModalTemplate>`, `<LoginModalTemplate>`, and so on). `<TxHistoryModal>` and `<TransactionModal>`
-are not exported as wrappers, only as templates. The wallet-balance, enabled-assets, send, and receive
-templates each need `chains`, `selectedChain`, and `onSelectChain`.
+are not exported as wrappers, only as templates. The enabled-assets and history templates require `chains`,
+`selectedChain` and `onSelectChain`; the wallet-balance, send and receive templates require `selectedChain`
+and take `chains` and `onSelectChain` as optional (pass both to show the network picker).
 
 ## Multichain UI
 

@@ -155,12 +155,12 @@ export interface WalletAdapter {
    * `client.stellar.sep53` ownership-proof flow for external wallets.
    */
   signStellarMessage?(message: string, options?: SignMessageOptions): Promise<SignMessageResponse>;
-  // --- Solana signing (SIWS login + phase-2 transfers) -----------------------
+  // --- Solana signing (SIWS login + transfers) --------------------------------
   /** SIWS: sign the server-issued Sign In With Solana input. Solana adapters only. */
   signIn?(input: SolanaSignInInput): Promise<SolanaSignInOutput>;
   /** Raw message signature - the SIWS fallback for wallets without `solana:signIn`. */
   signMessage?(message: Uint8Array): Promise<SolanaSignMessageResponse>;
-  /** Sign a serialized Solana transaction (phase 2: sponsored external transfers). */
+  /** Sign a serialized Solana transaction and return it signed. */
   signSolanaTransaction?(transaction: Uint8Array, chain?: string): Promise<Uint8Array>;
 }
 

@@ -2,6 +2,7 @@
 
 import { hederaEvmAddress, WalletChain } from '@pollar/core';
 import { useEffect, useRef, useState } from 'react';
+import { writeClipboard } from '../../clipboard';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
 import { walletNotReadyReason } from '../../lib/wallet-provisioning';
@@ -25,7 +26,7 @@ interface ReceiveModalProps {
 }
 
 export function ReceiveModal({ onClose, initial }: ReceiveModalProps) {
-  const { wallet, wallets, styles, recoveryLocked, openRecoveryModal } = usePollar();
+  const { wallet, wallets, styles, recoveryLocked, openRecoveryModal, passkeyOnlySignIn, openSignInMethodsModal } = usePollar();
   const { theme, accentColor, styleOverrides, overlayStyle } = modalChrome(styles);
   const language = useModalLanguage();
   const [copied, setCopied] = useState(false);
@@ -55,16 +56,20 @@ export function ReceiveModal({ onClose, initial }: ReceiveModalProps) {
   );
 
   function copyAndTick(text: string, setTick: (value: boolean) => void) {
-    navigator.clipboard.writeText(text).then(() => {
-      setCopied(false);
-      setEvmCopied(false);
-      setTick(true);
-      if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => {
-        copyTimerRef.current = null;
-        setTick(false);
-      }, 2000);
-    });
+    // A refused write (no permission, an unfocused document) shows no tick and rejects nothing.
+    writeClipboard(text).then(
+      () => {
+        setCopied(false);
+        setEvmCopied(false);
+        setTick(true);
+        if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = setTimeout(() => {
+          copyTimerRef.current = null;
+          setTick(false);
+        }, 2000);
+      },
+      () => {},
+    );
   }
 
   function handleCopy() {
@@ -96,6 +101,11 @@ export function ReceiveModal({ onClose, initial }: ReceiveModalProps) {
         onSetupRecovery={() => {
           onClose();
           openRecoveryModal();
+        }}
+        signInLocked={passkeyOnlySignIn}
+        onAddSignIn={() => {
+          onClose();
+          openSignInMethodsModal();
         }}
         copied={copied}
         onCopy={handleCopy}

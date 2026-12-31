@@ -1,8 +1,9 @@
+import { EVM_CHAIN_INFO, type EvmChain } from '../lib/evm-chains';
 import { keccak_256 } from '@noble/hashes/sha3';
 import { hexToBytes, bytesToHex } from './encoding';
 
 /**
- * The device's own reading of a Polygon co-sign request: the unsigned EIP-1559
+ * The device's own reading of an EVM co-sign request: the unsigned EIP-1559
  * transaction decoded by hand (RLP, no EVM library), and the call it makes
  * recognized against the few the platform ever asks a co-signed wallet to sign.
  * A shape this reader does not know is "not recognized", never guessed, and is
@@ -109,7 +110,7 @@ export function decodeUnsignedEip1559(hex: string): UnsignedEip1559 {
   };
 }
 
-/** The calls a co-signed Polygon wallet is ever asked to make, by 4-byte selector. */
+/** The calls a co-signed EVM wallet is ever asked to make, by 4-byte selector. */
 const KNOWN_SELECTORS: Record<string, { kind: EvmCallKind; minArgsWords: number }> = {
   // ERC-20 transfer(address,uint256)
   '0xa9059cbb': { kind: 'erc20_transfer', minArgsWords: 2 },
@@ -137,8 +138,8 @@ export type EvmCallRecognition = { ok: true; kind: EvmCallKind } | { ok: false; 
 export function recognizeEvmCall(tx: Pick<UnsignedEip1559, 'to' | 'value' | 'data'>): EvmCallRecognition {
   if (!tx.to) return { ok: false, reason: 'a contract creation is never asked of a co-signed wallet' };
   if (tx.data === '0x') return { ok: true, kind: 'native_transfer' };
-  // A contract call that also moves POL is not one of the platform's.
-  if (tx.value !== 0n) return { ok: false, reason: 'a contract call that also sends POL is not recognized' };
+  // A contract call that also moves the native token is not one of the platform's.
+  if (tx.value !== 0n) return { ok: false, reason: 'a contract call that also sends the native token is not recognized' };
   const selector = tx.data.slice(0, 10);
   const known = KNOWN_SELECTORS[selector];
   if (!known) return { ok: false, reason: `the call ${selector} is not one this device recognizes` };
@@ -149,9 +150,10 @@ export function recognizeEvmCall(tx: Pick<UnsignedEip1559, 'to' | 'value' | 'dat
   return { ok: true, kind: known.kind };
 }
 
-/** Polygon's chain id for the app's network: mainnet, or Amoy for testnet. */
-export function polygonChainIdFor(networkPassphrase: string): bigint {
-  return networkPassphrase.startsWith('Public Global Stellar Network') ? 137n : 80002n;
+/** The id a transaction of `chain` carries on the app's network. */
+export function evmChainIdFor(chain: EvmChain, networkPassphrase: string): bigint {
+  const { chainId } = EVM_CHAIN_INFO[chain];
+  return BigInt(networkPassphrase.startsWith('Public Global Stellar Network') ? chainId.mainnet : chainId.testnet);
 }
 
 export type EvmRequestCheck =
@@ -159,8 +161,9 @@ export type EvmRequestCheck =
   | { ok: false; reason: string };
 
 /**
- * Check a Polygon request's payload on its own terms: it decodes as an unsigned
- * EIP-1559 transaction for this network's chain, it makes a call this device
+ * Check an EVM request's payload on its own terms: it decodes as an unsigned
+ * EIP-1559 transaction for the request's own chain, its fee stays under that
+ * chain's `maxFeeWei`, it makes a call this device
  * recognizes, and its destination, value and calldata are exactly the ones the
  * request says it carries (`details.to`, `details.value`, `details.data`), so
  * what the user is shown is what gets signed.
@@ -168,9 +171,12 @@ export type EvmRequestCheck =
 export function checkEvmRequest(
   payload: string,
   details: Record<string, unknown> | undefined,
-  expectedChainId: bigint,
+  chain: EvmChain,
+  networkPassphrase: string,
   signWith?: string,
 ): EvmRequestCheck {
+  const expectedChainId = evmChainIdFor(chain, networkPassphrase);
+  const { maxFeeWei: cap } = EVM_CHAIN_INFO[chain];
   let tx: UnsignedEip1559;
   try {
     tx = decodeUnsignedEip1559(payload);
@@ -181,6 +187,10 @@ export function checkEvmRequest(
     return { ok: false, reason: `the transaction is for chain ${tx.chainId}, not ${expectedChainId}` };
   }
   if (tx.accessListLength !== 0) return { ok: false, reason: 'an access list is never part of a platform transaction' };
+  const maxFeeWei = tx.gas * tx.maxFeePerGas;
+  if (maxFeeWei > cap) {
+    return { ok: false, reason: `the fee can reach ${maxFeeWei} wei, above the ${cap} cap` };
+  }
   const recognized =
     tx.data.startsWith(EXECUTE_BATCH_SELECTOR) || details?.calls !== undefined
       ? checkExecuteBatch(tx, details, signWith)
@@ -257,7 +267,7 @@ function statedCalls(value: unknown): EvmBatchCall[] | null {
 
 /**
  * An atomic batch: the wallet calls itself (its delegated code) with
- * `executeBatch`, sends no POL with the call, and the calldata is exactly the
+ * `executeBatch`, sends no native token with the call, and the calldata is exactly the
  * calls the request states (`details.calls`), so the user is shown each call
  * that runs. No call may target the wallet or the delegate, which would reach
  * the account's own entry points around the checks on each call.
@@ -270,7 +280,7 @@ function checkExecuteBatch(
   const wallet = signWith?.toLowerCase();
   if (!wallet || tx.to !== wallet) return { ok: false, reason: 'a batch is a call of the wallet to itself' };
   if (!tx.data.startsWith(EXECUTE_BATCH_SELECTOR)) return { ok: false, reason: 'a self-call that is not executeBatch' };
-  if (tx.value !== 0n) return { ok: false, reason: 'a batch call that also sends POL is not recognized' };
+  if (tx.value !== 0n) return { ok: false, reason: 'a batch call that also sends the native token is not recognized' };
   const calls = statedCalls(details?.calls);
   if (!calls) return { ok: false, reason: 'the request does not state the calls of the batch' };
   if (calls.length === 0 || calls.length > MAX_BATCH_CALLS) {

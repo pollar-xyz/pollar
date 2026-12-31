@@ -60,7 +60,14 @@ export function LoginModal({ onClose, inline = false }: LoginModalProps) {
         getClient().sendEmailCode(pendingEmail.current);
         pendingEmail.current = null;
       }
-      if (next.step === 'error' && next.errorCode === AUTH_ERROR_CODES.EMAIL_CODE_INVALID) {
+      // A code the server refused is of no use in the boxes: wrong, expired, or
+      // the one that locked the address.
+      if (
+        next.step === 'error' &&
+        (next.errorCode === AUTH_ERROR_CODES.EMAIL_CODE_INVALID ||
+          next.errorCode === AUTH_ERROR_CODES.EMAIL_CODE_EXPIRED ||
+          next.code === 'EMAIL_CODE_LOCKED')
+      ) {
         setCodeInputKey((k) => k + 1);
       }
       if (next.step === 'authenticated') {
@@ -85,11 +92,8 @@ export function LoginModal({ onClose, inline = false }: LoginModalProps) {
     };
   }, [getClient]);
 
-  const { logoUrl, emailEnabled, embeddedWallets, smartWallet, providers } = styles;
+  const { logoUrl, emailEnabled, embeddedWallets, passkeyLogin, providers } = styles;
   const { theme, accentColor, styleOverrides, overlayStyle } = modalChrome(styles);
-  // Opt-in: the Smart Wallet (passkey) option only shows when the dashboard
-  // explicitly enables it. Absent -> hidden.
-  const smartWalletEnabled = smartWallet ?? false;
   // The heading is the app's name unless Branding set a custom one. Blank counts
   // as unset, which is what the dashboard sends when the field is cleared.
   const modalTitle = styles.modalTitle?.trim() || config.application?.name || 'Pollar';
@@ -123,12 +127,12 @@ export function LoginModal({ onClose, inline = false }: LoginModalProps) {
     getClient().login({ provider: type } as PollarLoginOptions);
   }
 
-  function handleLoginSmartWallet() {
-    getClient().loginSmartWallet();
+  function handleLoginWithPasskey() {
+    getClient().loginWithPasskey();
   }
 
-  function handleCreateSmartWallet() {
-    getClient().createSmartWallet();
+  function handleSignUpWithPasskey() {
+    getClient().signUpWithPasskey();
   }
 
   function handleVerifyCode(code: string) {
@@ -205,7 +209,7 @@ export function LoginModal({ onClose, inline = false }: LoginModalProps) {
           logoUrl={logoUrl ?? null}
           emailEnabled={!!emailEnabled}
           embeddedWallets={!!embeddedWallets}
-          smartWallet={smartWalletEnabled}
+          passkeyLogin={!!passkeyLogin}
           providers={{
             google: !!providers?.google,
             discord: !!providers?.discord,
@@ -220,8 +224,8 @@ export function LoginModal({ onClose, inline = false }: LoginModalProps) {
           onEmailSubmit={handleEmailSubmit}
           onSocialLogin={handleSocialLogin}
           onWalletConnect={handleWalletConnect}
-          onLoginSmartWallet={handleLoginSmartWallet}
-          onCreateSmartWallet={handleCreateSmartWallet}
+          onLoginWithPasskey={handleLoginWithPasskey}
+          onSignUpWithPasskey={handleSignUpWithPasskey}
           authState={authState}
           codeInputKey={codeInputKey}
           onCodeSubmit={handleVerifyCode}

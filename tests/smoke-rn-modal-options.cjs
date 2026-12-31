@@ -233,7 +233,17 @@ async function unmount() {
       getSwapConfig: async () => ['soroswap', 'aquarius'],
       getSwapQuote: async (params) => {
         stellarQuotes.push(params);
-        return [{ provider: 'aquarius', amountOut: '1' }];
+        return [
+          {
+            provider: 'aquarius',
+            sellAsset: params.sellAsset,
+            buyAsset: params.buyAsset,
+            amountIn: params.amount,
+            amountOut: '1',
+            minReceived: '0.995',
+            build: { operation: 'invoke_contract', params: { contractId: 'CROUTER', method: 'swap', args: [] } },
+          },
+        ];
       },
       swap: async () => {
         ctx.tx = { step: 'success', hash: 's1' };
@@ -261,6 +271,37 @@ async function unmount() {
     await press('Confirm swap via aquarius');
     await show(SwapPanel, { initial });
     assert.deepEqual(hashes, ['s1']);
+    // The venue's build is a contract call: the outcome is drawn from the quote, both sides of it.
+    assert.match(texts(), /Swap XLM for USDC/);
+    assert.match(texts(), /98\.5\s*XLM/, 'what was sold');
+    assert.match(texts(), /at least\s*0\.995\s*USDC/, 'the least that arrives');
+    await unmount();
+
+    // While the swap waits for a yes: the trustline it adds first asks as itself, and the swap's own confirmation
+    // is drawn from the quote, since the contract call it carries names neither side.
+    const asking = (operation, details) => ({
+      id: operation,
+      kind: 'build_sign_submit',
+      network: 'STELLAR',
+      operation,
+      details,
+      confirm: () => {},
+      reject: () => {},
+    });
+    ctx = context({ ...stellar, swap: () => new Promise(() => {}) });
+    await mount();
+    await show(SwapPanel, { initial });
+    await press('Get quotes');
+    await press('Confirm swap via aquarius');
+    ctx.confirmations = [asking('change_trust', { asset: { type: 'credit_alphanum4', code: 'USDC', issuer: 'GA5Z' } })];
+    await show(SwapPanel, { initial });
+    assert.doesNotMatch(texts(), /Swap XLM for USDC/, 'the trustline is not titled as the swap');
+    assert.doesNotMatch(texts(), /0\.995/, 'and shows none of its amounts');
+    ctx.confirmations = [asking('invoke_contract', { contractId: 'CROUTER', method: 'swap', args: [] })];
+    await show(SwapPanel, { initial });
+    assert.match(texts(), /Swap XLM for USDC/, 'the swap asks as a swap');
+    assert.match(texts(), /10\s*XLM/, 'with what is sold');
+    assert.match(texts(), /at least\s*0\.995\s*USDC/, 'and the least that arrives');
     await unmount();
 
     ctx = context(stellar);

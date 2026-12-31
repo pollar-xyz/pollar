@@ -1,4 +1,4 @@
-// Card number reveal, end to end encrypted (Coral's scheme). The device makes a
+// Card number reveal, end to end encrypted (the card issuer's scheme). The device makes a
 // one-shot AES-128 key, wraps it with the provider's RSA public key into a
 // `sessionId`, and decrypts the PAN and CVC the provider encrypted with that
 // key. The key never leaves this module; the server only relays ciphertext.

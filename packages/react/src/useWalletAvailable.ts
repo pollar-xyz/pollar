@@ -29,8 +29,8 @@ export function findWalletBalance(balances: WalletBalanceRecord[], asset: Wallet
 
 /**
  * What the user's wallet can spend of an asset: '0' when it does not hold it, null
- * when its chain could not be read, undefined while balances are not read yet or
- * no asset is given. Reads the balances once if nothing has asked for them.
+ * when its chain could not be read, undefined while the balances are not loaded (not read
+ * yet, loading or failed) or no asset is given. Reads the balances once if nothing has asked for them.
  */
 export function useWalletAvailable(asset: WalletAssetRef | null | undefined): string | null | undefined {
   const { walletBalance, refreshWalletBalance } = usePollar();

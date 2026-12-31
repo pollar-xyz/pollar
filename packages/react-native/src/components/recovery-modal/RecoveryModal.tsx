@@ -2,10 +2,12 @@ import {
   type PollarLanguage,
   type CosignDevicesContent,
   isPollarApiError,
+  PollarApiError,
   type RecoveryState,
   transactionErrorMessage,
   cosignRefusalMessage,
   startBackoffPoll,
+  thrownText,
 } from '@pollar/core';
 import React, { useCallback, useEffect, useState } from 'react';
 import { usePollar } from '../../context';
@@ -26,14 +28,11 @@ interface RecoveryModalProps {
 }
 
 function errorText(err: unknown, language: PollarLanguage): string {
-  return (
-    cosignRefusalMessage(err, language) ??
-    transactionErrorMessage(isPollarApiError(err) ? err.code : null, err instanceof Error ? err.message : null, language)
-  );
+  return cosignRefusalMessage(err, language) ?? thrownText(err, language, transactionErrorMessage(null, null, language));
 }
 
 /**
- * The recovery methods of a Turnkey wallet: add and remove passkeys, confirm
+ * The recovery methods of a co-signed or self-custody wallet: add and remove passkeys, confirm
  * an email, approve another device, export the recovery phrase, and, on a
  * device that is not part of the wallet, get back in. Until one method exists
  * the wallet signs nothing but its own setup, so this is also where a locked
@@ -66,6 +65,8 @@ export function RecoveryModal({ onClose }: RecoveryModalProps) {
       client.cosign.devices(),
       client.cosign.publicKeyHex(),
     ]);
+    // Without its list of devices the answer does not say whether this device is one of them: a failed read.
+    if (!Array.isArray(nextDevices?.devices)) throw new PollarApiError('SDK_COSIGN_UPSTREAM_ERROR');
     setState(nextState);
     setDevices(nextDevices);
     setThisDeviceKey(key.toLowerCase());
@@ -213,7 +214,13 @@ export function RecoveryModal({ onClose }: RecoveryModalProps) {
         }
         onExport={() =>
           void run('export', async () => {
-            setPhrase(await recovery.exportWallet());
+            try {
+              setPhrase(await recovery.exportWallet());
+            } catch (err) {
+              // The user said no at the prompt: there is nothing to report back to them.
+              if (isPollarApiError(err) && err.code === 'SDK_CONFIRMATION_DECLINED') return;
+              throw err;
+            }
           })
         }
         onClose={onClose}

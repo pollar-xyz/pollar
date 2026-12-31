@@ -3,6 +3,7 @@ import { PollarLanguage, TxHistoryRecord, TxHistoryState, WalletChain } from '@p
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, FlatList, Linking, Image } from 'react-native';
 import { CHAIN_LOGOS } from '../../constants';
+import { TxFeeBadge } from '../tx-review/TxReview';
 import { TX_REVIEW_COPY } from '../tx-review/tx-review-copy';
 import { ModalStatusBanner, PollarModalFooter, PollarOverlay } from '../commons';
 import { TX_HISTORY_COPY } from './tx-history-copy';
@@ -26,6 +27,25 @@ export interface TxHistoryModalTemplateProps {
 function rampFiat(details: TxHistoryRecord['details']): string | null {
   const { fiatAmount, fiatCurrency } = details ?? {};
   return typeof fiatAmount === 'string' && typeof fiatCurrency === 'string' ? `${fiatAmount} ${fiatCurrency}` : null;
+}
+
+/** Whether the app paid a row's network fee, or null when that is not known. */
+function appPaidFee(record: TxHistoryRecord): boolean | null {
+  const value = record.sponsored ?? record.details?.sponsored;
+  return typeof value === 'boolean' ? value : null;
+}
+
+/** A bridge row's direction (`Stellar -> Solana`). */
+function bridgeRoute(details: TxHistoryRecord['details'], chains: Record<WalletChain, string>): string | null {
+  const { fromChain, toChain } = details ?? {};
+  if (typeof fromChain !== 'string' || typeof toChain !== 'string') return null;
+  return `${chains[fromChain as WalletChain] ?? fromChain} → ${chains[toChain as WalletChain] ?? toChain}`;
+}
+
+/** What a bridge row moves (`0.5 USDC`); its amounts are decimal strings, not base units. */
+function bridgeAmount(details: TxHistoryRecord['details']): string | null {
+  const { amountIn, assetCode } = details ?? {};
+  return typeof amountIn === 'string' && typeof assetCode === 'string' ? `${amountIn} ${assetCode}` : null;
 }
 
 export function TxHistoryModalTemplate({
@@ -124,6 +144,26 @@ export function TxHistoryModalTemplate({
                         .filter(Boolean)
                         .join(' · ')}
                     </Text>
+                  )}
+                  {item.kind === 'bridge' && (
+                    <Text style={{ color: colors.muted, fontSize: 12 }}>
+                      {[bridgeAmount(item.details), bridgeRoute(item.details, TX_REVIEW_COPY[language].chains)]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </Text>
+                  )}
+                  {item.memo && (
+                    <Text style={{ color: colors.muted, fontSize: 12 }}>
+                      {TX_REVIEW_COPY[language].rows.memo}: {item.memo.value}
+                    </Text>
+                  )}
+                  {appPaidFee(item) !== null && (
+                    <TxFeeBadge
+                      sponsored={appPaidFee(item) === true}
+                      theme={theme}
+                      accentColor={accentColor}
+                      language={language}
+                    />
                   )}
                   <Text style={{ color: colors.muted, fontSize: 12 }}>{new Date(item.createdAt).toLocaleDateString()}</Text>
                 </View>
@@ -245,7 +285,10 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1,
   },
-  txRowLeft: {},
+  txRowLeft: {
+    flexShrink: 1,
+    marginRight: 8,
+  },
   txType: {
     fontSize: 14,
     fontWeight: '600',

@@ -20,7 +20,11 @@ export interface WalletButtonTemplateProps {
   onTxHistory: () => void;
   /** Present when the wallet has recovery methods to manage. */
   onRecovery?: () => void;
+  /** Open the ways the user signs in; the item shows only when set. */
+  onSignInMethods?: () => void;
   recoveryLocked?: boolean;
+  /** Why the wallet cannot act on chain yet (it waits for the app to fund it), shown in the menu. */
+  notReadyReason?: string | null;
   onLogout: () => void;
   onLogin: () => void;
   /** Signed in without a wallet: an app that creates wallets on demand or leaves the custody to the user. */
@@ -52,7 +56,9 @@ export function WalletButtonTemplate({
   onWalletBalance,
   onTxHistory,
   onRecovery,
+  onSignInMethods,
   recoveryLocked,
+  notReadyReason,
   onLogout,
   onLogin,
   signedIn,
@@ -207,6 +213,21 @@ export function WalletButtonTemplate({
 
                 <View style={styles.dropdownBody}>
                   {recoveryLocked && <Text style={styles.lockNotice}>{copy.lockedNoticeShort}</Text>}
+                  {!!notReadyReason && (
+                    <Text style={[styles.notReadyNotice, { color: itemColor }]} accessibilityRole="text">
+                      {notReadyReason}
+                    </Text>
+                  )}
+                  {onSignInMethods && (
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel={copy.signInMethods}
+                      style={styles.menuItem}
+                      onPress={onSignInMethods}
+                    >
+                      <Text style={[styles.menuItemText, { color: itemColor }]}>{copy.signInMethods}</Text>
+                    </TouchableOpacity>
+                  )}
                   {onRecovery && (
                     <TouchableOpacity
                       accessibilityRole="button"
@@ -261,6 +282,7 @@ const styles = StyleSheet.create({
   check: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
   box: { width: 18, height: 18, borderRadius: 4, borderWidth: 1.5 },
   lockNotice: { color: '#b45309', fontSize: 12, paddingHorizontal: 12, paddingVertical: 8 },
+  notReadyNotice: { fontSize: 12, paddingHorizontal: 12, paddingVertical: 8 },
   container: {
     position: 'relative',
     alignItems: 'center',

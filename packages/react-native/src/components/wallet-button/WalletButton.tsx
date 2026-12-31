@@ -3,7 +3,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
-import { WalletButtonTemplate } from './WalletButtonUI'; // Bypassing cache
+import { stellarNotReadyReason } from '../../wallet-not-ready';
+import { WalletButtonTemplate } from './WalletButtonUI';
 import { WALLET_BUTTON_COPY } from './wallet-button-copy';
 
 export function WalletButton() {
@@ -18,9 +19,11 @@ export function WalletButton() {
     recovery,
     recoveryLocked,
     openRecoveryModal,
+    openSignInMethodsModal,
     isAuthenticated,
     appConfig,
     createWallet,
+    wallets,
   } = usePollar();
   const language = useModalLanguage();
   const copy = WALLET_BUTTON_COPY[language];
@@ -117,6 +120,16 @@ export function WalletButton() {
       onTxHistory={handleTxHistory}
       {...(recovery?.required ? { onRecovery: handleRecovery } : {})}
       recoveryLocked={recoveryLocked}
+      // A user who brought their own wallet has that one way in.
+      {...(styles.passkeyLogin && wallets[0]?.custody !== 'external'
+        ? {
+            onSignInMethods: () => {
+              setOpen(false);
+              openSignInMethodsModal();
+            },
+          }
+        : {})}
+      notReadyReason={stellarNotReadyReason(wallets, wallets[0]?.chain ?? 'STELLAR', language)}
       onLogout={handleLogout}
       onLogin={openLoginModal}
       signedIn={isAuthenticated}

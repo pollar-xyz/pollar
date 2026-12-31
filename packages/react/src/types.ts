@@ -5,6 +5,7 @@ export type PollarConfig = ConfigResponse['content'];
 
 export type PollarStyles = PollarConfig['styles'];
 
+/** @deprecated Unused by the SDK: no component takes these props. */
 export interface LoginButtonProps {
   onSuccess?: () => void;
   onError?: (error: Error) => void;
@@ -12,6 +13,7 @@ export interface LoginButtonProps {
   children?: React.ReactNode;
 }
 
+/** @deprecated Unused by the SDK: no component takes these props. */
 export interface AuthModalProps {
   open: boolean;
   onClose: () => void;

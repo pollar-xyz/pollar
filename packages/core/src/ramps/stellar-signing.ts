@@ -7,8 +7,9 @@ import type { RampSignatureAction } from '../types';
  * and each operation's source; a body is skipped only for the operation types
  * a ramp step sends (payments, path payments, trustlines, account creation,
  * data entries), and the last operation's body is never read, so a Soroban
- * call (always alone in its transaction) needs no parsing. Anything else is
- * refused: an unread operation could hide another source.
+ * call (always alone in its transaction) needs no parsing. Any other type is
+ * refused, in last place too: an unread operation could hide another source,
+ * and one of another kind (an account merge, a new signer) is not a ramp step.
  */
 export interface StellarTransactionSources {
   /** The transaction's source account, as its ed25519 key. */
@@ -20,6 +21,9 @@ export interface StellarTransactionSources {
 }
 
 const MANAGE_DATA = 10;
+const INVOKE_HOST_FUNCTION = 24;
+/** The operation types a ramp step sends, the ones `skipBody` reads. */
+const RAMP_OPERATIONS = new Set([0, 1, 2, 6, MANAGE_DATA, 13]);
 
 class XdrReader {
   private offset = 0;
@@ -175,6 +179,11 @@ function operations(r: XdrReader): StellarTransactionSources['operations'] {
     const type = r.u32();
     read.push({ type, source });
     if (i < count - 1) skipBody(r, type);
+    // The last body is not read, so its type is checked here: an account merge or a new signer in last place
+    // would otherwise pass with a source that looks right.
+    else if (!RAMP_OPERATIONS.has(type) && !(type === INVOKE_HOST_FUNCTION && count === 1)) {
+      throw new Error(`operation type ${type} is not one a ramp step sends`);
+    }
   }
   return read;
 }

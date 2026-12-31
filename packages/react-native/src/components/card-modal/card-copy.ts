@@ -23,8 +23,11 @@ export interface CardCopy {
     fund: string;
     loadDeposit: string;
     openPage: string;
+    copy: string;
   };
   notSigned: string;
+  /** A funding from a co-signed wallet whose payment still waits on the device's approval. */
+  awaitingApproval: string;
   title: { addFunds: string; yourCard: string; getCard: string };
   back: string;
   refresh: string;
@@ -60,13 +63,17 @@ export interface CardCopy {
   country: string;
   termsPrefix: string;
   termsLink: (provider: string) => string;
-  termsPending: string;
   readTerms: string;
   sending: string;
   verifyIdentity: string;
   done: string;
   autoUpdate: string;
   verified: string;
+  /** An issue request that got no answer, while the cards could not be read to tell whether it went through. */
+  issueUnconfirmed: string;
+  /** The server kept answering that the issue has no card yet, and no read showed one. */
+  issueNotConfirmed: string;
+  checkCard: string;
   cardName: string;
   cardNamePlaceholder: string;
   issuing: string;
@@ -200,8 +207,10 @@ export const CARD_COPY: Record<PollarLanguage, CardCopy> = {
       fund: 'Could not fund the card',
       loadDeposit: 'Could not load the deposit address',
       openPage: 'Could not open the page. Please try again.',
+      copy: 'Could not copy',
     },
     notSigned: 'The payment was not signed.',
+    awaitingApproval: 'The payment waits for your approval on this device.',
     title: { addFunds: 'Add funds', yourCard: 'Your card', getCard: 'Get a card' },
     back: 'Back',
     refresh: 'Refresh',
@@ -211,7 +220,7 @@ export const CARD_COPY: Record<PollarLanguage, CardCopy> = {
     defaultCardName: (provider) => `a ${provider} card`,
     intro: (card, signedIn) =>
       `Get ${card} funded from your wallet${signedIn ? '' : ' once you sign in'}. You will verify your identity first; it takes a few minutes.`,
-    stepsDone: (completed, total) => `${completed} of ${total} steps done`,
+    stepsDone: (completed, total) => `${completed} of ${total} ${total === 1 ? 'step' : 'steps'} done`,
     starting: 'Starting...',
     continue: 'Continue',
     start: 'Start',
@@ -238,13 +247,15 @@ export const CARD_COPY: Record<PollarLanguage, CardCopy> = {
     country: 'Country (2 letters)',
     termsPrefix: 'I have read and accept the ',
     termsLink: (provider) => `${provider} terms of service`,
-    termsPending: ' (demo: the final terms link is pending)',
     readTerms: 'Read the terms',
     sending: 'Sending...',
     verifyIdentity: 'Verify my identity',
     done: 'I am done',
     autoUpdate: 'This screen updates on its own once the verification comes back.',
     verified: 'Your identity is verified. Issue your virtual card to start.',
+    issueUnconfirmed: 'We could not confirm whether your card was issued. Check again before issuing another.',
+    issueNotConfirmed: 'We could not confirm that your card was issued. If it does not show up in a moment, issue it again.',
+    checkCard: 'Check again',
     cardName: 'Card name (optional)',
     cardNamePlaceholder: 'Everyday card',
     issuing: 'Issuing...',
@@ -374,8 +385,10 @@ export const CARD_COPY: Record<PollarLanguage, CardCopy> = {
       fund: 'No se pudo recargar la tarjeta',
       loadDeposit: 'No se pudo cargar la dirección de depósito',
       openPage: 'No se pudo abrir la página. Intenta de nuevo.',
+      copy: 'No se pudo copiar',
     },
     notSigned: 'El pago no fue firmado.',
+    awaitingApproval: 'El pago espera tu aprobación en este dispositivo.',
     title: { addFunds: 'Agregar fondos', yourCard: 'Tu tarjeta', getCard: 'Obtén una tarjeta' },
     back: 'Volver',
     refresh: 'Actualizar',
@@ -385,7 +398,7 @@ export const CARD_COPY: Record<PollarLanguage, CardCopy> = {
     defaultCardName: (provider) => `una tarjeta ${provider}`,
     intro: (card, signedIn) =>
       `Obtén ${card} con fondos de tu billetera${signedIn ? '' : ' cuando inicies sesión'}. Primero verificarás tu identidad; toma unos minutos.`,
-    stepsDone: (completed, total) => `${completed} de ${total} pasos completados`,
+    stepsDone: (completed, total) => `${completed} de ${total} ${total === 1 ? 'paso completado' : 'pasos completados'}`,
     starting: 'Iniciando...',
     continue: 'Continuar',
     start: 'Comenzar',
@@ -412,13 +425,15 @@ export const CARD_COPY: Record<PollarLanguage, CardCopy> = {
     country: 'País (2 letras)',
     termsPrefix: 'Leí y acepto los ',
     termsLink: (provider) => `términos de servicio de ${provider}`,
-    termsPending: ' (demo: el enlace final a los términos está pendiente)',
     readTerms: 'Leer los términos',
     sending: 'Enviando...',
     verifyIdentity: 'Verificar mi identidad',
     done: 'Ya terminé',
     autoUpdate: 'Esta pantalla se actualiza sola cuando llegue el resultado de la verificación.',
     verified: 'Tu identidad está verificada. Emite tu tarjeta virtual para empezar.',
+    issueUnconfirmed: 'No pudimos confirmar si tu tarjeta fue emitida. Vuelve a comprobar antes de emitir otra.',
+    issueNotConfirmed: 'No pudimos confirmar que tu tarjeta se haya emitido. Si no aparece en un momento, emítela de nuevo.',
+    checkCard: 'Comprobar de nuevo',
     cardName: 'Nombre de la tarjeta (opcional)',
     cardNamePlaceholder: 'Tarjeta del día a día',
     issuing: 'Emitiendo...',
@@ -548,8 +563,10 @@ export const CARD_COPY: Record<PollarLanguage, CardCopy> = {
       fund: 'Não foi possível recarregar o cartão',
       loadDeposit: 'Não foi possível carregar o endereço de depósito',
       openPage: 'Não foi possível abrir a página. Tente de novo.',
+      copy: 'Não foi possível copiar',
     },
     notSigned: 'O pagamento não foi assinado.',
+    awaitingApproval: 'O pagamento aguarda sua aprovação neste dispositivo.',
     title: { addFunds: 'Adicionar fundos', yourCard: 'Seu cartão', getCard: 'Obtenha um cartão' },
     back: 'Voltar',
     refresh: 'Atualizar',
@@ -559,7 +576,7 @@ export const CARD_COPY: Record<PollarLanguage, CardCopy> = {
     defaultCardName: (provider) => `um cartão ${provider}`,
     intro: (card, signedIn) =>
       `Obtenha ${card} com fundos da sua carteira${signedIn ? '' : ' assim que você entrar'}. Primeiro você vai verificar sua identidade; leva alguns minutos.`,
-    stepsDone: (completed, total) => `${completed} de ${total} etapas concluídas`,
+    stepsDone: (completed, total) => `${completed} de ${total} ${total === 1 ? 'etapa concluída' : 'etapas concluídas'}`,
     starting: 'Iniciando...',
     continue: 'Continuar',
     start: 'Começar',
@@ -586,13 +603,16 @@ export const CARD_COPY: Record<PollarLanguage, CardCopy> = {
     country: 'País (2 letras)',
     termsPrefix: 'Li e aceito os ',
     termsLink: (provider) => `termos de serviço da ${provider}`,
-    termsPending: ' (demo: o link final dos termos está pendente)',
     readTerms: 'Ler os termos',
     sending: 'Enviando...',
     verifyIdentity: 'Verificar minha identidade',
     done: 'Já terminei',
     autoUpdate: 'Esta tela se atualiza sozinha quando o resultado da verificação chegar.',
     verified: 'Sua identidade está verificada. Emita seu cartão virtual para começar.',
+    issueUnconfirmed: 'Não foi possível confirmar se seu cartão foi emitido. Verifique novamente antes de emitir outro.',
+    issueNotConfirmed:
+      'Não foi possível confirmar que seu cartão foi emitido. Se ele não aparecer em instantes, emita novamente.',
+    checkCard: 'Verificar novamente',
     cardName: 'Nome do cartão (opcional)',
     cardNamePlaceholder: 'Cartão do dia a dia',
     issuing: 'Emitindo...',

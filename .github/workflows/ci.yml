@@ -13,17 +13,26 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
 jobs:
   ci:
-    name: format + lint + build + smoke
+    # 20 is the floor the packages declare (`engines.node`), 24 the line they are
+    # released from (.nvmrc).
+    name: format + lint + build + smoke (node ${{ matrix.node }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 24]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 20
+          node-version: ${{ matrix.node }}
           cache: npm
 
       - name: Install
@@ -41,5 +50,11 @@ jobs:
       - name: Unit tests
         run: npm run test:unit
 
+      - name: React Native component tests
+        run: npm run test:native
+
       - name: Smoke tests
         run: npm run test:smoke
+
+      - name: Example apps type check
+        run: npm run test:examples

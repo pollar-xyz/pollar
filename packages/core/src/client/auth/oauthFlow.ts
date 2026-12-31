@@ -1,5 +1,6 @@
 import type { AuthUrlOpener } from '../../types';
 import { authenticate } from './authenticate';
+import { waitForSessionReady } from '../stream';
 import { createAuthSession, FlowDeps } from './deps';
 
 type OAuthDeps = FlowDeps & {
@@ -51,12 +52,13 @@ export const defaultWebOAuthOpener: AuthUrlOpener = async ({ getUrl }) => {
   }
 };
 
-export async function loginOAuth(provider: 'google' | 'github', deps: OAuthDeps): Promise<void> {
+/** Open the provider's page on a new auth session. Null when nothing was opened: there is no session to wait for. */
+async function openOAuth(provider: 'google' | 'github', deps: OAuthDeps): Promise<string | null> {
   const { setAuthState, basePath, apiKey, openAuthUrl, redirectUri, signal } = deps;
 
   // The auth session is minted lazily inside `getUrl` so the web opener can
   // reserve its popup window *before* this async call runs. We capture the
-  // resulting id here so `authenticate` can poll it once the opener returns.
+  // resulting id here so the caller can poll it once the opener returns.
   let clientSessionId: string | null = null;
   const getUrl = async (): Promise<string | null> => {
     clientSessionId = await createAuthSession(deps);
@@ -72,9 +74,27 @@ export async function loginOAuth(provider: 'google' | 'github', deps: OAuthDeps)
   };
 
   await openAuthUrl({ provider, getUrl, redirectUri, signal });
+  return clientSessionId;
+}
 
-  // Opener never called `getUrl`, or session creation failed - nothing to poll.
-  if (!clientSessionId) return;
+export async function loginOAuth(provider: 'google' | 'github', deps: OAuthDeps): Promise<void> {
+  const clientSessionId = await openOAuth(provider, deps);
+  if (clientSessionId) await authenticate(clientSessionId, deps);
+}
 
-  await authenticate(clientSessionId, deps);
+/** Have the user prove a Google or GitHub account without signing in with it: the session that proves it. */
+export async function proveOAuth(provider: 'google' | 'github', deps: OAuthDeps): Promise<string | null> {
+  const clientSessionId = await openOAuth(provider, deps);
+  if (!clientSessionId) return null;
+  await waitForSessionReady({
+    api: deps.api,
+    baseUrl: deps.basePath,
+    clientSessionId,
+    check: (data) => data?.status === 'READY',
+    useStreaming: deps.useStreaming,
+    signal: deps.signal,
+    logger: deps.logger,
+    fetch: deps.fetch,
+  });
+  return clientSessionId;
 }

@@ -1,7 +1,7 @@
 import type { CosignCustody } from '../types';
 import { isRecord } from '../api/error-fields';
 
-/** One Turnkey activity of a custody switch, as sdk-api hands it to the device. */
+/** One signing activity of a custody switch, as sdk-api hands it to the device. */
 export interface CustodySwitchStep {
   path: string;
   type: string;

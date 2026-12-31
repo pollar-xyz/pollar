@@ -3,7 +3,7 @@ import './GithubButton.css';
 
 export const GithubButton = ({ disabled, onClick }: { disabled: boolean; onClick: () => void }) => {
   return (
-    <button className="pollar-github-button" disabled={disabled} onClick={onClick}>
+    <button type="button" className="pollar-github-button" disabled={disabled} onClick={onClick}>
       <svg className="pollar-github-button-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
         <path
           fillRule="evenodd"

@@ -47,7 +47,7 @@ flow. On success the page shows the connected Stellar wallet address.
 
 - `createPrivyAdapter({ appId, loginMethods, debug: true })` builds the adapter.
 - `<PrivyAdapterProvider adapter={privy}>` mounts Privy and wires it in.
-- `<PollarProvider client={{ apiKey, walletAdapters: [privy], stellarNetwork }}>` registers it.
+- `<PollarProvider client={{ apiKey, walletAdapters: [privy] }}>` registers it.
 - A local `appConfig` with `styles.embeddedWallets: true` surfaces the Privy button
   without a backend config round-trip.
 

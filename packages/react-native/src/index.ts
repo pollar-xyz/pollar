@@ -23,7 +23,6 @@ export {
   AssetsPanel,
   HistoryPanel,
   SessionsPanel,
-  KycPreview,
   SwapPanel,
   EarnPanel,
   DistributionPanel,
@@ -31,20 +30,6 @@ export {
   LogoutPanel,
   ChainsPanel,
 } from './components/FeaturePanel';
-export {
-  FeatureExample,
-  PaymentForm,
-  BalanceLookup,
-  SignTransactionForm,
-  PaymentRequestForm,
-} from './components/FeatureExample';
-export type { PaymentRequest, PaymentRequestParser } from './components/FeatureExample';
-export { AppShell } from './components/AppShell';
-export type { AppShellProps, AppShellGroup } from './components/AppShell';
-export { FeatureCatalog } from './components/FeatureCatalog';
-export type { CatalogSection } from './components/FeatureCatalog';
-export { AccountOnboarding } from './components/AccountOnboarding';
-export type { AccountOnboardingProps, ApplicationSummary } from './components/AccountOnboarding';
 export {
   PollarUIProvider,
   PollarSafeAreaProvider,
@@ -68,14 +53,7 @@ export {
   useNativeColors,
 } from './components/native-ui';
 export { createPollarAdapterHook } from './adapterHooks';
-export type {
-  AuthProviderProps,
-  AuthContextValue,
-  LoginButtonProps,
-  AuthModalProps,
-  PollarStyles,
-  PollarConfig,
-} from './types';
+export type { PollarStyles, PollarConfig } from './types';
 export { WalletButton } from './components/wallet-button/WalletButton';
 
 // Modals
@@ -94,6 +72,7 @@ export type { EarnModalOptions, ReceiveModalOptions, SendModalOptions, SwapModal
 export type { TxHistoryModalOptions } from './components/tx-history-modal/TxHistoryModal';
 export { CosignModal } from './components/cosign-modal/CosignModal';
 export { RecoveryModal } from './components/recovery-modal/RecoveryModal';
+export { SignInMethodsModal } from './components/sign-in-methods-modal/SignInMethodsModal';
 export { CustodyMigrationModal } from './components/custody-migration-modal/CustodyMigrationModal';
 export { CustodyMigrationModalTemplate } from './components/custody-migration-modal/CustodyMigrationModalUI';
 export type { CustodyMigrationModalTemplateProps } from './components/custody-migration-modal/CustodyMigrationModalUI';

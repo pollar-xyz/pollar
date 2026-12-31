@@ -130,6 +130,7 @@ const MESSAGES: Record<FormLanguage, Record<string, string>> = {
     invalid_postal_code: 'The CEP must have 8 digits.',
     invalid_state: 'Use your state code, such as SP or RJ.',
     invalid_country: 'Choose a country from the list.',
+    in_use: 'This is already in use on the payment service. Use another one.',
   },
   es: {
     required: 'Este campo es obligatorio.',
@@ -147,6 +148,7 @@ const MESSAGES: Record<FormLanguage, Record<string, string>> = {
     invalid_postal_code: 'El CEP debe tener 8 dígitos.',
     invalid_state: 'Usa el código de tu estado, como SP o RJ.',
     invalid_country: 'Elige un país de la lista.',
+    in_use: 'Ya está en uso en el servicio de pagos. Usa otro.',
   },
   pt: {
     required: 'Este campo é obrigatório.',
@@ -164,6 +166,7 @@ const MESSAGES: Record<FormLanguage, Record<string, string>> = {
     invalid_postal_code: 'O CEP deve ter 8 dígitos.',
     invalid_state: 'Use a sigla do seu estado, como SP ou RJ.',
     invalid_country: 'Escolha um país da lista.',
+    in_use: 'Já está em uso no serviço de pagamento. Use outro.',
   },
 };
 

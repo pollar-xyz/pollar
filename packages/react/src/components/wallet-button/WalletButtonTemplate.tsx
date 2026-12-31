@@ -43,6 +43,8 @@ export interface WalletButtonTemplateProps {
   /** Open the recovery methods; the item shows only when set. */
   onRecovery?: () => void;
   creatingAccount: boolean;
+  /** Why the last Create account failed. Optional for custom templates. */
+  createAccountError?: string | null;
   /**
    * Signed in with no wallet yet (an app that creates wallets on demand, or
    * none). The button then shows the account menu instead of Login, with Create
@@ -67,6 +69,8 @@ export interface WalletButtonTemplateProps {
   onSend: () => void;
   onReceive: () => void;
   onSessions: () => void;
+  /** Open the ways the user signs in; the item shows only when set. */
+  onSignInMethods?: () => void;
   onKyc: () => void;
   onRamp: () => void;
   onDistributionRules: () => void;
@@ -95,6 +99,7 @@ export function WalletButtonTemplate({
   recoveryLocked,
   onRecovery,
   creatingAccount,
+  createAccountError,
   onToggleOpen,
   onCreateAccount,
   onCopy,
@@ -103,6 +108,7 @@ export function WalletButtonTemplate({
   onSend,
   onReceive,
   onSessions,
+  onSignInMethods,
   onKyc,
   onRamp,
   onDistributionRules,
@@ -214,6 +220,11 @@ export function WalletButtonTemplate({
             <button className="pollar-wallet-dropdown-item" onClick={onSessions}>
               {copy.activeSessions}
             </button>
+            {onSignInMethods && (
+              <button className="pollar-wallet-dropdown-item" onClick={onSignInMethods}>
+                {copy.signInMethods}
+              </button>
+            )}
             <div className="pollar-wallet-dropdown-divider" />
             <button className="pollar-wallet-dropdown-item pollar-danger" onClick={onLogout}>
               {copy.logout}
@@ -244,12 +255,12 @@ export function WalletButtonTemplate({
         <span className="pollar-wallet-btn-label">{cropWallet(walletAddress)}</span>
         {isInProgress ? (
           <svg className="pollar-wallet-btn-spinner" viewBox="0 0 12 12" width="12" height="12" fill="none" aria-hidden>
-            <circle cx="6" cy="6" r="4.5" stroke="rgba(255,255,255,0.35)" strokeWidth="1.5" />
+            <circle cx="6" cy="6" r="4.5" stroke="currentColor" strokeOpacity="0.35" strokeWidth="1.5" />
             <circle
               cx="6"
               cy="6"
               r="4.5"
-              stroke="white"
+              stroke="currentColor"
               strokeWidth="1.5"
               strokeLinecap="round"
               strokeDasharray="14 9"
@@ -291,6 +302,11 @@ export function WalletButtonTemplate({
           )}
           {showCreateAccount && (
             <>
+              {createAccountError && (
+                <div className="pollar-wallet-dropdown-notice" role="status">
+                  {createAccountError}
+                </div>
+              )}
               <button className="pollar-wallet-dropdown-item" onClick={onCreateAccount} disabled={creatingAccount}>
                 <svg
                   width="14"
@@ -472,6 +488,24 @@ export function WalletButtonTemplate({
             </svg>
             {copy.activeSessions}
           </button>
+          {onSignInMethods && (
+            <button className="pollar-wallet-dropdown-item" onClick={onSignInMethods}>
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <circle cx="8" cy="15" r="4" />
+                <path d="m11 12 9-9m-4 4 3 3" />
+              </svg>
+              {copy.signInMethods}
+            </button>
+          )}
           {onRecovery && (
             <button className={`pollar-wallet-dropdown-item${recoveryLocked ? ' pollar-danger' : ''}`} onClick={onRecovery}>
               <svg

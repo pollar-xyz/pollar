@@ -1,22 +1,24 @@
 import { DEPENDENCY_FIELDS, type PackageJsonFile } from './project';
 import type { RuleSpec, RawFinding } from './rules';
 import type { TextEdit } from './types';
-import { TARGET_VERSION, compareVersions, parseVersion } from './version';
+import { TARGET_VERSION, compareVersions, parseVersion, rangeIncludes } from './version';
 
 const INSTALL: RuleSpec = {
   id: 'package-versions',
-  since: TARGET_VERSION,
+  since: '0.12.0',
   severity: 'error',
   docs: '2-install-matching-versions',
+  always: true,
 };
 const UNSUPPORTED: RuleSpec = {
   id: 'package-unsupported',
-  since: TARGET_VERSION,
+  since: '0.12.0',
   severity: 'error',
   docs: '2-install-matching-versions',
+  always: true,
 };
 
-/** Packages released on the 0.12 line, and the range each should be on. */
+/** Packages released on the 0.12 line. Each one goes to `TARGET_RANGE`. */
 const UPGRADED = [
   '@pollar/core',
   '@pollar/react',
@@ -48,13 +50,24 @@ export function scanPackageJson(pkg: PackageJsonFile): RawFinding[] {
       if (!UPGRADED.includes(name)) continue;
       // workspace:, file:, link: and tags point somewhere this tool cannot judge.
       if (!parseVersion(range) || /^(workspace|file|link|npm):/.test(range)) continue;
-      if (compareVersions(range, TARGET_VERSION) >= 0) continue;
+      // A range that accepts the target, or starts past it, already installs it. One this
+      // cannot read is left alone.
+      if (compareVersions(range, TARGET_VERSION) >= 0 || rangeIncludes(range, TARGET_VERSION) !== false) continue;
 
+      // A peer range says what a library supports: widening it is its author's call.
+      if (field === 'peerDependencies') {
+        findings.push({
+          spec: INSTALL,
+          pos,
+          message: `The peer range \`${name}\` \`${range}\` does not accept ${TARGET_VERSION}. Add \`${TARGET_RANGE}\` to it (\`${range} || ${TARGET_RANGE}\`), or replace it to drop the older releases.`,
+        });
+        continue;
+      }
       const edit = rangeEdit(pkg.text, pos, range);
       const message =
         name === '@pollar/react-native' && compareVersions(range, '0.11.4') < 0
           ? `\`${name}\` moved to the SDK's version line at 0.11.4: \`${range}\` never reaches 0.12. Set \`${TARGET_RANGE}\`.`
-          : `\`${name}\` \`${range}\` does not reach 0.12. Set \`${TARGET_RANGE}\`, the same as the other @pollar packages.`;
+          : `\`${name}\` \`${range}\` does not accept ${TARGET_VERSION}. Set \`${TARGET_RANGE}\`, the same as the other @pollar packages.`;
       findings.push(edit ? { spec: INSTALL, pos, message, edits: [edit] } : { spec: INSTALL, pos, message });
     }
   }

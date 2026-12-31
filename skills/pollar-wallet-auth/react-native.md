@@ -24,18 +24,21 @@ import 'react-native-polyfill-globals/auto'; // TextEncoder / TextDecoder + URL
 | `URL` (spec compliant)        | DPoP `htu` normalisation on every proof  | `react-native-polyfill-globals`  |
 
 SHA-256 runs on `@noble/hashes`, so `react-native-quick-crypto` is **not** required and the SDK works
-in Expo Go. Installing it is a security upgrade only: with `crypto.subtle` present the SDK uses
-`WebCryptoKeyManager`, whose private key is non-extractable. Without it, `NobleKeyManager` holds the
-private scalar in JS and persists it through the storage adapter. Both produce valid proofs, but the
-native module means an Expo dev build rather than Expo Go.
+in Expo Go. Installing it changes nothing: the React Native entry always uses `NobleKeyManager`, which
+holds the private scalar in JS and persists it through the storage adapter, so the key survives an app
+restart.
 
 Auth does not need a fetch-streaming polyfill: on React Native the SDK polls the non-streaming session
 status endpoint instead.
 
+On Expo, pass `fetch` in the client config. Expo replaces the global `fetch` with `expo/fetch`, whose
+responses are not the global `Response` the SDK's HTTP layer checks: pass one whose responses are, such
+as React Native's own `whatwg-fetch` implementation.
+
 ## 2. Storage adapter
 
-Web autodetects `localStorage`. React Native must inject one, and both adapters are async because the
-underlying module is loaded through a dynamic import.
+Web autodetects `localStorage`. React Native must inject one. Both factories are async, and each adapter
+imports its peer statically, so install the peer of the adapter you import.
 
 **Expo (works in Expo Go):**
 
@@ -67,7 +70,7 @@ const storage = await createKeychainAdapter();
 const client = new PollarClient({ apiKey: 'pub_testnet_...', storage });
 ```
 
-The key manager autodetects: `NobleKeyManager` on RN, `WebCryptoKeyManager` when `crypto.subtle` exists.
+The key manager needs no configuration: React Native always gets `NobleKeyManager`.
 
 ## 3. Native clients on the API key
 
@@ -97,8 +100,9 @@ const client = new PollarClient({
   storage,
   visibilityProvider: await createAppStateVisibilityProvider(),
   oauthRedirectUri: 'myapp://auth',
-  openAuthUrl: async (url) => {
-    await WebBrowser.openAuthSessionAsync(url, 'myapp://auth');
+  openAuthUrl: async ({ getUrl, redirectUri }) => {
+    const url = await getUrl();
+    if (url) await WebBrowser.openAuthSessionAsync(url, redirectUri);
   },
 });
 ```
@@ -108,7 +112,7 @@ Email OTP needs none of this, which makes it the simplest first flow to get work
 ## 5. React binding
 
 Identical to web: `useSyncExternalStore` over `onAuthStateChange` plus `getAuthState`, or `usePollar()`
-from `@pollar/react`. See [react.md](react.md). Keep the client a singleton, and note that the storage
+from `@pollar/react-native`. See [react.md](react.md). Keep the client a singleton, and note that the storage
 adapter is created with `await`, so build the client in an async bootstrap and render a splash until
 `client.ready()` resolves.
 

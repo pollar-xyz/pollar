@@ -10,7 +10,7 @@
  */
 export const RAMP_ADAPTER_CONTRACT_VERSION = 2 as const;
 export type RampAdapterContractVersion = 1 | 2;
-export type RampAdapterChain = 'STELLAR' | 'POLYGON' | 'SOLANA';
+export type RampAdapterChain = 'STELLAR' | 'POLYGON' | 'SOLANA' | 'HEDERA';
 /**
  * How the user pays or gets paid. `HOSTED` means the method is chosen inside the
  * provider's own flow, so Pollar does not know it when the route is listed.
@@ -476,7 +476,7 @@ export function defineRampAdapterRegistration<Client>(
   if (
     !adapterId?.trim() ||
     adapterId !== adapterId.trim() ||
-    !['STELLAR', 'POLYGON', 'SOLANA'].includes(registration.defaultChain) ||
+    !['STELLAR', 'POLYGON', 'SOLANA', 'HEDERA'].includes(registration.defaultChain) ||
     typeof registration.resolveConfiguration !== 'function' ||
     typeof registration.factory !== 'function' ||
     (registration.contractVersion !== undefined && ![1, 2].includes(registration.contractVersion))

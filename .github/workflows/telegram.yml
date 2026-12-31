@@ -1,0 +1,48 @@
+name: Telegram
+
+# Posts every branch push and every PR opened, updated, merged or closed to the
+# team's Telegram group: TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are repository
+# secrets, and TELEGRAM_TOPIC_ID, when set, picks the forum topic (unset posts to
+# General). Titles and commit messages reach the message through jq's `esc`,
+# never through ${{ }} inside `run`, so a PR title can neither run a command nor
+# break the HTML. `esc` escapes only & < >: jq's @html also turns ' into &apos;,
+# which Telegram shows as is.
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, closed]
+
+permissions: {}
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    if: github.event_name != 'push' || !github.event.deleted
+    steps:
+      - name: Post to Telegram
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TOPIC: ${{ secrets.TELEGRAM_TOPIC_ID }}
+        run: |
+          jq -n --slurpfile e "$GITHUB_EVENT_PATH" --arg ev "$GITHUB_EVENT_NAME" --arg chat "$CHAT" --arg topic "$TOPIC" '
+            def esc: gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;");
+            $e[0] as $e
+            | (if $ev == "push" then
+                "<b>\($e.repository.name)</b>: push to <code>\($e.ref | sub("refs/heads/"; "") | esc)</code> by \($e.pusher.name | esc)"
+                + (if $e.forced then " <b>(force)</b>" else "" end) + "\n"
+                + ($e.commits[:10] | map("• <a href=\"\(.url)\">\(.id[:7])</a> \(.message | split("\n")[0] | esc)") | join("\n"))
+                + (if ($e.commits | length) > 10 then "\n… and \(($e.commits | length) - 10) more" else "" end)
+              else
+                $e.pull_request as $pr
+                | (if $e.action == "closed" then (if $pr.merged then "merged" else "closed" end)
+                   elif $e.action == "synchronize" then "updated" else $e.action end) as $a
+                | "<b>\($e.repository.name)</b>: PR #\($pr.number) \($a) by \($e.sender.login | esc)\n"
+                  + "<a href=\"\($pr.html_url)\">\($pr.title | esc)</a>\n"
+                  + "<code>\($pr.head.ref | esc)</code> → <code>\($pr.base.ref | esc)</code>"
+              end) as $text
+            | {chat_id: $chat, text: $text, parse_mode: "HTML", disable_web_page_preview: true}
+              + (if $topic == "" then {} else {message_thread_id: ($topic | tonumber)} end)
+          ' | curl -sSf -H 'content-type: application/json' -d @- "https://api.telegram.org/bot$TOKEN/sendMessage" > /dev/null

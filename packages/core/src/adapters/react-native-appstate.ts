@@ -1,3 +1,4 @@
+import * as ReactNative from 'react-native';
 import type { VisibilityProvider } from '../visibility/types';
 
 /**
@@ -8,10 +9,12 @@ import type { VisibilityProvider } from '../visibility/types';
  * foreground - matching the web `visibilitychange` behavior and sidestepping
  * RN's aggressive background timer throttling.
  *
- * `react-native` is the consumer's framework (not a dependency of this SDK),
- * so the module is loaded lazily via dynamic `import('react-native')`. That
- * keeps web/Node bundles from ever resolving it. Because loading is async, the
- * factory is async too - mirror the `createSecureStoreAdapter` usage:
+ * `react-native` is the consumer's framework (an optional peer of this SDK),
+ * imported statically and only from this entry, which web code never imports.
+ * Do not load it with `import()`: Metro bundles a dynamic import apart, with a
+ * second copy of React Native, and the app crashes with "new
+ * NativeEventEmitter() requires a non-null argument". The factory stays async,
+ * like `createSecureStoreAdapter`:
  *
  *   import { createAppStateVisibilityProvider } from '@pollar/core/adapters/react-native-appstate';
  *   const visibilityProvider = await createAppStateVisibilityProvider();
@@ -28,31 +31,24 @@ type AppStateApi = {
   addEventListener: (type: 'change', handler: (state: string) => void) => { remove: () => void };
 };
 
-async function loadAppState(): Promise<AppStateApi> {
-  try {
-    const mod = await import('react-native');
-    const AppState =
-      (mod as { AppState?: AppStateApi }).AppState ?? (mod as { default?: { AppState?: AppStateApi } }).default?.AppState;
-    if (!AppState) {
-      throw new Error("'react-native' loaded but exposes no AppState export");
-    }
-    return AppState;
-  } catch (error) {
-    const message =
-      `[PollarClient:visibility] Failed to load 'react-native' AppState. ` +
-      `This adapter only runs inside a React Native app. ` +
-      `Original error: ${error instanceof Error ? error.message : String(error)}`;
-    throw new Error(message, { cause: error });
+function appState(): AppStateApi {
+  const mod = ReactNative as unknown as { AppState?: AppStateApi; default?: { AppState?: AppStateApi } };
+  const AppState = mod.AppState ?? mod.default?.AppState;
+  if (!AppState) {
+    throw new Error(
+      "[PollarClient:visibility] 'react-native' exposes no AppState export. This adapter only runs inside a React Native app.",
+    );
   }
+  return AppState;
 }
 
 /**
  * Create a `VisibilityProvider` backed by React Native's `AppState`.
  *
- * Throws (via the returned Promise) if `react-native` cannot be loaded.
+ * Rejects when the loaded `react-native` has no `AppState`.
  */
 export async function createAppStateVisibilityProvider(): Promise<VisibilityProvider> {
-  const AppState = await loadAppState();
+  const AppState = appState();
 
   const isActive = (state: string): boolean => state === 'active';
 

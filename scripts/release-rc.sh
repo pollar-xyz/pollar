@@ -6,7 +6,7 @@
 #   npm run release:rc -- 0.12.0-rc.5 --fast
 #
 # --fast creates no tag: it starts release-rc.yml by hand on the current branch with
-# skip_tests, so it publishes without the unit and smoke tests and runs no e2e.
+# skip_tests, so it publishes without the tests and runs no e2e.
 set -euo pipefail
 
 VERSION=""
@@ -18,7 +18,8 @@ for arg in "$@"; do
   esac
 done
 VERSION="${VERSION#v}"
-[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]] || { echo "usage: npm run release:rc -- X.Y.Z-rc.N [--fast]" >&2; exit 1; }
+# No leading zeros: a numeric part like the 05 of rc.05 is not valid semver.
+[[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.(0|[1-9][0-9]*)$ ]] || { echo "usage: npm run release:rc -- X.Y.Z-rc.N [--fast]" >&2; exit 1; }
 TAG="v$VERSION"
 
 # The same check the workflow runs, so a wrong line fails here and not after the push.

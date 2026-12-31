@@ -88,3 +88,90 @@ test('a device that is not one of the user devices reads nothing and says so', a
   assert.deepEqual(manager.relayed, []);
   assert.equal(await manager.isDeviceEnrolled(), false);
 });
+
+test("a device key that hangs from another user of the wallet is not this user's device", async () => {
+  const onApprover = new CosignManager({
+    api: {
+      GET: async () => ({
+        data: {
+          content: {
+            subOrgId: 'sub-org-1',
+            endUserId: 'tk-user',
+            custody: 'COSIGNED',
+            quorumState: null,
+            devices: [{ id: 'dev-1', publicKey: DEVICE }],
+          },
+        },
+      }),
+      POST: async () => ({
+        data: {
+          content: {
+            status: 200,
+            body: {
+              organizationData: {
+                rootQuorum: { threshold: 2, userIds: ['tk-user', 'tk-approver'] },
+                users: [
+                  { userId: 'tk-user', apiKeys: [{ credential: { publicKey: OTHER } }] },
+                  { userId: 'tk-approver', apiKeys: [{ credential: { publicKey: DEVICE } }] },
+                ],
+              },
+            },
+          },
+        },
+      }),
+    } as never,
+    keyManager: {} as never,
+    logger: { warn: () => undefined, info: () => undefined, error: () => undefined, debug: () => undefined } as never,
+    networkPassphrase: () => 'Test SDF Network ; September 2015',
+    onRequest: () => undefined,
+  });
+  const m = onApprover as unknown as { stamp: (body: string) => Promise<string>; publicKeyHex: () => Promise<string> };
+  m.stamp = async () => 'stamp';
+  m.publicKeyHex = async () => DEVICE;
+  const report = await onApprover.inspectQuorum({ report: false });
+  assert.equal(report.ok, false);
+  assert.equal(report.deviceRegistered, false);
+  assert.match((report as { reason: string }).reason, /root user/);
+});
+
+test('a user who is not a root user of the wallet holds no vote, whatever keys they carry', async () => {
+  // Two root users at threshold 2, but neither is this user: the device key sits on an identity that votes on nothing.
+  const manager = new CosignManager({
+    api: {
+      GET: async () => ({
+        data: {
+          content: {
+            subOrgId: 'sub-org-1',
+            endUserId: 'tk-user',
+            custody: 'COSIGNED',
+            quorumState: null,
+            devices: [{ id: 'dev-1', publicKey: DEVICE }],
+          },
+        },
+      }),
+      POST: async () => ({
+        data: {
+          content: {
+            status: 200,
+            body: {
+              organizationData: {
+                rootQuorum: { threshold: 2, userIds: ['tk-approver', 'tk-third'] },
+                users: [{ userId: 'tk-user', apiKeys: [{ credential: { publicKey: DEVICE } }] }],
+              },
+            },
+          },
+        },
+      }),
+    } as never,
+    keyManager: {} as never,
+    logger: { warn: () => undefined, info: () => undefined, error: () => undefined, debug: () => undefined } as never,
+    networkPassphrase: () => 'Test SDF Network ; September 2015',
+    onRequest: () => undefined,
+  });
+  const m = manager as unknown as { stamp: (body: string) => Promise<string>; publicKeyHex: () => Promise<string> };
+  m.stamp = async () => 'stamp';
+  m.publicKeyHex = async () => DEVICE;
+  const report = await manager.inspectQuorum({ report: false });
+  assert.equal(report.ok, false);
+  assert.equal(report.deviceRegistered, false);
+});

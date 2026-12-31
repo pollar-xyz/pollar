@@ -3,7 +3,7 @@ import './GoogleButton.css';
 
 export const GoogleButton = ({ disabled, onClick }: { disabled: boolean; onClick: () => void }) => {
   return (
-    <button className="pollar-gsi-material-button" disabled={disabled} onClick={onClick}>
+    <button type="button" className="pollar-gsi-material-button" disabled={disabled} onClick={onClick}>
       <div className="pollar-gsi-material-button-state"></div>
       <div className="pollar-gsi-material-button-content-wrapper">
         <div className="pollar-gsi-material-button-icon">

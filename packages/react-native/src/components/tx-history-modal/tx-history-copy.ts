@@ -17,8 +17,7 @@ export const TX_HISTORY_COPY: Record<
     copyIssuer: string;
     copyContractAddress: string;
     invoke: string;
-    sponsored: string;
-    selfPaid: string;
+    copyMemo: string;
     /** Beside a ramp order the history shows as FAILED because it was refunded. */
     refunded: string;
     copyTxHash: string;
@@ -47,8 +46,7 @@ export const TX_HISTORY_COPY: Record<
     copyIssuer: 'Copy issuer',
     copyContractAddress: 'Copy contract address',
     invoke: 'Invoke {method}() on',
-    sponsored: 'Sponsored',
-    selfPaid: 'Self-paid',
+    copyMemo: 'Copy memo',
     refunded: 'Refunded',
     copyTxHash: 'Copy transaction hash',
     viewOnExplorer: 'View on block explorer',
@@ -57,8 +55,17 @@ export const TX_HISTORY_COPY: Record<
     next: 'Next →',
     transaction: 'Transaction',
     status: { PENDING: 'Pending', SUCCESS: 'Success', FAILED: 'Failed' },
-    // Empty: English shows the operation id as the API returns it.
-    operations: {},
+    operations: {
+      payment: 'payment',
+      path_payment_strict_send: 'swap',
+      change_trust: 'trustline',
+      create_account: 'create account',
+      invoke_contract: 'contract call',
+      manage_data: 'manage data',
+      onramp: 'buy',
+      offramp: 'sell',
+      bridge: 'bridge',
+    },
   },
   es: {
     title: 'Historial de transacciones',
@@ -75,8 +82,7 @@ export const TX_HISTORY_COPY: Record<
     copyIssuer: 'Copiar emisor',
     copyContractAddress: 'Copiar dirección del contrato',
     invoke: 'Llamar a {method}() en',
-    sponsored: 'Patrocinada',
-    selfPaid: 'Pagada por ti',
+    copyMemo: 'Copiar memo',
     refunded: 'Reembolsada',
     copyTxHash: 'Copiar hash de la transacción',
     viewOnExplorer: 'Ver en el explorador de bloques',
@@ -94,6 +100,7 @@ export const TX_HISTORY_COPY: Record<
       manage_data: 'gestionar datos',
       onramp: 'compra',
       offramp: 'venta',
+      bridge: 'puente',
     },
   },
   pt: {
@@ -111,8 +118,7 @@ export const TX_HISTORY_COPY: Record<
     copyIssuer: 'Copiar emissor',
     copyContractAddress: 'Copiar endereço do contrato',
     invoke: 'Chamar {method}() em',
-    sponsored: 'Patrocinada',
-    selfPaid: 'Paga por você',
+    copyMemo: 'Copiar memo',
     refunded: 'Reembolsada',
     copyTxHash: 'Copiar hash da transação',
     viewOnExplorer: 'Ver no explorador de blocos',
@@ -130,6 +136,7 @@ export const TX_HISTORY_COPY: Record<
       manage_data: 'gerenciar dados',
       onramp: 'compra',
       offramp: 'venda',
+      bridge: 'ponte',
     },
   },
 };

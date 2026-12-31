@@ -202,6 +202,18 @@
 }
 
 /* --- Polling state ----------------------------------------------------------- */
+.pollar-kyc-country {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 0.5rem 0 1rem;
+}
+
+.pollar-kyc-country-text {
+  font-size: 0.9rem;
+  color: var(--pollar-muted);
+}
+
 .pollar-kyc-polling {
   display: flex;
   flex-direction: column;

@@ -47,8 +47,9 @@ async function waitFor(cond, timeoutMs = 1000) {
 
   // fetch mock: only the endpoints the email flow + construction touch.
   const calls = [];
-  // One-shot: when set, the next /auth/email/verify-code answers with this server
-  // error code (e.g. SDK_EMAIL_CODE_EXPIRED / INVALID_EMAIL_CODE).
+  // One-shot: when set, the next /auth/email/verify-code answers the way sdk-api
+  // refuses a code: a 4xx `{ code, success: false }` (INVALID_EMAIL_CODE and
+  // EMAIL_CODE_EXPIRED are 400, EMAIL_CODE_LOCKED is 429).
   let nextVerifyCode = null;
   // When set, /auth/wallet/challenge returns this XDR (used by the SEP-10 test).
   let walletChallengeXdr = null;
@@ -72,7 +73,10 @@ async function waitFor(cond, timeoutMs = 1000) {
     if (url.includes('/auth/email/verify-code') && nextVerifyCode) {
       const code = nextVerifyCode;
       nextVerifyCode = null;
-      return new Response(JSON.stringify({ success: false, code }), { status: 200 });
+      return new Response(JSON.stringify({ code, success: false }), {
+        status: code === 'EMAIL_CODE_LOCKED' ? 429 : 400,
+        headers: { 'content-type': 'application/json' },
+      });
     }
     // /auth/email and /auth/email/verify-code: success but NO SDK_EMAIL_CODE_VERIFIED
     // code, so verify lands on the generic EMAIL_VERIFY_FAILED branch (block 4).
@@ -287,11 +291,11 @@ async function waitFor(cond, timeoutMs = 1000) {
   {
     client.login({ provider: 'email', email: 'exp@b.test' });
     await waitFor(() => client.getAuthState().step === 'entering_code');
-    nextVerifyCode = 'SDK_EMAIL_CODE_EXPIRED';
+    nextVerifyCode = 'EMAIL_CODE_EXPIRED';
     client.verifyEmailCode('111111');
     await waitFor(() => client.getAuthState().errorCode === sdk.AUTH_ERROR_CODES.EMAIL_CODE_EXPIRED);
     check(
-      'SDK_EMAIL_CODE_EXPIRED → EMAIL_CODE_EXPIRED',
+      '400 EMAIL_CODE_EXPIRED → EMAIL_CODE_EXPIRED',
       client.getAuthState().errorCode === sdk.AUTH_ERROR_CODES.EMAIL_CODE_EXPIRED,
     );
 
@@ -301,8 +305,20 @@ async function waitFor(cond, timeoutMs = 1000) {
     client.verifyEmailCode('222222');
     await waitFor(() => client.getAuthState().errorCode === sdk.AUTH_ERROR_CODES.EMAIL_CODE_INVALID);
     check(
-      '  INVALID_EMAIL_CODE → EMAIL_CODE_INVALID',
+      '  400 INVALID_EMAIL_CODE → EMAIL_CODE_INVALID',
       client.getAuthState().errorCode === sdk.AUTH_ERROR_CODES.EMAIL_CODE_INVALID,
+    );
+    check('  the state carries the backend code', client.getAuthState().code === 'INVALID_EMAIL_CODE');
+
+    // The same login session takes another code after a wrong one.
+    nextVerifyCode = 'EMAIL_CODE_LOCKED';
+    client.verifyEmailCode('333333');
+    await waitFor(() => client.getAuthState().code === 'EMAIL_CODE_LOCKED');
+    check(
+      '  429 EMAIL_CODE_LOCKED → EMAIL_VERIFY_FAILED, with a text that says to wait',
+      client.getAuthState().errorCode === sdk.AUTH_ERROR_CODES.EMAIL_VERIFY_FAILED &&
+        /Wait 15 minutes/.test(client.getAuthState().message),
+      client.getAuthState().message,
     );
   }
 

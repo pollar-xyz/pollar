@@ -59,11 +59,19 @@ import { BridgeModal, type BridgeModalOptions } from './components/bridge-modal/
 import { EarnModal, type EarnModalOptions } from './components/earn-modal/EarnModal';
 import { CardModal, type CardModalOptions } from './components/card-modal/CardModal';
 import { SessionsModal } from './components/sessions-modal/SessionsModal';
+import { SignInMethodsModal } from './components/sign-in-methods-modal/SignInMethodsModal';
 import { CosignModal } from './components/cosign-modal/CosignModal';
 import { CustodyMigrationModal } from './components/custody-migration-modal/CustodyMigrationModal';
 import { RecoveryModal } from './components/recovery-modal/RecoveryModal';
 import { ConfirmModal } from './components/confirm-modal/ConfirmModal';
-import type { CosignState, CustodyMigrationState, PendingConfirmation, RecoveryState } from '@pollar/core';
+import type {
+  CosignState,
+  CustodyMigrationState,
+  PasskeySigningState,
+  SignInMethodsState,
+  PendingConfirmation,
+  RecoveryState,
+} from '@pollar/core';
 import { TransactionModal } from './components/transaction-modal/TransactionModal';
 import { TxHistoryModal, type TxHistoryModalOptions } from './components/tx-history-modal/TxHistoryModal';
 import { useModalOptions } from './modal-options';
@@ -84,10 +92,16 @@ const DEFAULT_APP_CONFIG: PollarConfig = {
   styles: {},
 };
 
+/** The session's wallets as one comparable string: a wallet derived after the login changes nothing else. */
+function walletsSignature(session: PollarPersistedSession | null): string {
+  return (session?.wallets ?? [])
+    .map((w) => `${w.chain ?? ''}:${w.address ?? ''}:${w.type}:${w.provisioning ?? ''}:${w.unfunded ? 'unfunded' : ''}`)
+    .join('|');
+}
+
 /**
- * Compares the fields of a persisted session that actually drive UI re-renders.
- * Replaces a per-listener `JSON.stringify(...) !== JSON.stringify(...)` call -
- * cheaper, allocation-free, and explicit about what counts as "changed".
+ * Compares the fields of a persisted session that drive UI re-renders, so a
+ * listener that gets the same session again does not re-render the tree.
  *
  * If a field is added to `PollarPersistedSession` that consumers read through
  * context, list it here too.
@@ -107,7 +121,9 @@ function sessionsEqual(a: PollarPersistedSession | null, b: PollarPersistedSessi
     // other field changing. Leaving it out of the comparison is what would make
     // the whole provisioning UI dead: the short-circuit below would swallow the
     // one emission that says the wait is over.
-    a.wallet?.provisioning === b.wallet?.provisioning
+    a.wallet?.provisioning === b.wallet?.provisioning &&
+    !!a.wallet?.unfunded === !!b.wallet?.unfunded &&
+    walletsSignature(a) === walletsSignature(b)
   );
 }
 
@@ -122,10 +138,10 @@ interface PollarContextValue {
   wallet: WalletInfo | null;
   /**
    * Every wallet the user holds, one per chain - a superset of {@link wallet},
-   * with `chain` populated. `[]` when unauthenticated. Drives the network
-   * selector in the Send / Wallet Balance / Assets modals: each entry is a
-   * network the user can switch to, and the first one is the default. Rail
-   * wallets (`rail: true` in `getClient().getWallets()`) are left out.
+   * with `chain` populated. `[]` when unauthenticated. Rail wallets
+   * (`rail: true` in `getClient().getWallets()`) are left out. The modals'
+   * network picker offers these chains in the order of the app's own chain
+   * list (see `useChains`), not in the order of this array.
    */
   wallets: WalletInfo[];
   getClient: () => PollarClient;
@@ -155,7 +171,9 @@ interface PollarContextValue {
   sessions: SessionsState;
   /** Open the active-sessions modal. */
   openSessionsModal: () => void;
-  // cosign (Turnkey co-signed wallets)
+  /** Open the ways the user signs in: add a passkey or an email to the account, or remove one. */
+  openSignInMethodsModal: () => void;
+  // cosign (co-signed wallets)
   /** Requests waiting for this device's vote. */
   cosign: CosignState;
   /** Open the approval prompt of a co-signed wallet. Opens by itself when a request arrives. */
@@ -167,19 +185,26 @@ interface PollarContextValue {
    */
   setCosignNextStep: (next: string | null) => void;
   /**
-   * The recovery state of the user's Turnkey wallet: null until read, or for a
+   * The recovery state of the user's co-signed or self-custody wallet: null until read, or for a
    * session without one. `recoveryLocked` is true while the wallet has no way
    * to be recovered without this device: it signs nothing but its own setup.
    */
   recovery: RecoveryState | null;
   recoveryLocked: boolean;
+  /** Whether the user signs with a passkey instead of a click: null until read, or with nobody signed in. */
+  passkeySigning: PasskeySigningState | null;
+  /**
+   * On mainnet, the user signs in with one passkey and nothing else. The receive
+   * modal asks them to add another way in before it shows an address.
+   */
+  passkeyOnlySignIn: boolean;
   /** Read the recovery state again (after a method changed elsewhere). */
   refreshRecovery: () => void;
   /** Open the recovery methods modal: passkeys, email, devices, export. */
   openRecoveryModal: () => void;
   /**
    * Whether the user's wallet, one Pollar custodies, has to move to this
-   * device because the app keeps its wallets in Turnkey. While `required`, the
+   * device because the app keeps its wallets co-signed or self-custody. While `required`, the
    * provider shows the move and nothing else; null until read.
    */
   custodyMigration: CustodyMigrationState | null;
@@ -219,24 +244,28 @@ interface PollarContextValue {
   ) => Promise<BuildOutcome>;
   signAndSubmitTx: (unsignedXdr?: string) => Promise<SubmitOutcome>;
   /** Sign only. Embedded sessions sign server-side, external sessions through their adapter. Smart wallets use `signAndSubmitTx`. */
-  signTx: (unsignedXdr: string) => Promise<SignOutcome>;
+  signTx: (unsignedXdr: string, options?: { skipSponsorship?: boolean }) => Promise<SignOutcome>;
   submitTx: (signedXdr: string) => Promise<SubmitOutcome>;
   /** One-shot: build -> sign -> submit. Drives the same TransactionState flow as the split calls. */
   buildAndSignAndSubmitTx: (
     operation: TxBuildBody['operation'],
     params: TxBuildBody['params'],
     options?: TxBuildBody['options'],
+    submit?: { idempotencyKey?: string },
   ) => Promise<SubmitOutcome>;
   /** Alias of `buildAndSignAndSubmitTx`. */
   runTx: (
     operation: TxBuildBody['operation'],
     params: TxBuildBody['params'],
     options?: TxBuildBody['options'],
+    submit?: { idempotencyKey?: string },
   ) => Promise<SubmitOutcome>;
   /**
    * Send a payment on any chain the user holds a wallet on. Stellar keeps the
-   * split flow (so external adapters and passkeys still work); a chain whose
-   * signature expires goes through one server-side call and is embedded-only.
+   * split flow (so external adapters and passkeys still work); any other
+   * chain goes through one server-side call, except a Solana wallet the user
+   * brings, which signs what the server built. An external Polygon wallet is
+   * refused.
    */
   sendPayment: (params: SendPaymentParams) => Promise<SubmitOutcome>;
   // network
@@ -278,7 +307,7 @@ interface PollarContextValue {
     onApproved?: () => void;
   }) => void;
   // ramps
-  /** Opens the ramp widget, on the direction, country, fiat, asset and amount given; without options, on its defaults. */
+  /** Opens the ramp widget, on the direction, country, fiat, asset and amount given; without options, on its defaults. `onSuccess` hears the order complete. */
   openRampModal: (options?: RampModalOptions) => void;
   // tx history
   txHistory: TxHistoryState;
@@ -392,7 +421,7 @@ interface PollarProviderProps {
    * ignored. To swap clients, unmount and remount the provider.
    *
    * Either form gets the web passkey ceremony installed (a pre-built instance
-   * is filled in via `setPasskeyDefaults`), so the "Smart Wallet" login works
+   * is filled in via `setPasskeyDefaults`), so the passkey sign-in works
    * without the consumer wiring WebAuthn. A ceremony you configured yourself is
    * always kept.
    */
@@ -421,7 +450,7 @@ interface PollarProviderProps {
    *   name         absent -> 'Pollar'
    *   theme        absent -> 'light'
    *   accentColor  absent -> '#005DB4'
-   *   emailEnabled, providers, embeddedWallets, smartWallet
+   *   emailEnabled, providers, embeddedWallets, passkeyLogin
    *                absent -> false. NOTE: that means EVERY login method is off
    *                         and the login modal renders with no way in.
    *
@@ -438,42 +467,109 @@ interface PollarProviderProps {
    * to surface a UI hint that the session won't survive a reload, log to
    * telemetry, or fall back to a different storage strategy.
    *
-   * Fires at most once per provider lifetime; late mounts get the latched
-   * state replayed on subscribe.
+   * Fires at most once per client; a late subscriber gets the latched state
+   * replayed on subscribe.
    */
   onStorageDegrade?: OnStorageDegrade;
   children: ReactNode;
 }
 
 /**
- * Clients built from a `PollarClientConfig`, keyed by that exact config object.
+ * Clients built in a render that has not committed yet.
  *
- * React StrictMode double-invokes the `useState` initializer below on mount and
- * discards the FIRST pass's hook state entirely - the value the component keeps
- * comes from the second pass, and `useRef` carries nothing between the two. So
- * a ref guard cannot see the first construction, and without this map the
- * provider built TWO clients and only ever tore down the one React kept. The
- * orphan outlived the provider, holding a cross-tab `storage` listener, a
- * refresh loop and a live-client registry entry for the life of the page - and
- * two live clients on one API key share a session row and a DPoP keypair, which
- * is exactly the configuration `@pollar/core`'s session teardown has to defend
- * against. (See `tests/smoke-react.cjs`, which renders through jsdom because
- * `react-test-renderer` does not reproduce the double render at all.)
+ * The provider builds its client in a `useState` initializer, and React can run
+ * that initializer and throw the result away: StrictMode double-invokes it in
+ * development, and a child that suspends under a Suspense boundary above the
+ * provider's parent discards the whole first render, then renders again from
+ * scratch with a new props object. A client is live from its constructor (a
+ * cross-tab `storage` listener, a refresh loop, a session resume), and only the
+ * client React keeps is ever torn down by the provider, so every discarded
+ * render used to leave a second live client on the same API key: two clients
+ * share a session row and a DPoP keypair, which is the configuration
+ * `@pollar/core`'s session teardown has to defend against.
  *
- * Both passes receive the same props object - React re-invokes a component's
- * render function in place and reconciles children from the last pass - so
- * keying on the config makes the second pass reuse the first pass's client
- * instead of building another. Weak, so an abandoned config never keeps a
- * client alive; and the entry is dropped as soon as the mount effect claims the
- * client, so a later provider rendered with the same (retained) config object
- * builds its own rather than receiving one this provider is about to destroy.
- *
- * Two providers sharing one config OBJECT still share the client. That is the
- * better outcome of the two - one client per config identity, rather than two
- * fighting over the same session row - and it matches what the SDK already
- * warns about for multiple clients on one API key.
+ * So a client waits here until a mount effect claims it, and a later
+ * initializer whose config is the same takes the waiting one. "The same" is by
+ * content, not identity: `client={{ apiKey }}` is a new object on every render.
+ * One never claimed (the user left while the tree was suspended) is destroyed
+ * after {@link UNCLAIMED_CLIENT_TTL_MS}.
  */
-const clientByConfig = new WeakMap<PollarClientConfig, PollarClient>();
+const pendingClients: Array<{ client: PollarClient; config: PollarClientConfig; expire: ReturnType<typeof setTimeout> }> = [];
+/** Destroyed unclaimed: a render that commits later than that builds another. */
+const expiredClients = new WeakSet<PollarClient>();
+/** How many mounted providers hold each client they built, so two that share one do not destroy it under each other. */
+const clientHolders = new WeakMap<PollarClient, number>();
+const UNCLAIMED_CLIENT_TTL_MS = 5_000;
+
+function isPlainData(value: unknown): boolean {
+  if (value === null || typeof value !== 'object') return typeof value !== 'function';
+  if (Array.isArray(value)) return value.every(isPlainData);
+  const proto: unknown = Object.getPrototypeOf(value);
+  return (proto === Object.prototype || proto === null) && Object.values(value).every(isPlainData);
+}
+
+/**
+ * Whether two configs describe the same client: the same fields, each either
+ * the same reference or equal plain data. A storage, a key manager, a logger, a
+ * `fetch` or a wallet adapter of its own makes a different client, so those
+ * compare by reference.
+ */
+function sameClientConfig(a: PollarClientConfig, b: PollarClientConfig): boolean {
+  if (a === b) return true;
+  const left = a as unknown as Record<string, unknown>;
+  const right = b as unknown as Record<string, unknown>;
+  const keys = Object.keys(left).filter((key) => left[key] !== undefined);
+  if (keys.length !== Object.keys(right).filter((key) => right[key] !== undefined).length) return false;
+  return keys.every((key) => {
+    const x = left[key];
+    const y = right[key];
+    return Object.is(x, y) || (isPlainData(x) && isPlainData(y) && JSON.stringify(x) === JSON.stringify(y));
+  });
+}
+
+function buildClient(config: PollarClientConfig): PollarClient {
+  const waiting = pendingClients.find((entry) => sameClientConfig(entry.config, config));
+  if (waiting) return waiting.client;
+  // The browser passkey ceremonies are the default; a ceremony the consumer passes wins.
+  const client = new PollarClient({
+    ...config,
+    passkey: config.passkey ?? browserPasskeyCeremony,
+    passkeySign: config.passkeySign ?? browserPasskeySigner,
+    recoveryPasskey: config.recoveryPasskey ?? browserRecoveryPasskey,
+  });
+  // A server render never mounts: nothing would claim the client, and the client holds nothing there.
+  if (typeof window === 'undefined') return client;
+  const expire = setTimeout(() => {
+    const at = pendingClients.findIndex((entry) => entry.client === client);
+    if (at >= 0) pendingClients.splice(at, 1);
+    expiredClients.add(client);
+    client.destroy();
+  }, UNCLAIMED_CLIENT_TTL_MS);
+  pendingClients.push({ client, config, expire });
+  return client;
+}
+
+/** Takes the client out of the waiting list for a mounted provider. False when it was destroyed unclaimed. */
+function claimClient(client: PollarClient): boolean {
+  if (expiredClients.has(client)) return false;
+  const at = pendingClients.findIndex((entry) => entry.client === client);
+  if (at >= 0) {
+    clearTimeout(pendingClients[at]!.expire);
+    pendingClients.splice(at, 1);
+  }
+  clientHolders.set(client, (clientHolders.get(client) ?? 0) + 1);
+  return true;
+}
+
+function releaseClient(client: PollarClient): void {
+  const holders = (clientHolders.get(client) ?? 1) - 1;
+  if (holders > 0) {
+    clientHolders.set(client, holders);
+    return;
+  }
+  clientHolders.delete(client);
+  client.destroy();
+}
 
 export function PollarProvider({
   client,
@@ -483,13 +579,13 @@ export function PollarProvider({
   onStorageDegrade,
   children,
 }: PollarProviderProps) {
-  // Inject the browser passkey ceremony so `loginSmartWallet()` /
-  // `createSmartWallet()` work out of the box on web, whichever way the client
+  // Inject the browser passkey ceremony so `loginWithPasskey()` /
+  // `signUpWithPasskey()` work out of the box on web, whichever way the client
   // arrives: built here from a config, or handed over ready-made (a consumer
   // singleton shared with non-React code). The consumer can override it (e.g. a
   // React Native native provider) via `client.passkey`; `??` keeps an explicit
   // ceremony winning while an absent/undefined one still gets the default.
-  const [pollarClient] = useState<PollarClient>(() => {
+  const [pollarClient, setPollarClient] = useState<PollarClient>(() => {
     if (isPollarClient(client)) {
       client.setPasskeyDefaults({
         passkey: browserPasskeyCeremony,
@@ -498,26 +594,14 @@ export function PollarProvider({
       });
       return client;
     }
-    // Reuse the instance a discarded render pass already built (see
-    // `clientByConfig`) instead of constructing a second one that nothing
-    // would ever tear down.
-    const alreadyBuilt = clientByConfig.get(client);
-    if (alreadyBuilt) return alreadyBuilt;
-    const built = new PollarClient({
-      ...client,
-      passkey: client.passkey ?? browserPasskeyCeremony,
-      passkeySign: client.passkeySign ?? browserPasskeySigner,
-      recoveryPasskey: client.recoveryPasskey ?? browserRecoveryPasskey,
-    });
-    clientByConfig.set(client, built);
-    return built;
+    return buildClient(client);
   });
   // Only a client WE constructed is ours to tear down on unmount; a client the
   // consumer passed in is theirs to manage. Captured once (the useState
   // initializer above made the same decision).
   const ownsClientRef = useRef(!isPollarClient(client));
   const destroyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /** The config this provider built from, until the mount effect claims it. */
+  /** The config this provider built from: `client` is locked at the first render. */
   const builtFromConfigRef = useRef<PollarClientConfig | null>(isPollarClient(client) ? null : client);
 
   // Tear down the client on a real unmount so its cross-tab storage listener,
@@ -525,24 +609,25 @@ export function PollarProvider({
   // provider is keyed (e.g. `key={apiKey}`) and remounts on network change.
   useEffect(() => {
     if (!ownsClientRef.current) return;
-    // Claim the client. Effects run after the double render, so the shared
-    // entry has done its job; dropping it keeps a future provider from being
-    // handed a client this one will destroy on unmount.
-    if (builtFromConfigRef.current) {
-      clientByConfig.delete(builtFromConfigRef.current);
-      builtFromConfigRef.current = null;
-    }
-    // This mount is live again - cancel any teardown scheduled by a prior
-    // (StrictMode dev) unmount before it can destroy the client we still use.
     if (destroyTimerRef.current) {
+      // This mount is live again - cancel the teardown scheduled by a prior
+      // (StrictMode dev) unmount before it can destroy the client we still use.
       clearTimeout(destroyTimerRef.current);
       destroyTimerRef.current = null;
+    } else if (!claimClient(pollarClient)) {
+      // The render that built this client committed after the client was given
+      // up as unclaimed and destroyed (a tree kept hidden, a commit held back).
+      if (builtFromConfigRef.current) setPollarClient(buildClient(builtFromConfigRef.current));
+      return;
     }
     return () => {
       // Defer to a macrotask: React StrictMode unmounts then synchronously
       // remounts in dev, and the remount's effect (above) cancels this before it
       // runs. On a real unmount nothing re-mounts to cancel it, so it fires.
-      destroyTimerRef.current = setTimeout(() => pollarClient.destroy(), 0);
+      destroyTimerRef.current = setTimeout(() => {
+        destroyTimerRef.current = null;
+        releaseClient(pollarClient);
+      }, 0);
     };
   }, [pollarClient]);
   const [networkState, setNetworkState] = useState<NetworkState>(() => pollarClient.getNetworkState());
@@ -754,6 +839,7 @@ export function PollarProvider({
   const [cardModalKey, setCardModalKey] = useState(0);
   const [receiveModalOpen, setReceiveModalOpen] = useState(false);
   const [sessionsModalOpen, setSessionsModalOpen] = useState(false);
+  const [signInMethodsModalOpen, setSignInMethodsModalOpen] = useState(false);
   const [cosignModalOpen, setCosignModalOpen] = useState(false);
   const [cosignNextStep, setCosignNextStep] = useState<string | null>(null);
   const [cosignHosts, setCosignHosts] = useState(0);
@@ -773,6 +859,7 @@ export function PollarProvider({
   // where it gets added (another device, a passkey or the email).
   useEffect(() => pollarClient.onCosignDeviceNotEnrolled(() => setRecoveryModalOpen(true)), [pollarClient]);
   useEffect(() => pollarClient.onWalletRecoveryRequired(() => setRecoveryModalOpen(true)), [pollarClient]);
+  useEffect(() => pollarClient.onPasskeySetupRequired(() => setSignInMethodsModalOpen(true)), [pollarClient]);
   const [distributionRulesModalOpen, setDistributionRulesModalOpen] = useState(false);
 
   // When the session ends (logout, revoked, ended in another tab) every modal that
@@ -796,6 +883,7 @@ export function PollarProvider({
         setCardModalOpen(false);
         setReceiveModalOpen(false);
         setSessionsModalOpen(false);
+        setSignInMethodsModalOpen(false);
         setCosignModalOpen(false);
         setRecoveryModalOpen(false);
         setDistributionRulesModalOpen(false);
@@ -812,15 +900,16 @@ export function PollarProvider({
   // `pollarClient.getWallet()`, so it only recomputes when something in its
   // dependency list moves. Without this, a wallet going from CREATING to READY
   // updates the session and re-renders nothing.
-  const walletProvisioning = sessionState?.wallet?.provisioning;
+  const walletProvisioning = `${sessionState?.wallet?.provisioning ?? ''}:${sessionState?.wallet?.unfunded ? 'unfunded' : ''}`;
+  const walletsKey = walletsSignature(sessionState);
   // Signed in is having a session: a user of an app that creates wallets on
   // demand is authenticated before they have an address.
   const hasSession = sessionState !== null;
   const getClient = useCallback(() => pollarClient, [pollarClient]);
 
-  // The recovery state of a Turnkey wallet, read once a session exists and
+  // The recovery state of a co-signed or self-custody wallet, read once a session exists and
   // again when the wallet changes, so a locked wallet says so before the user
-  // tries to send. A user without a Turnkey wallet reads `required: false`.
+  // tries to send. A user without a co-signed or self-custody wallet reads `required: false`.
   const [recovery, setRecovery] = useState<RecoveryState | null>(null);
   const [recoveryTick, setRecoveryTick] = useState(0);
   const refreshRecovery = useCallback(() => setRecoveryTick((t) => t + 1), []);
@@ -849,6 +938,36 @@ export function PollarProvider({
     };
   }, [pollarClient, hasSession, walletAddress, recoveryTick]);
   const recoveryLocked = !!recovery && recovery.required && !recovery.configured;
+
+  const [signIn, setSignIn] = useState<SignInMethodsState | null>(null);
+  useEffect(() => pollarClient.onSignInMethodsChange(setSignIn), [pollarClient]);
+  const passkeySigning = signIn?.passkeySigning ?? null;
+  // On mainnet: losing that one passkey would leave no way to sign in, whatever recovers the wallet.
+  const passkeyOnlySignIn =
+    signIn?.methods.length === 1 &&
+    signIn.methods[0]?.provider === 'passkey' &&
+    networkState.step === 'connected' &&
+    networkState.network === 'mainnet';
+  useEffect(() => {
+    if (hasSession) void pollarClient.getSignInMethods().then(setSignIn);
+  }, [pollarClient, hasSession]);
+
+  // A wallet without a way back in is opened its recovery methods once per
+  // session, at sign-in, before it is asked to hold funds: the user adds one
+  // in the same step instead of finding out when a send is refused.
+  // Kept by session: a sign-in from another tab replaces the session with no sign-out in between.
+  const recoveryPrompted = useRef<string | null>(null);
+  const promptSession = sessionState?.clientSessionId ?? null;
+  useEffect(() => {
+    if (!promptSession) {
+      recoveryPrompted.current = null;
+      return;
+    }
+    if (recoveryLocked && recoveryPrompted.current !== promptSession) {
+      recoveryPrompted.current = promptSession;
+      setRecoveryModalOpen(true);
+    }
+  }, [promptSession, recoveryLocked]);
 
   const [custodyMigration, setCustodyMigration] = useState<CustodyMigrationState | null>(null);
   const [custodyMigrationTick, setCustodyMigrationTick] = useState(0);
@@ -933,10 +1052,11 @@ export function PollarProvider({
       logout: () => pollarClient.logout(),
       buildTx: (operation, params, options) => pollarClient.buildTx(operation, params, options),
       signAndSubmitTx: (unsignedXdr?: string) => pollarClient.signAndSubmitTx(unsignedXdr),
-      signTx: (unsignedXdr: string) => pollarClient.signTx(unsignedXdr),
+      signTx: (unsignedXdr: string, options?: { skipSponsorship?: boolean }) => pollarClient.signTx(unsignedXdr, options),
       submitTx: (signedXdr: string) => pollarClient.submitTx(signedXdr),
-      buildAndSignAndSubmitTx: (operation, params, options) => pollarClient.buildAndSignAndSubmitTx(operation, params, options),
-      runTx: (operation, params, options) => pollarClient.runTx(operation, params, options),
+      buildAndSignAndSubmitTx: (operation, params, options, submit) =>
+        pollarClient.buildAndSignAndSubmitTx(operation, params, options, submit),
+      runTx: (operation, params, options, submit) => pollarClient.runTx(operation, params, options, submit),
       sendPayment: (params) => pollarClient.sendPayment(params),
       setTrustline: (asset, opts) => pollarClient.setTrustline(asset, opts),
       getSwapConfig: () => pollarClient.getSwapConfig(),
@@ -1034,12 +1154,15 @@ export function PollarProvider({
       // sessions
       sessions,
       openSessionsModal: () => setSessionsModalOpen(true),
+      openSignInMethodsModal: () => setSignInMethodsModalOpen(true),
       // cosign
       cosign,
       openCosignModal: () => setCosignModalOpen(true),
       setCosignNextStep,
       recovery,
       recoveryLocked,
+      passkeySigning,
+      passkeyOnlySignIn,
       refreshRecovery,
       openRecoveryModal: () => setRecoveryModalOpen(true),
       custodyMigration,
@@ -1068,13 +1191,16 @@ export function PollarProvider({
       retryConfig,
       adapters,
     } as PollarContextValue;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- walletProvisioning is an intentional recompute trigger, not read in the body
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- walletProvisioning and walletsKey are intentional recompute triggers, not read in the body
   }, [
     clientMethods,
     walletAddress,
     walletProvisioning,
+    walletsKey,
     recovery,
     recoveryLocked,
+    passkeySigning,
+    passkeyOnlySignIn,
     refreshRecovery,
     custodyMigration,
     refreshCustodyMigration,
@@ -1189,6 +1315,11 @@ export function PollarProvider({
             <ReceiveModal onClose={() => setReceiveModalOpen(false)} initial={receiveSeed.options} />
           </ModalErrorBoundary>
         )}
+        {signInMethodsModalOpen && (
+          <ModalErrorBoundary onClose={() => setSignInMethodsModalOpen(false)}>
+            <SignInMethodsModal onClose={() => setSignInMethodsModalOpen(false)} />
+          </ModalErrorBoundary>
+        )}
         {sessionsModalOpen && (
           <ModalErrorBoundary onClose={() => setSessionsModalOpen(false)}>
             <SessionsModal onClose={() => setSessionsModalOpen(false)} />
@@ -1200,7 +1331,8 @@ export function PollarProvider({
           </ModalErrorBoundary>
         )}
         {custodyMigration?.required && !custodyMigrationLater && (
-          <ModalErrorBoundary onClose={refreshCustodyMigration}>
+          // A gate that crashed is put aside like "later", so it comes back with the next session instead of never.
+          <ModalErrorBoundary onClose={() => setCustodyMigrationLater(true)}>
             <CustodyMigrationModal
               state={custodyMigration}
               onMoved={() => {
@@ -1228,8 +1360,8 @@ export function PollarProvider({
           </ModalErrorBoundary>
         )}
         {firstConfirmation && confirmationHosts === 0 && (
-          <ModalErrorBoundary onClose={firstConfirmation.reject}>
-            <ConfirmModal key={firstConfirmation.id} confirmation={firstConfirmation} />
+          <ModalErrorBoundary key={firstConfirmation.id} onClose={firstConfirmation.reject}>
+            <ConfirmModal confirmation={firstConfirmation} />
           </ModalErrorBoundary>
         )}
         {distributionRulesModalOpen && (

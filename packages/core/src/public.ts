@@ -11,10 +11,16 @@ export { SOLANA_FEE_PAYER } from './lib/solana-program';
 export { createLogger } from './lib/logger';
 export { toBaseUnits, fromBaseUnits } from './lib/units';
 export { hederaEvmAddress } from './lib/hedera';
+export { EVM_CHAIN_INFO, EVM_CHAINS, isEvmChain } from './lib/evm-chains';
+export type { EvmChain, EvmChainInfo } from './lib/evm-chains';
 export { appUnavailableMessage, cosignRefusalMessage, transactionErrorMessage } from './lib/tx-error-messages';
-export { authErrorMessage } from './client/auth/errorMessages';
+export { walletNotReadyReason } from './lib/wallet-not-ready';
+export { failureText, thrownText } from './lib/error-text';
+export { CUSTODY_MIGRATION_IN_PROGRESS_CODE, watchCustodyMove } from './lib/custody-move-watch';
+export type { CustodyMoveOutcome } from './lib/custody-move-watch';
+export { authErrorMessage, authStateErrorMessage } from './client/auth/errorMessages';
 export type { LogLevel, PollarLogger } from './lib/logger';
-export { countryName, languageFromTag, localizedText, resolveLanguage } from './lib/language';
+export { countryCodes, countryName, languageFromTag, localizedText, resolveLanguage } from './lib/language';
 export type { PollarLanguage } from './lib/language';
 
 // --- Storage ------------------------------------------------------------------
@@ -30,12 +36,14 @@ export { WebCryptoKeyManager } from './keys/web-crypto';
 export { computeJwkThumbprint, canonicalEcJwk } from './keys/thumbprint';
 export { buildProof, normalizeHtu } from './dpop';
 
-// --- Turnkey co-signed wallets ---------------------------------------------
+// --- Co-signed wallets ---------------------------------------------------
 export { CosignManager } from './cosign/manager';
 export { compressedPublicKeyHex, rawSignatureToDer, encodeStamp } from './cosign/encoding';
 export { stellarTransactionHashHex } from './cosign/stellar-hash';
 export { recognizedSetupRequest, recognizedSignInRequest, stellarAccountBytes } from './cosign/recognize';
 export type { SetupRecognition } from './cosign/recognize';
+export { readStellarTransaction } from './cosign/stellar-transaction';
+export type { StellarOperation, StellarTransactionRead } from './cosign/stellar-transaction';
 export type { BuildProofArgs } from './dpop';
 
 export { FreighterAdapter, AlbedoAdapter, WalletType, isInteractiveAuthAdapter } from './wallets';
@@ -70,7 +78,15 @@ export {
 } from './types';
 export { RampChain } from './types';
 export { startBackoffPoll } from './lib/backoff-poll';
-export { WALLET_NOT_READY_CODE, isWalletNotReady, WALLET_REQUIRED_CODE, isWalletRequired } from './types';
+export {
+  WALLET_NOT_READY_CODE,
+  CARD_ISSUE_IN_PROGRESS_CODE,
+  WALLET_FAILED_REASON,
+  WALLET_UNFUNDED_REASON,
+  isWalletNotReady,
+  WALLET_REQUIRED_CODE,
+  isWalletRequired,
+} from './types';
 export { PollarApiClient } from './api/client';
 export type { paths as pollarPaths } from './api/schema';
 export { isValidSession } from './client/session';
@@ -136,27 +152,35 @@ export {
   rampLegNote,
   rampLegStatus,
   rampLegTimeLeft,
+  rampPaymentTimeLeft,
+  rampCountdown,
   rampNextApproval,
   rampStepStatusText,
   rampStepTitle,
   rampOrderReceive,
+  rampOrderRequirement,
   rampOrderResolutionText,
+  rampQuoteRate,
   rampFailureReason,
   rampFailureNeedsSupport,
   rampSupportCopy,
   rampSupportContact,
   rampOrderStopped,
+  rampCanRequote,
+  rampRequoteRequest,
   rampLegTitle,
   rampNoRouteText,
   rampQuoteFields,
   rampRailLabel,
   rampRequirementCopy,
   rampResolutionText,
+  rampRouteRejectionText,
   rampTrustlineAsset,
   rampTrustlineErrorText,
   rampWalletStep,
 } from './ramps/workflow';
 export type { RampSigningHandler, RampWalletStep } from './ramps/workflow';
+export { serverNow } from './lib/server-clock';
 export { assertRampStellarSigner } from './ramps/stellar-signing';
 // --- Cards endpoints ----------------------------------------------------------
 export {

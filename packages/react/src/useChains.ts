@@ -12,10 +12,9 @@
 //   - `wallets[]` is written into the session at LOGIN and then persisted. A
 //     chain switched off today would keep showing for anyone with a live
 //     session. `/config` is refetched on every page load, so it corrects itself.
-//   - Before this, the backend listed `wallets[]` `ORDER BY network` (the Prisma
-//     enum order), identical for every app on the platform. That is fixed
-//     server-side now, but a session persisted before the fix still carries the
-//     old array, and re-deriving here repairs it without forcing a re-login.
+//   - A persisted session can carry `wallets[]` in an order that is not the
+//     app's (the same fixed order for every app). Re-deriving here shows the
+//     app's order without forcing a re-login.
 // -----------------------------------------------------------------------------
 
 import type { WalletChain } from '@pollar/core';

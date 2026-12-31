@@ -1,4 +1,16 @@
-import type { PollarLanguage } from '@pollar/core';
+import { EVM_CHAIN_INFO } from '@pollar/core';
+import type { PollarLanguage, WalletChain } from '@pollar/core';
+
+/** Proper names, the same in every language. */
+const CHAIN_NAMES: Record<WalletChain, string> = {
+  STELLAR: 'Stellar',
+  SOLANA: 'Solana',
+  HEDERA: 'Hedera',
+  POLYGON: EVM_CHAIN_INFO.POLYGON.label,
+  ARBITRUM: EVM_CHAIN_INFO.ARBITRUM.label,
+  BASE: EVM_CHAIN_INFO.BASE.label,
+  ARC: EVM_CHAIN_INFO.ARC.label,
+};
 
 export type TxReviewCopy = (typeof TX_REVIEW_COPY)[PollarLanguage];
 
@@ -9,6 +21,7 @@ export const TX_REVIEW_COPY: Record<
       send: (amount: string) => string;
       bridge: (amount: string, chain: string) => string;
       approveAmount: (amount: string) => string;
+      approveUpTo: (amount: string) => string;
       approveAll: (asset: string) => string;
       swap: (from: string, to: string) => string;
       payment: (amount: string, to: string) => string;
@@ -44,10 +57,10 @@ export const TX_REVIEW_COPY: Record<
     feePaid: string;
     /** The app covers everything the action costs, the account's reserve included. */
     feeFree: string;
-    leads: { activateWallet: string; addAsset: string; approve: string };
+    leads: { activateWallet: string; addAsset: string; approve: string; approveUpTo: string };
     showDetails: string;
     hideDetails: string;
-    chains: Record<'STELLAR' | 'POLYGON' | 'SOLANA' | 'HEDERA', string>;
+    chains: Record<WalletChain, string>;
     rows: {
       description: string;
       network: string;
@@ -55,6 +68,7 @@ export const TX_REVIEW_COPY: Record<
       to: string;
       amount: string;
       receiveMin: string;
+      sendMax: string;
       via: string;
       fee: string;
       feeCovered: string;
@@ -68,6 +82,9 @@ export const TX_REVIEW_COPY: Record<
       rawTx: string;
       txHash: string;
       deliversTo: string;
+      memo: string;
+      /** An amount whose token decimals are not known: the integer the contract counts in. */
+      amountBaseUnits: string;
       call: (n: number) => string;
     };
     viewOnExplorer: string;
@@ -78,6 +95,7 @@ export const TX_REVIEW_COPY: Record<
       send: (amount) => `Send ${amount}`,
       bridge: (amount, chain) => `Move ${amount} to ${chain}`,
       approveAmount: (amount) => `Allow moving ${amount}`,
+      approveUpTo: (amount) => `Allow moving up to ${amount}`,
       approveAll: (asset) => `Allow moving your ${asset}`,
       swap: (from, to) => `Swap ${from} for ${to}`,
       payment: (amount, to) => `Pay ${amount} to ${to}`,
@@ -114,10 +132,12 @@ export const TX_REVIEW_COPY: Record<
       activateWallet: 'One step, done only once.',
       addAsset: 'So your wallet can receive it.',
       approve: "It's a permission for the next step. No money moves yet.",
+      approveUpTo:
+        "It's a permission for this transfer and the next ones, up to this amount. No money moves yet, and your USDC stays yours to use.",
     },
     showDetails: 'Show details',
     hideDetails: 'Hide details',
-    chains: { STELLAR: 'Stellar', POLYGON: 'Polygon', SOLANA: 'Solana', HEDERA: 'Hedera' },
+    chains: CHAIN_NAMES,
     rows: {
       description: 'Description',
       network: 'Network',
@@ -125,6 +145,7 @@ export const TX_REVIEW_COPY: Record<
       to: 'To',
       amount: 'Amount',
       receiveMin: 'Receive at least',
+      sendMax: 'Send at most',
       via: 'Via',
       fee: 'Network fee',
       feeCovered: 'Covered by the app',
@@ -138,6 +159,8 @@ export const TX_REVIEW_COPY: Record<
       rawTx: 'Raw transaction',
       txHash: 'Transaction hash',
       deliversTo: 'Delivers to',
+      memo: 'Memo',
+      amountBaseUnits: 'Amount (smallest units of the token)',
       call: (n) => `Call ${n}`,
     },
     viewOnExplorer: 'View on explorer',
@@ -147,8 +170,9 @@ export const TX_REVIEW_COPY: Record<
       send: (amount) => `Enviar ${amount}`,
       bridge: (amount, chain) => `Mover ${amount} a ${chain}`,
       approveAmount: (amount) => `Permite mover ${amount}`,
+      approveUpTo: (amount) => `Permite mover hasta ${amount}`,
       approveAll: (asset) => `Permite mover tus ${asset}`,
-      swap: (from, to) => `Cambiar ${from} por ${to}`,
+      swap: (from, to) => `Intercambiar ${from} por ${to}`,
       payment: (amount, to) => `Pagar ${amount} a ${to}`,
       createAccount: 'Crear una cuenta',
       activateWallet: 'Activa tu billetera',
@@ -183,10 +207,12 @@ export const TX_REVIEW_COPY: Record<
       activateWallet: 'Un solo paso. Solo se hace una vez.',
       addAsset: 'Para que tu billetera pueda recibirlo.',
       approve: 'Es un permiso para el siguiente paso. Todavía no se mueve dinero.',
+      approveUpTo:
+        'Es un permiso para esta transferencia y las siguientes, hasta este monto. Todavía no se mueve dinero y tu USDC sigue disponible.',
     },
     showDetails: 'Ver detalles',
     hideDetails: 'Ocultar detalles',
-    chains: { STELLAR: 'Stellar', POLYGON: 'Polygon', SOLANA: 'Solana', HEDERA: 'Hedera' },
+    chains: CHAIN_NAMES,
     rows: {
       description: 'Descripción',
       network: 'Red',
@@ -194,6 +220,7 @@ export const TX_REVIEW_COPY: Record<
       to: 'Hacia',
       amount: 'Monto',
       receiveMin: 'Recibes al menos',
+      sendMax: 'Envías como máximo',
       via: 'Vía',
       fee: 'Comisión de red',
       feeCovered: 'La cubre la app',
@@ -207,6 +234,8 @@ export const TX_REVIEW_COPY: Record<
       rawTx: 'Transacción en bruto',
       txHash: 'Hash de la transacción',
       deliversTo: 'Entrega en',
+      memo: 'Memo',
+      amountBaseUnits: 'Monto (unidades mínimas del token)',
       call: (n) => `Llamada ${n}`,
     },
     viewOnExplorer: 'Ver en el explorador',
@@ -216,6 +245,7 @@ export const TX_REVIEW_COPY: Record<
       send: (amount) => `Enviar ${amount}`,
       bridge: (amount, chain) => `Mover ${amount} para ${chain}`,
       approveAmount: (amount) => `Permita mover ${amount}`,
+      approveUpTo: (amount) => `Permita mover até ${amount}`,
       approveAll: (asset) => `Permita mover seus ${asset}`,
       swap: (from, to) => `Trocar ${from} por ${to}`,
       payment: (amount, to) => `Pagar ${amount} para ${to}`,
@@ -252,10 +282,12 @@ export const TX_REVIEW_COPY: Record<
       activateWallet: 'Um passo só, feito uma única vez.',
       addAsset: 'Para que sua carteira possa recebê-lo.',
       approve: 'É uma permissão para o próximo passo. Nenhum dinheiro se move ainda.',
+      approveUpTo:
+        'É uma permissão para esta transferência e as próximas, até este valor. Nenhum dinheiro se move ainda, e o seu USDC continua disponível.',
     },
     showDetails: 'Ver detalhes',
     hideDetails: 'Ocultar detalhes',
-    chains: { STELLAR: 'Stellar', POLYGON: 'Polygon', SOLANA: 'Solana', HEDERA: 'Hedera' },
+    chains: CHAIN_NAMES,
     rows: {
       description: 'Descrição',
       network: 'Rede',
@@ -263,6 +295,7 @@ export const TX_REVIEW_COPY: Record<
       to: 'Para',
       amount: 'Valor',
       receiveMin: 'Recebe pelo menos',
+      sendMax: 'Envia no máximo',
       via: 'Via',
       fee: 'Taxa de rede',
       feeCovered: 'Coberta pelo app',
@@ -276,6 +309,8 @@ export const TX_REVIEW_COPY: Record<
       rawTx: 'Transação bruta',
       txHash: 'Hash da transação',
       deliversTo: 'Entrega em',
+      memo: 'Memo',
+      amountBaseUnits: 'Valor (unidades mínimas do token)',
       call: (n) => `Chamada ${n}`,
     },
     viewOnExplorer: 'Ver no explorador',

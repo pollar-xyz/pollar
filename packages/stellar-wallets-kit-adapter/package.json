@@ -1,6 +1,6 @@
 {
   "name": "@pollar/stellar-wallets-kit-adapter",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -30,6 +30,7 @@
   "sideEffects": false,
   "scripts": {
     "build": "tsup",
+    "prepublishOnly": "npm run build",
     "dev": "tsup --watch",
     "lint": "tsc --noEmit && eslint src",
     "clean": "rm -rf dist"
@@ -38,13 +39,13 @@
     "node": ">=20"
   },
   "peerDependencies": {
-    "@creit.tech/stellar-wallets-kit": "^2.0.0",
-    "@pollar/core": "^0.11.2 || ^0.12.0"
+    "@creit.tech/stellar-wallets-kit": "^2.2.0",
+    "@pollar/core": "^0.12.1"
   },
   "devDependencies": {
     "@creit.tech/stellar-wallets-kit": "^2.3.0",
     "@eslint/js": "^10.0.1",
-    "@pollar/core": "^0.12.0",
+    "@pollar/core": "^0.12.1",
     "eslint": "^10.5.0",
     "tsup": "^8.5.1",
     "typescript": "^6.0.3",

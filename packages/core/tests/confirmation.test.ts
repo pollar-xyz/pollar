@@ -123,7 +123,8 @@ const payXlm = (amount: string) => ({
   details: { destination: 'G', amount, asset: { type: 'native' } },
 });
 
-test('a ramp leg asks even when the app and its code both say auto', async () => {
+// Through the private seam: `_rampSigning` is the count `signRampLeg` holds while it signs.
+test('while a ramp leg is being signed the confirmation asks, even when the app and its code both say auto', async () => {
   const { client, asked } = clientWith({ mode: 'AUTO', windowSeconds: 300, maxUsd: '50' }, 'auto');
   assert.deepEqual(await client._confirm({ kind: 'sign', network: 'STELLAR' }), { ok: true });
   assert.equal(asked(), 0);
@@ -134,11 +135,14 @@ test('a ramp leg asks even when the app and its code both say auto', async () =>
 
 test('a confirmed payment opens the window: the next ones up to the total sign without asking', async () => {
   const { client, asked } = clientWith({ mode: 'WINDOW', windowSeconds: 300, maxUsd: '50' });
-  await client._confirm(payXlm('400')); // 100 USD: asked, and opens the window
-  await client._confirm(payXlm('120')); // 30 USD: fits
-  await client._confirm(payXlm('120')); // 30 more: over 50, asked, and a new window
-  await client._confirm({ kind: 'sign', network: 'STELLAR' }); // no value: asked
-  assert.equal(asked(), 3);
+  await client._confirm(payXlm('400')); // 100 USD
+  assert.equal(asked(), 1, 'the first payment is asked, and opens the window');
+  await client._confirm(payXlm('120')); // 30 USD
+  assert.equal(asked(), 1, 'a payment that fits the window is not asked');
+  await client._confirm(payXlm('120')); // 30 more: 60 in a window of 50
+  assert.equal(asked(), 2, 'the payment that passes the total is asked, and opens a new window');
+  await client._confirm({ kind: 'sign', network: 'STELLAR' });
+  assert.equal(asked(), 3, 'a signature with no value to count is asked');
 });
 
 test('a code that sets prompt asks every time, whatever the dashboard window', async () => {

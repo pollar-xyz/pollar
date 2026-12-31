@@ -15,13 +15,12 @@ import { confirmationReview } from '../confirm-modal/confirmation-review';
 import { OutcomeIcon, TitleMark } from '../cosign-modal/CosignModalUI';
 import { TxReview } from '../tx-review/TxReview';
 import { TX_REVIEW_COPY } from '../tx-review/tx-review-copy';
-import { headlineAsset, reviewFromBuild, type TxReviewData } from '../tx-review/tx-review-model';
+import { headlineAsset, headlineParty, reviewFromBuild, type TxReviewData } from '../tx-review/tx-review-model';
 import { TRANSACTION_COPY } from './transaction-copy';
 
 const IN_FLIGHT_STEPS = new Set<TransactionState['step']>([
   'building',
   'signing',
-  'signed',
   'submitting',
   'signing-submitting',
   'submitted',
@@ -124,6 +123,8 @@ export function TxStatusBody({
     transaction.step === 'error' ? transactionErrorMessage(transaction.code, transaction.details, language) : null;
   const isBuilt = transaction.step === 'built';
   const isInFlight = IN_FLIGHT_STEPS.has(transaction.step);
+  // Signed and not sent is a rest: the app sends it when it chooses, so nothing spins.
+  const isSigned = transaction.step === 'signed';
   const isSuccess = transaction.step === 'success';
   const isError = transaction.step === 'error';
   const asking = !!confirmation && !isSuccess && !isError;
@@ -137,7 +138,13 @@ export function TxStatusBody({
     <View style={styles.root}>
       {showTitle && review && (
         <View style={styles.heading}>
-          <TitleMark chain={chain} asset={headlineAsset(review)} theme={theme} accentColor={accentColor} />
+          <TitleMark
+            chain={chain}
+            asset={headlineAsset(review)}
+            party={headlineParty(review) ?? {}}
+            theme={theme}
+            accentColor={accentColor}
+          />
           <Text style={[styles.title, { color: colors.text }]}>{review.title}</Text>
         </View>
       )}
@@ -171,7 +178,7 @@ export function TxStatusBody({
           <Text style={styles.primaryBtnText}>{copy.signAndSend}</Text>
         </TouchableOpacity>
       ) : (
-        (isInFlight || isSuccess || isError) && (
+        (isInFlight || isSigned || isSuccess || isError) && (
           <View
             style={[
               styles.outcome,

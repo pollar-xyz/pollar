@@ -13,7 +13,19 @@ export interface PublicEcJwk {
 }
 
 /**
- * Manages the per-session ECDSA P-256 keypair used to sign DPoP proofs.
+ * Options every `KeyManager` implementation accepts. `namespace` keeps a second
+ * key of the same api key apart from the DPoP key in storage: the co-signing
+ * device key uses `'cosign'`, so logging out (which resets the DPoP key) leaves
+ * the user's co-signing credential in place.
+ */
+export interface KeyManagerOptions {
+  namespace?: string;
+}
+
+/**
+ * Manages a device-scoped ECDSA P-256 keypair: the one that signs DPoP proofs
+ * (it survives a dropped session and is rotated only by `logout()`), and under
+ * the `'cosign'` namespace the co-signing device key.
  *
  * Implementations:
  * - `WebCryptoKeyManager` (web): non-extractable `CryptoKey` persisted in
@@ -22,19 +34,9 @@ export interface PublicEcJwk {
  *   injected `Storage` adapter (Keychain / SecureStore). Pure-JS ECDSA via
  *   `@noble/curves`.
  */
-/**
- * Options every `KeyManager` implementation accepts. `namespace` keeps a second
- * key of the same api key apart from the DPoP key in storage: the Turnkey
- * device key uses `'cosign'`, so logging out (which resets the DPoP key) leaves
- * the user's co-signing credential in place.
- */
-export interface KeyManagerOptions {
-  namespace?: string;
-}
-
 export interface KeyManager {
   /**
-   * Load an existing key for this session or generate a new one. Idempotent.
+   * Load the persisted key or generate a new one. Idempotent.
    * Must be called before `getPublicJwk`, `getThumbprint`, or `sign`.
    */
   init(): Promise<void>;
@@ -87,4 +89,13 @@ export interface KeyManager {
    * `KeyManager` implementations remain source-compatible.
    */
   resync?(): void;
+
+  /**
+   * OPTIONAL. True while the key in use was generated because the stored one
+   * could not be read (a store that failed or did not answer), as opposed to a
+   * store that holds none. The stored key may be intact, so `PollarClient`
+   * leaves a session bound to another key in storage for the next start, where
+   * a key that is known to be gone ends that session.
+   */
+  storedKeyUnread?(): boolean;
 }

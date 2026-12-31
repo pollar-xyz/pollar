@@ -8,10 +8,9 @@ import { errorCode, isRegistryDown, REGISTRY_COPY } from './registry-copy';
 
 export interface RegistryCheckModalProps {
   optionId: string;
-  /** Position of this step over the route's steps, when known. */
+  /** Position of this step over the flow's steps (a route's, a card provider's or the app's own), when known. */
   progress?: { position: number; total: number } | undefined;
   onClose: () => void;
-  /** Called once the registry confirmed the data. */
   onApproved: () => void;
   /** Language of the modal, as a BCP 47 tag. A language pinned in the dashboard wins over it. */
   language?: string | undefined;

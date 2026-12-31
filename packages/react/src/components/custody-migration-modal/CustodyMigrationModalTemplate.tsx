@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { PollarModalFooter } from '../commons';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
 import { CUSTODY_MIGRATION_COPY } from './custody-migration-copy';
+import { dialogProps } from '../dialog-props';
 
 export interface CustodyMigrationModalTemplateProps {
   theme: string;
@@ -13,6 +14,8 @@ export interface CustodyMigrationModalTemplateProps {
   styleOverrides?: ModalStyleOverrides;
   state: CustodyMigrationState;
   busy: boolean;
+  /** A move that gave no answer may still be running: it is not offered again until that is known. */
+  waiting?: boolean;
   error: string | null;
   /** What still points at a wallet that cannot move yet (an open ramp order, a transaction in flight). */
   blockedReasons: string[] | null;
@@ -29,7 +32,7 @@ const short = (address: string) => `${address.slice(0, 6)}...${address.slice(-4)
 
 /**
  * The move of the wallets Pollar custodies to ones the user's device signs for.
- * It cannot be put off: the app's wallets live in Turnkey now, so the only ways
+ * It cannot be put off: the app's wallets are co-signed or self-custody now, so the only ways
  * out are moving or logging out, unless something still pending holds a
  * wallet back.
  */
@@ -39,13 +42,13 @@ export function CustodyMigrationModalTemplate(p: CustodyMigrationModalTemplatePr
   const [pick, setPick] = useState<CosignCustody | null>(p.state.choice ? null : p.state.toCustody);
   const [risksAccepted, setRisksAccepted] = useState(false);
   const custody = p.state.choice ? pick : p.state.toCustody;
-  const canMove = !!custody && (custody !== 'SELF_CUSTODY' || risksAccepted) && !p.busy;
+  const canMove = !!custody && (custody !== 'SELF_CUSTODY' || risksAccepted) && !p.busy && !p.waiting;
   const moving = p.state.wallets.filter((w) => w.required);
   const changing = moving.filter((w) => w.addressChanges);
   const failed = moving.some((w) => w.status === 'FAILED');
 
   return (
-    <div className="pollar-modal-card pollar-recovery-modal" data-theme={p.theme} style={cssVars}>
+    <div className="pollar-modal-card pollar-recovery-modal" {...dialogProps(copy.title)} data-theme={p.theme} style={cssVars}>
       <div className="pollar-modal-header">
         <h2 className="pollar-modal-title">{copy.title}</h2>
       </div>
@@ -107,7 +110,7 @@ export function CustodyMigrationModalTemplate(p: CustodyMigrationModalTemplatePr
           onClick={() => custody && p.onMove(p.state.choice ? custody : undefined)}
           disabled={!canMove}
         >
-          {p.busy ? copy.moving : copy.move}
+          {p.busy || p.waiting ? copy.moving : copy.move}
         </button>
         {p.blockedReasons && (
           <button type="button" className="pollar-recovery-btn pollar-recovery-btn-quiet" onClick={p.onLater} disabled={p.busy}>

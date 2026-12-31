@@ -100,31 +100,45 @@ export async function streamUntilFound(
     const reader = data.getReader();
     const decoder = new TextDecoder();
     let sawAnyChunk = false;
+    // An event can arrive split across two reads, and so can a multi-byte
+    // character: the text after the last blank line waits here for its end.
+    let buffered = '';
+    /** The event's data when it is the one the caller waits for; throws on a terminal one. */
+    const wanted = (message: string): Record<string, unknown> | null => {
+      const dataLine = message.split('\n').find((l) => l.startsWith('data:'));
+      if (!dataLine) return null;
+      let parsed: Record<string, unknown>;
+      try {
+        parsed = JSON.parse(dataLine.slice('data:'.length).trim());
+      } catch {
+        // Not JSON (a comment or a keep-alive line): skip it.
+        return null;
+      }
+      // Terminal `error` event (invalid / expired session): stop and surface.
+      const terminal = terminalStatusCode(parsed);
+      if (terminal) throw new SessionStatusError(terminal);
+      return check(parsed) ? parsed : null;
+    };
 
     try {
       while (true) {
         throwIfAborted(signal);
         const { done, value } = await reader.read();
-        if (done) break;
+        if (done) {
+          // The server can close right after its last event, without the blank
+          // line that ends one.
+          const last = wanted(buffered + decoder.decode());
+          if (last) return last;
+          break;
+        }
         sawAnyChunk = true;
 
-        const chunk = decoder.decode(value);
-        for (const message of chunk.split('\n\n').filter(Boolean)) {
-          const dataLine = message.split('\n').find((l) => l.startsWith('data:'));
-          if (!dataLine) continue;
-          let parsed: Record<string, unknown>;
-          try {
-            parsed = JSON.parse(dataLine.slice('data:'.length).trim());
-          } catch {
-            // partial chunk - keep reading
-            continue;
-          }
-          // Terminal `error` event (invalid / expired session): stop and surface.
-          const terminal = terminalStatusCode(parsed);
-          if (terminal) throw new SessionStatusError(terminal);
-          if (check(parsed)) {
-            return parsed;
-          }
+        buffered += decoder.decode(value, { stream: true });
+        const messages = buffered.split(/\r?\n\r?\n/);
+        buffered = messages.pop() ?? '';
+        for (const message of messages) {
+          const found = wanted(message);
+          if (found) return found;
         }
       }
     } catch (e) {
@@ -143,7 +157,7 @@ export async function streamUntilFound(
     // Always wait the computed backoff before reconnecting. A data-bearing
     // close already reset it to the floor (retryDelayMs), so the happy-path
     // reconnect stays snappy; the failure paths - including a mid-stream read
-    // error caught above - now back off instead of spinning in a tight
+    // error caught above - back off instead of spinning in a tight
     // reconnect loop that hammers the server.
     await sleep(backoff);
   }
@@ -176,6 +190,7 @@ export async function pollUntilFound(
   intervalMs = 500,
   signal?: AbortSignal,
   logger: PollarLogger = console,
+  fetchImpl: typeof fetch = (input, init) => fetch(input, init),
 ): Promise<Record<string, unknown>> {
   const url = `${baseUrl}/auth/session/status/${encodeURIComponent(clientSessionId)}/poll`;
   let backoff = intervalMs;
@@ -192,7 +207,7 @@ export async function pollUntilFound(
     let httpStatus = 0;
     let retryAfterMs: number | null = null;
     try {
-      const response = await fetch(url, { headers: { accept: 'application/json' }, signal: signal ?? null });
+      const response = await fetchImpl(url, { headers: { accept: 'application/json' }, signal: signal ?? null });
       httpStatus = response.status;
       retryAfterMs = parseRetryAfterMs(response.headers.get('Retry-After'));
       envelope = (await response.json().catch(() => null)) as StatusPollEnvelope | null;
@@ -242,6 +257,7 @@ export function waitForSessionReady(args: {
   signal?: AbortSignal;
   logger?: PollarLogger;
   timeoutMs?: number;
+  fetch?: typeof fetch | undefined;
 }): Promise<Record<string, unknown>> {
   const { api, baseUrl, clientSessionId, check, useStreaming, retryDelayMs, signal, logger = console } = args;
   const timeoutMs = args.timeoutMs ?? LOGIN_FLOW_TIMEOUT_MS;
@@ -266,7 +282,7 @@ export function waitForSessionReady(args: {
 
   const run = useStreaming
     ? streamUntilFound(api, clientSessionId, check, retryDelayMs ?? 200, controller.signal, logger)
-    : pollUntilFound(baseUrl, clientSessionId, check, retryDelayMs ?? 500, controller.signal, logger);
+    : pollUntilFound(baseUrl, clientSessionId, check, retryDelayMs ?? 500, controller.signal, logger, args.fetch);
 
   return run
     .catch((err: unknown) => {

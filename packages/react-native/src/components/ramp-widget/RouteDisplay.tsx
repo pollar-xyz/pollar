@@ -9,7 +9,7 @@ import type {
   RampQuoteRequirement,
   RampWalletStep,
 } from '@pollar/core';
-import { rampLegTitle, rampRequirementCopy, rampResolutionText, rampTrustlineAsset, rampWalletStep } from '@pollar/core';
+import { rampLegTitle, rampRequirementCopy, rampRouteRejectionText, rampTrustlineAsset, rampWalletStep } from '@pollar/core';
 import { RAMP_COPY } from './ramp-copy';
 
 interface RouteDisplayProps {
@@ -104,7 +104,7 @@ export function RejectedRouteDisplay({
   // Only a step that creates or moves a wallet picks its custody; adding recovery does not.
   const picks: Array<CosignCustody | undefined> =
     custodyChoice && step?.action !== 'set_up_recovery' ? ['COSIGNED', 'SELF_CUSTODY'] : [undefined];
-  const meta = copy ? copy.message : fromMenu ? text.needWallet : rampResolutionText(rejection.failure, language);
+  const meta = copy ? copy.message : fromMenu ? text.needWallet : rampRouteRejectionText(rejection.failure, language);
   return (
     <View style={[styles.card, !(copy?.action && onVerify) && !trustAsset && !walletStep && { opacity: 0.6 }]}>
       <View style={styles.left}>

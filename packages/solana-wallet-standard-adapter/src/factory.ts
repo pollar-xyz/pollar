@@ -26,8 +26,9 @@ function isSolanaWallet(w: Wallet): boolean {
 /**
  * Build one {@link SolanaWalletStandardAdapter} per installed Solana wallet discovered
  * through the Wallet Standard registry, to pass to
- * `PollarClientConfig.walletAdapters` (once `@pollar/core` is chain-aware - see the
- * design doc).
+ * `PollarClientConfig.walletAdapters`. The list holds the wallets registered at
+ * the time of the call: see {@link onSolanaWalletsChange} for the ones that
+ * register later.
  *
  * @example
  * ```ts
@@ -64,4 +65,33 @@ export function solanaWalletStandardAdapters(options: SolanaWalletStandardAdapte
       const id: WalletId = `solana:${w.name}`;
       return new SolanaWalletStandardAdapter(w, id, meta);
     });
+}
+
+/**
+ * Calls `listener` with a fresh adapter list each time a Solana wallet registers
+ * or unregisters, and returns the function that stops listening. An extension
+ * can inject after the app's bundle ran, so a list built at module scope may
+ * miss it.
+ *
+ * A `PollarClient` reads `walletAdapters` once, when it is built: build it (or
+ * mount `<PollarProvider>`) again with the new list for the wallet to be offered.
+ *
+ * @example
+ * ```tsx
+ * const [adapters, setAdapters] = useState(() => solanaWalletStandardAdapters());
+ * useEffect(() => onSolanaWalletsChange(setAdapters), []);
+ * return <PollarProvider key={adapters.map((a) => a.type).join()} client={{ apiKey, walletAdapters: adapters }} />;
+ * ```
+ */
+export function onSolanaWalletsChange(
+  listener: (adapters: SolanaWalletStandardAdapter[]) => void,
+  options: SolanaWalletStandardAdapterOptions = {},
+): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const registry = getWallets();
+  const notify = (...changed: Wallet[]) => {
+    if (changed.some(isSolanaWallet)) listener(solanaWalletStandardAdapters(options));
+  };
+  const stops = [registry.on('register', notify), registry.on('unregister', notify)];
+  return () => stops.forEach((stop) => stop());
 }

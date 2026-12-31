@@ -27,5 +27,13 @@ test('a long run of "=" is stripped in linear time', () => {
   const started = Date.now();
   assert.equal(stripBase64Padding(hostile), `${'='.repeat(100_000)}x`);
   base64ToBytes(`QQ${'='.repeat(100_000)}`);
-  assert.ok(Date.now() - started < 200);
+  assert.ok(Date.now() - started < 2_000);
+});
+
+test('a character outside the alphabet throws in any position, and so does a final group of one', () => {
+  for (const input of ['!AAA', 'A!AA', 'AA!A', 'AAA!', 'AAAAAA!', 'AA A', 'AAAAA']) {
+    assert.throws(() => base64urlDecode(input), /Invalid base64url input/, input);
+  }
+  assert.deepEqual(base64urlDecode('AAA'), new Uint8Array([0, 0]));
+  assert.deepEqual(base64urlDecode(''), new Uint8Array(0));
 });

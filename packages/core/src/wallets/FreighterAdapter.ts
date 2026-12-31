@@ -26,8 +26,8 @@ import type {
 import { WalletType } from './types';
 
 /**
- * freighter-api v6 returns `{ ...data, error? }` on every call instead of the
- * bare values / thrown errors of v2. This helper turns that error envelope into
+ * freighter-api returns `{ ...data, error? }` on every call instead of
+ * throwing. This helper turns that error envelope into
  * a thrown `Error` so the adapter keeps the same throw-on-failure contract the
  * rest of `@pollar/core` expects.
  */
@@ -59,8 +59,7 @@ export class FreighterAdapter implements WalletAdapter {
     }
 
     // `requestAccess` prompts the user (if not already granted) and returns the
-    // active address - it replaces the v2 `isAllowed`/`setAllowed`/`getUserInfo`
-    // dance in a single call.
+    // active address in a single call.
     const { address } = unwrap(await requestAccess(), 'requestAccess');
     if (!address) {
       throw new Error('Failed to get address from Freighter');
@@ -93,8 +92,8 @@ export class FreighterAdapter implements WalletAdapter {
   }
 
   async signTransaction(xdr: string, options?: SignTransactionOptions): Promise<SignTransactionResponse> {
-    // v6 dropped the `network` option; it derives the network from
-    // `networkPassphrase`. `accountToSign` is now `address`. Omit undefined keys
+    // freighter-api takes no `network` option: it derives the network from
+    // `networkPassphrase`, and the signer is `address`. Omit undefined keys
     // rather than passing them (the build runs `exactOptionalPropertyTypes`).
     const { signedTxXdr } = unwrap(await signTransaction(xdr, freighterOpts(options)), 'signTransaction');
     if (!signedTxXdr) {

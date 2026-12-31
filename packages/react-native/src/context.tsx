@@ -1,4 +1,4 @@
-import { PollarClient, isTransientFailure } from '@pollar/core';
+import { PollarClient, isTransientFailure, resolveLanguage } from '@pollar/core';
 import type {
   AuthState,
   CosignState,
@@ -9,6 +9,8 @@ import type {
   InteractiveAuthAdapter,
   RampDirection,
   RampOrder,
+  PasskeySigningState,
+  SignInMethodsState,
   RecoveryState,
 } from '@pollar/core';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -18,6 +20,8 @@ import type { FeatureName } from './components/FeaturePanel';
 import { FeatureModal } from './components/FeatureModal';
 import type { EarnModalOptions, ReceiveModalOptions, SendModalOptions, SwapModalOptions } from './components/FeaturePanel';
 import { ModalErrorBoundary } from './components/commons';
+import { COMMONS_COPY } from './components/commons-copy';
+import { deviceLanguageTag } from './components/requirement-form-modal/form-fields';
 import { AppKycFlow } from './components/kyc-modal/AppKycFlow';
 import { CardModal, type CardModalOptions } from './components/card-modal/CardModal';
 import { BridgeModal, type BridgeModalOptions } from './components/bridge-modal/BridgeModal';
@@ -26,6 +30,7 @@ import { CosignModal } from './components/cosign-modal/CosignModal';
 import { CustodyMigrationModal } from './components/custody-migration-modal/CustodyMigrationModal';
 import { LoginModal } from './components/login-modal/LoginModal';
 import { RecoveryModal } from './components/recovery-modal/RecoveryModal';
+import { SignInMethodsModal } from './components/sign-in-methods-modal/SignInMethodsModal';
 import { RampWidget, type RampModalOptions } from './components/ramp-widget/RampWidget';
 import { TransactionModal } from './components/transaction-modal/TransactionModal';
 import { TxHistoryModal, type TxHistoryModalOptions } from './components/tx-history-modal/TxHistoryModal';
@@ -33,6 +38,7 @@ import { WalletBalanceModal } from './components/wallet-balance-modal/WalletBala
 import { PollarUIProvider } from './components/layout';
 import { ModalLanguageContext, useProviderLanguage } from './language-context';
 import { rememberEarnOpportunities } from './components/tx-review/tx-review-model';
+import { clearCopied } from './clipboard';
 
 function remembered<T extends Parameters<typeof rememberEarnOpportunities>[0]>(list: T): T {
   rememberEarnOpportunities(list);
@@ -41,6 +47,12 @@ function remembered<T extends Parameters<typeof rememberEarnOpportunities>[0]>(l
 
 export interface NativePlatformAdapters {
   copyText?: (text: string) => Promise<void>;
+  /**
+   * Reads the clipboard. With it, a card number or CVC is taken off the
+   * clipboard only while the clipboard still holds it; without it, while it is
+   * the last value the SDK copied.
+   */
+  readText?: () => Promise<string>;
   storage?: PollarClientConfig['storage'];
   visibilityProvider?: PollarClientConfig['visibilityProvider'];
   openAuthUrl?: PollarClientConfig['openAuthUrl'];
@@ -64,7 +76,8 @@ export interface PollarProviderProps {
   privyAdapter?: InteractiveAuthAdapter;
   children: React.ReactNode;
 }
-const methods = [
+/** The client methods `usePollar()` hands out bound; the jest suite builds its client double from this list. */
+export const boundClientMethods = [
   'login',
   'createWallet',
   'buildTx',
@@ -107,7 +120,7 @@ const methods = [
   'revokeSession',
   'fetchTxHistory',
 ] as const;
-type Methods = Pick<PollarClient, (typeof methods)[number]>;
+type Methods = Pick<PollarClient, (typeof boundClientMethods)[number]>;
 /** The ramp order the widget is following, kept while it is closed. */
 export type NativeRampState = { direction: RampDirection; order: RampOrder };
 type ModalMethods =
@@ -173,12 +186,16 @@ export type PollarContextValue = Methods &
     configStatus: 'loading' | 'ready' | 'error';
     configError: string | null;
     retryConfig: () => void;
-    copyText: (text: string) => Promise<void>;
+    /**
+     * Copies through `platform.copyText`; rejects when the app passed none.
+     * `clearAfterMs` takes the value off the clipboard after that long, best effort.
+     */
+    copyText: (text: string, options?: { clearAfterMs?: number }) => Promise<void>;
     adapters?: PollarAdapters;
     privyAdapter?: InteractiveAuthAdapter;
     ramp: NativeRampState | null;
     setRamp: (value: NativeRampState | null) => void;
-    /** Requests of a co-signed (Turnkey) wallet waiting for this device's vote. */
+    /** Requests of a co-signed wallet waiting for this device's vote. */
     cosign: CosignState;
     /** Open the approval prompt of a co-signed wallet. Opens by itself when a request arrives. */
     openCosignModal: () => void;
@@ -189,19 +206,28 @@ export type PollarContextValue = Methods &
      */
     setCosignNextStep: (next: string | null) => void;
     /**
-     * The recovery state of the user's Turnkey wallet: null until read, or for a
+     * The recovery state of the user's co-signed or self-custody wallet: null until read, or for a
      * session without one. `recoveryLocked` is true while the wallet has no way
      * to be recovered without this device: it signs nothing but its own setup.
      */
     recovery: RecoveryState | null;
     recoveryLocked: boolean;
+    /** Whether the user signs with a passkey instead of a tap: null until read, or with nobody signed in. */
+    passkeySigning: PasskeySigningState | null;
+    /**
+     * On mainnet, the user signs in with one passkey and nothing else. The receive
+     * modal asks them to add another way in before it shows an address.
+     */
+    passkeyOnlySignIn: boolean;
+    /** Open the ways the user signs in: add a passkey or an email to the account, or remove one. */
+    openSignInMethodsModal: () => void;
     /** Read the recovery state again (after a method changed elsewhere). */
     refreshRecovery: () => void;
     /** Open the recovery methods modal: passkeys, email, devices, export. */
     openRecoveryModal: () => void;
     /**
      * Whether the user's wallet, one Pollar custodies, has to move to this
-     * device because the app keeps its wallets in Turnkey. While `required`, the
+     * device because the app keeps its wallets co-signed or self-custody. While `required`, the
      * provider shows the move and nothing else; null until read.
      */
     custodyMigration: CustodyMigrationState | null;
@@ -273,7 +299,11 @@ export function PollarProvider(props: PollarProviderProps) {
     };
   }, [clientConfig, adapter]);
   if (error) return <Text accessibilityRole="alert">{error}</Text>;
-  if (!runtime || runtime.config !== clientConfig) return <ActivityIndicator accessibilityLabel="Initializing Pollar" />;
+  if (!runtime || runtime.config !== clientConfig) {
+    // No client yet, so no dashboard pin: the language is the provider's prop, the configured locale, else the device's.
+    const language = resolveLanguage({ code: [props.language, config.locale], device: deviceLanguageTag() });
+    return <ActivityIndicator accessibilityLabel={COMMONS_COPY[language].loading} />;
+  }
   const content = <ClientProvider key={runtime.generation} {...props} runtime={runtime} />;
   return runtime.Host ? <runtime.Host>{content}</runtime.Host> : content;
 }
@@ -305,6 +335,7 @@ function ClientProvider({
   const [cosignModalOpen, setCosignModalOpen] = useState(false);
   const [cosignNextStep, setCosignNextStep] = useState<string | null>(null);
   const [recoveryModalOpen, setRecoveryModalOpen] = useState(false);
+  const [signInMethodsModalOpen, setSignInMethodsModalOpen] = useState(false);
   const [remote, setRemote] = useState<PollarConfig>(appConfig ?? emptyConfig);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(appConfig ? 'ready' : 'loading');
   const [retry, setRetry] = useState(0);
@@ -360,6 +391,7 @@ function ClientProvider({
       setModal(null);
       setCosignModalOpen(false);
       setRecoveryModalOpen(false);
+      setSignInMethodsModalOpen(false);
     }
     previousAuthStep.current = auth.step;
   }, [auth.step]);
@@ -375,9 +407,10 @@ function ClientProvider({
   // where it gets added (another device, a passkey or the email).
   useEffect(() => client.onCosignDeviceNotEnrolled(() => setRecoveryModalOpen(true)), [client]);
   useEffect(() => client.onWalletRecoveryRequired(() => setRecoveryModalOpen(true)), [client]);
-  // The recovery state of a Turnkey wallet, read once signed in and again when
+  useEffect(() => client.onPasskeySetupRequired(() => setSignInMethodsModalOpen(true)), [client]);
+  // The recovery state of a co-signed or self-custody wallet, read once signed in and again when
   // the wallet changes, so a locked wallet says so before the user tries to
-  // send. A user without a Turnkey wallet reads `required: false`.
+  // send. A user without a co-signed or self-custody wallet reads `required: false`.
   const [recovery, setRecovery] = useState<RecoveryState | null>(null);
   const [recoveryTick, setRecoveryTick] = useState(0);
   const refreshRecovery = useCallback(() => setRecoveryTick((t) => t + 1), []);
@@ -408,6 +441,31 @@ function ClientProvider({
     };
   }, [client, signedIn, recoveryWallet, recoveryTick]);
   const recoveryLocked = !!recovery && recovery.required && !recovery.configured;
+  const [signIn, setSignIn] = useState<SignInMethodsState | null>(null);
+  useEffect(() => client.onSignInMethodsChange(setSignIn), [client]);
+  const passkeySigning = signIn?.passkeySigning ?? null;
+  // On mainnet: losing that one passkey would leave no way to sign in, whatever recovers the wallet.
+  const passkeyOnlySignIn =
+    signIn?.methods.length === 1 && signIn.methods[0]?.provider === 'passkey' && client.getNetwork() === 'mainnet';
+  useEffect(() => {
+    if (signedIn) void client.getSignInMethods().then(setSignIn);
+  }, [client, signedIn]);
+
+  // A wallet without a way back in is opened its recovery methods once per
+  // session, at sign-in, before it is asked to hold funds: the user adds one
+  // in the same step instead of finding out when a send is refused.
+  const recoveryPrompted = useRef<string | null>(null);
+  const promptSession = auth.step === 'authenticated' ? auth.session.clientSessionId : null;
+  useEffect(() => {
+    if (!promptSession) {
+      recoveryPrompted.current = null;
+      return;
+    }
+    if (recoveryLocked && recoveryPrompted.current !== promptSession) {
+      recoveryPrompted.current = promptSession;
+      setRecoveryModalOpen(true);
+    }
+  }, [promptSession, recoveryLocked]);
   const [custodyMigration, setCustodyMigration] = useState<CustodyMigrationState | null>(null);
   const [custodyMigrationTick, setCustodyMigrationTick] = useState(0);
   const refreshCustodyMigration = useCallback(() => setCustodyMigrationTick((t) => t + 1), []);
@@ -465,8 +523,9 @@ function ClientProvider({
   // Stable per client: modals key their effects on it, and a new function each
   // render would re-run their requests on every client event.
   const getClient = useCallback(() => client, [client]);
+  const lastCopied = useRef<string | null>(null);
   const bound = useMemo(() => {
-    const methodsOf = Object.fromEntries(methods.map((name) => [name, client[name].bind(client)])) as Methods;
+    const methodsOf = Object.fromEntries(boundClientMethods.map((name) => [name, client[name].bind(client)])) as Methods;
     // The approvals name an Earn opportunity from the last list read.
     methodsOf.getEarnOpportunities = (provider) => client.getEarnOpportunities(provider).then(remembered);
     methodsOf.getSolanaEarnOpportunities = () => client.getSolanaEarnOpportunities().then(remembered);
@@ -519,9 +578,19 @@ function ClientProvider({
     configError,
     retryConfig: () => setRetry((n) => n + 1),
     styles: { ...remote.styles, ...overrides, providers: { ...remote.styles?.providers, ...overrides?.providers } },
-    copyText: async (text) => {
-      if (!platform?.copyText) throw new Error('Provide platform.copyText to enable the clipboard.');
-      await platform.copyText(text);
+    copyText: async (text, options) => {
+      const adapter = platform?.copyText;
+      if (!adapter) throw new Error('Provide platform.copyText to enable the clipboard.');
+      const write = async (value: string) => {
+        await adapter(value);
+        lastCopied.current = value;
+      };
+      await write(text);
+      if (options?.clearAfterMs)
+        setTimeout(
+          () => void clearCopied(text, { write, read: platform.readText, lastWritten: () => lastCopied.current }),
+          options.clearAfterMs,
+        );
     },
     ...(adapters ? { adapters } : {}),
     ...(runtime.adapter ? { privyAdapter: runtime.adapter } : {}),
@@ -562,6 +631,9 @@ function ClientProvider({
     recoveryLocked,
     refreshRecovery,
     openRecoveryModal: () => setRecoveryModalOpen(true),
+    passkeySigning,
+    passkeyOnlySignIn,
+    openSignInMethodsModal: () => setSignInMethodsModalOpen(true),
     custodyMigration,
     refreshCustodyMigration,
     confirmations,
@@ -602,7 +674,8 @@ function ClientProvider({
             </ModalErrorBoundary>
           )}
           {custodyMigration?.required && !custodyMigrationLater && (
-            <ModalErrorBoundary onClose={refreshCustodyMigration}>
+            // A gate that crashed is put aside like "later", so it comes back with the next session instead of never.
+            <ModalErrorBoundary onClose={() => setCustodyMigrationLater(true)}>
               <CustodyMigrationModal
                 state={custodyMigration}
                 onMoved={() => {
@@ -629,9 +702,14 @@ function ClientProvider({
               />
             </ModalErrorBoundary>
           )}
+          {signInMethodsModalOpen && (
+            <ModalErrorBoundary onClose={() => setSignInMethodsModalOpen(false)}>
+              <SignInMethodsModal onClose={() => setSignInMethodsModalOpen(false)} />
+            </ModalErrorBoundary>
+          )}
           {firstConfirmation && confirmationHosts === 0 && (
-            <ModalErrorBoundary onClose={firstConfirmation.reject}>
-              <ConfirmModal key={firstConfirmation.id} confirmation={firstConfirmation} />
+            <ModalErrorBoundary key={firstConfirmation.id} onClose={firstConfirmation.reject}>
+              <ConfirmModal confirmation={firstConfirmation} />
             </ModalErrorBoundary>
           )}
         </PollarUIProvider>

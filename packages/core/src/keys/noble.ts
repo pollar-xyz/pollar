@@ -21,8 +21,8 @@ import type { KeyManager, KeyManagerOptions, PublicEcJwk } from './types';
  * Threat-model note: unlike `WebCryptoKeyManager`, the private scalar lives
  * as raw bytes inside the storage adapter. A device-level compromise that
  * can read Keychain (jailbreak / root / debug bridge) can exfiltrate the
- * key. For higher assurance, ship a hardware-backed key adapter that holds
- * the key inside Secure Enclave / StrongBox (planned for a future minor).
+ * key. For higher assurance, pass a hardware-backed `KeyManager` that holds
+ * the key inside Secure Enclave / StrongBox.
  */
 
 // Prefix of the storage key; the value stored under it is the base64url-encoded
@@ -38,6 +38,8 @@ export class NobleKeyManager implements KeyManager {
   private privateKey: Uint8Array | null = null;
   private publicJwk: PublicEcJwk | null = null;
   private thumbprint: string | null = null;
+  /** The key in use stands in for a stored one that could not be read. */
+  private unread = false;
   /** Cached in-flight init - see `WebCryptoKeyManager` for the rationale. */
   private _initPromise: Promise<void> | null = null;
 
@@ -82,25 +84,37 @@ export class NobleKeyManager implements KeyManager {
     }
 
     let priv: Uint8Array | null = null;
+    let stored: string | null = null;
+    let readFailed = false;
     try {
-      const stored = await this.storage.get(this.storageKey);
-      if (stored) {
+      stored = await this.storage.get(this.storageKey);
+    } catch {
+      readFailed = true;
+    }
+    if (stored) {
+      try {
         const decoded = base64urlDecode(stored);
         if (decoded.length === 32) priv = decoded;
+      } catch {
+        // A value that is not a key: replaced by the one generated below.
       }
-    } catch {
-      priv = null;
     }
 
     if (!priv) {
       priv = p256.utils.randomPrivateKey();
-      try {
-        await this.storage.set(this.storageKey, base64urlEncode(priv));
-      } catch {
-        // Persistence failed; in-memory key still works for the current session.
+      // A read that failed (a locked Keychain) says nothing about what the
+      // store holds: writing over it would destroy a key that sessions are
+      // still bound to. `ensurePersisted()` stores the key when a login binds it.
+      if (!readFailed) {
+        try {
+          await this.storage.set(this.storageKey, base64urlEncode(priv));
+        } catch {
+          // Persistence failed; in-memory key still works for the current session.
+        }
       }
     }
 
+    this.unread = readFailed;
     this.privateKey = priv;
 
     // Uncompressed public key: 65 bytes, 0x04 || X(32) || Y(32).
@@ -142,7 +156,9 @@ export class NobleKeyManager implements KeyManager {
     try {
       const encoded = base64urlEncode(this.privateKey);
       await this.storage.set(this.storageKey, encoded);
-      return (await this.storage.get(this.storageKey)) === encoded;
+      if ((await this.storage.get(this.storageKey)) !== encoded) return false;
+      this.unread = false;
+      return true;
     } catch {
       return false;
     }
@@ -158,6 +174,10 @@ export class NobleKeyManager implements KeyManager {
     this.publicJwk = null;
     this.thumbprint = null;
     this._initPromise = null;
+  }
+
+  storedKeyUnread(): boolean {
+    return this.unread;
   }
 
   async getPublicJwk(): Promise<PublicEcJwk> {

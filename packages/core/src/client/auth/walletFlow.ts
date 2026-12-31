@@ -1,23 +1,10 @@
-import { abortError } from '../../lib/abort';
+import { withSignal } from '../../lib/abort';
 import { AUTH_ERROR_CODES } from '../../types';
 import { WalletAdapter } from '../../wallets';
 import { authenticate } from './authenticate';
 import { createAuthSession, FlowDeps } from './deps';
 import { logApiError } from './logging';
 import { isValidSep10Challenge } from './sep10-challenge';
-
-function withSignal<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  return Promise.race([
-    promise,
-    new Promise<never>((_, reject) => {
-      if (signal.aborted) {
-        reject(abortError());
-        return;
-      }
-      signal.addEventListener('abort', () => reject(abortError()), { once: true });
-    }),
-  ]);
-}
 
 /**
  * Request a SEP-10 challenge transaction (XDR) for `walletAddress`, bound to the
@@ -72,22 +59,24 @@ export async function loginWithAdapter(adapter: WalletAdapter, deps: FlowDeps): 
       return;
     }
 
-    // Mint the server session only AFTER confirming the wallet is installed, so
-    // tapping "connect" without the extension doesn't orphan an unauthenticated
-    // /auth/session each time.
+    // Connect before the first round trip to the server: a wallet that opens
+    // a window to connect needs the user's click to still count, and a browser
+    // stops counting it a moment after the click.
+    const { address } = await withSignal(adapter.connect(), signal);
+    connectedWallet = address;
+
+    // The server session is minted only for a wallet that is installed and connected, so tapping "connect"
+    // without the extension, or closing its window, leaves no unauthenticated /auth/session behind.
     const sid = await createAuthSession(deps);
     if (!sid) return;
     clientSessionId = sid;
-
-    const { address } = await withSignal(adapter.connect(), signal);
-    connectedWallet = address;
 
     // SEP-10 challenge-response: prove control of the wallet key. Get a
     // server-signed challenge tx, have the wallet counter-sign it, and send the
     // signed XDR to /auth/wallet.
     currentStep = 'signing_wallet_challenge';
     setAuthState({ step: 'signing_wallet_challenge', walletType: type });
-    // requestWalletChallenge now runs the SEP-10 validation internally (so custom
+    // requestWalletChallenge runs the SEP-10 validation itself (so custom
     // providers get it too) and returns null on a missing OR malformed challenge.
     const challengeXdr = await requestWalletChallenge(clientSessionId, address, deps);
     if (!challengeXdr) {
@@ -128,9 +117,8 @@ export async function loginWithAdapter(adapter: WalletAdapter, deps: FlowDeps): 
     }
 
     // Key control is proven - NOW persist the adapter (and its walletType).
-    // Storing it at connect time left a dangling adapter + walletType row with
-    // NO session whenever any step above failed; doing it here means a failure
-    // never strands one. If the `authenticate()` call below fails, it runs
+    // Do not store it at connect time: a failure in any step above would leave
+    // an adapter + walletType row with NO session. If the `authenticate()` call below fails, it runs
     // `clearSession()` which clears the adapter again.
     await deps.storeWalletAdapter(adapter, type);
   } catch (err) {

@@ -21,13 +21,20 @@ jobs:
       TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - name: Start the E2E run
-        run: gh workflow run e2e.yml -R "$E2E_REPO" -f sdk_ref="$TAG"
+        run: |
+          # A tag can be tested more than once, and every run of it has the same title.
+          # Only a run created from here on is this one; the minute covers clock skew.
+          echo "SINCE=$(date -u -d '1 minute ago' +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+          gh workflow run e2e.yml -R "$E2E_REPO" -f sdk_ref="$TAG"
       - name: Wait for it
         run: |
+          id=""
           for _ in $(seq 30); do
             sleep 10
-            id=$(gh run list -R "$E2E_REPO" -w e2e.yml -e workflow_dispatch -L 20 \
-              --json databaseId,displayTitle --jq "map(select(.displayTitle == \"E2E $TAG\"))[0].databaseId // empty")
+            # A failed listing is one more turn of the loop, not the end of the wait.
+            id=$(gh run list -R "$E2E_REPO" -w e2e.yml -e workflow_dispatch -L 20 --json databaseId,displayTitle,createdAt \
+              | jq -r --arg title "E2E $TAG" --arg since "$SINCE" \
+                'map(select(.displayTitle == $title and .createdAt >= $since))[0].databaseId // empty' || true)
             [ -n "$id" ] && break
           done
           [ -n "$id" ] || { echo "E2E run for $TAG not found"; exit 1; }

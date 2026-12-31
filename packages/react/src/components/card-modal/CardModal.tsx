@@ -1,8 +1,10 @@
 'use client';
 
 import {
+  CARD_ISSUE_IN_PROGRESS_CODE,
   isPollarApiError,
   isPollarNetworkError,
+  isTransientFailure,
   startBackoffPoll,
   type CardBalance,
   type CardDepositAddress,
@@ -23,11 +25,13 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePollar } from '../../context';
 import { useModalLanguage } from '../../language';
+import { failureText } from '../../lib/error-text';
 import { useChains } from '../../useChains';
 import { useWalletAvailable } from '../../useWalletAvailable';
 import { seededAmount } from '../../modal-options';
 import { AmountField } from '../AmountField';
 import { ChainSelect } from '../ChainSelect';
+import { SECRET_CLIPBOARD_MS } from '../../clipboard';
 import { CopyButton, PollarModalFooter } from '../commons';
 import { KycModal } from '../kyc-modal/KycModal';
 import { buildModalCssVars, modalChrome } from '../modal-theme';
@@ -37,7 +41,14 @@ import { RequirementFormModal } from '../requirement-form-modal/RequirementFormM
 import { BRIDGE_COPY } from '../bridge-modal/bridge-copy';
 import { signStepWithWallet } from '../bridge-modal/BridgeModal';
 import { CARD_COPY, CREDIT_DELAYED, fundingProblemText, type CardCopy } from './card-copy';
-import { blockedStepMessage, cardStage, pendingFromRequirement, requiredCardStep, type PendingCardStep } from './card-kyc';
+import {
+  blockedStepMessage,
+  cardStage,
+  noCardStepsRoute,
+  pendingFromRequirement,
+  requiredCardStep,
+  type PendingCardStep,
+} from './card-kyc';
 import '../shared.css';
 import '../send-modal/SendModal.css';
 import './CardModal.css';
@@ -46,6 +57,7 @@ import { PollarSelect } from '../PollarSelect';
 import { useInlineConfirmation } from '../../useInlineConfirmation';
 import { InlineConfirm } from '../confirm-modal/InlineConfirm';
 import { OutcomeIcon } from '../signing-marks';
+import { dialogProps } from '../dialog-props';
 
 /** Where the card modal opens: a starting point the user can change. An option the user cannot use is left out. */
 export interface CardModalOptions {
@@ -76,6 +88,18 @@ const FUNDING_INFLIGHT = new Set(['CREATED', 'SENT', 'BURNED', 'ATTESTED', 'MINT
 function newFundingKey(): string {
   return `fund-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
+
+/** Only unique among the user's card issues, which is all the server compares it against; not a secret. */
+function newIssueKey(): string {
+  return `issue-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/**
+ * An issue the server says is still unanswered is sent again with its key this many times, this far apart:
+ * together past the 20s the server gives the provider to answer.
+ */
+const ISSUE_REPEATS = 5;
+const ISSUE_REPEAT_WAIT_MS = 4_000;
 
 /** The states a funding in flight goes through, by its route: the step is the position. */
 const FUNDING_STEPS: Record<CardFunding['route'], string[]> = {
@@ -117,6 +141,18 @@ function money(amount: string, currency: string, language: PollarLanguage): stri
   }
 }
 
+/**
+ * A typed amount as a plain decimal: digits and one separator. A comma is the decimal key of a Spanish or Portuguese
+ * keypad, so it is read as the point; dropped, "10,50" would be sent as 1050.
+ */
+function decimalInput(value: string): string {
+  const [whole = '', ...rest] = value
+    .replace(/,/g, '.')
+    .replace(/[^0-9.]/g, '')
+    .split('.');
+  return rest.length ? `${whole}.${rest.join('')}` : whole;
+}
+
 function groupPan(pan: string): string {
   return pan
     .replace(/\s+/g, '')
@@ -124,8 +160,8 @@ function groupPan(pan: string): string {
     .trim();
 }
 
-/** The provider's own words when it rejected something; our code otherwise. */
-function errorText(e: unknown, fallback: string, copy: CardCopy): string {
+/** The catalog's sentence for a code it knows, then the provider's own words, then `fallback`: never a bare code. */
+function errorText(e: unknown, fallback: string, copy: CardCopy, language: PollarLanguage): string {
   if (isPollarApiError(e)) {
     const known = copy.errors[e.code];
     if (known) return known;
@@ -144,7 +180,8 @@ function errorText(e: unknown, fallback: string, copy: CardCopy): string {
     if (typeof providerMessage === 'string' && providerMessage) return providerMessage;
     const message = e.body.message;
     if (typeof message === 'string' && message) return message;
-    return e.code;
+    // A funding payment that could not be signed or sent fails with a transaction code: its sentence, when it has one.
+    return failureText(e, language, fallback);
   }
   if (isPollarNetworkError(e)) return copy.networkError;
   return e instanceof Error && e.message ? e.message : fallback;
@@ -159,7 +196,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
 
   const [providers, setProviders] = useState<CardProvider[] | null>(null);
   const [holder, setHolder] = useState<CardHolder | null | undefined>(undefined);
-  // undefined while loading; null when the provider has no steps or the server lacks the route.
+  // undefined while loading and after a read that failed; null when the server has no steps route.
   const [requirements, setRequirements] = useState<CardRequirements | null | undefined>(undefined);
   const [pendingStep, setPendingStep] = useState<PendingCardStep | null>(null);
   const stepAttempt = useRef<PendingCardStep | null>(null);
@@ -175,6 +212,9 @@ export function CardModal({ onClose, initial }: CardModalProps) {
   // One key per funding the user means to make: a double click or a retry after
   // a lost response gets that funding back instead of paying twice.
   const fundKey = useRef<string | null>(null);
+  // One key per card the user asks for, kept while that ask may still have issued it and dropped when the
+  // nickname changes: a second tap after a lost response gets that card back instead of a second one.
+  const issueIntent = useRef<{ key: string; nickname: string } | null>(null);
   const [fundChain, setFundChain] = useState<CardFundingChain | null>(initial?.chain ?? null);
   const [fundRoutes, setFundRoutes] = useState<CardFundingRoute[] | null>(null);
   // Until the card loads: whether to open its funding panel then.
@@ -187,11 +227,22 @@ export function CardModal({ onClose, initial }: CardModalProps) {
   const [secrets, setSecrets] = useState<CardSecrets | null>(null);
   const [panel, setPanel] = useState<'card' | 'fund'>('card');
   const [busy, setBusy] = useState<string | null>(null);
+  // An issue request ended with no answer and the cards were not read since: a card may exist.
+  const [issueUnconfirmed, setIssueUnconfirmed] = useState(false);
   // The funding's signature is confirmed in the panel that sends it, not in a prompt over the modal.
   const confirmation = useInlineConfirmation(busy === 'fund-send');
   // The funding sent from this panel: its outcome strip sits under the button that sent it.
   const [sentFundingId, setSentFundingId] = useState<string | null>(null);
+  // The funding whose payment the device has not approved yet: nothing moves until it does.
+  const [unapprovedFundingId, setUnapprovedFundingId] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const revealTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const provider = providers?.[0] ?? null;
@@ -205,6 +256,12 @@ export function CardModal({ onClose, initial }: CardModalProps) {
   const card = cards?.[0] ?? null;
   const expiry = card?.expMonth && card.expYear ? `${card.expMonth}/${card.expYear.slice(-2)}` : null;
 
+  // Read by the first load's error: a language that settles later must not load the card again.
+  const copyRef = useRef(copy);
+  copyRef.current = copy;
+  const languageRef = useRef(language);
+  languageRef.current = language;
+
   // --- Loading ----------------------------------------------------------------
   const loadHolder = useCallback(async () => {
     const h = await getClient().getCardHolder();
@@ -212,14 +269,18 @@ export function CardModal({ onClose, initial }: CardModalProps) {
     return h;
   }, [getClient]);
 
-  /** The platform's steps for the provider. Null for a provider without any, and for a server without the route. */
+  /**
+   * The platform's steps for the provider. Null only when the server has no steps route; any other failed read
+   * throws, so the modal never takes "could not read" for "no steps".
+   */
   const loadRequirements = useCallback(
     async (cardProviderId: string) => {
       try {
         const r = await getClient().getCardRequirements({ cardProviderId });
         setRequirements(r);
         return r;
-      } catch {
+      } catch (e) {
+        if (!noCardStepsRoute(e)) throw e;
         setRequirements(null);
         return null;
       }
@@ -232,13 +293,14 @@ export function CardModal({ onClose, initial }: CardModalProps) {
     const list = await client.getCards();
     if (list.length === 0) {
       setCards(list);
-      return;
+      return list;
     }
     // The card, its balance and its movements land together: no card shown with an empty balance first.
     const [b, tx] = await Promise.all([client.getCardBalance(), client.getCardTransactions({ limit: TX_LIMIT })]);
     setBalance(b);
     setTransactions(tx.transactions);
     setCards(list);
+    return list;
   }, [getClient]);
 
   useEffect(() => {
@@ -255,7 +317,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
       } catch (e) {
         if (!cancelled) {
           setProviders((cur) => cur ?? []);
-          setError(errorText(e, copy.failed.load, copy));
+          setError(errorText(e, copyRef.current.failed.load, copyRef.current, languageRef.current));
           setLoadFailed(true);
         }
       }
@@ -321,7 +383,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
       // A step the platform asks for opens in place of the modal; anything else is shown.
       const step = requiredCardStep(e);
       if (step) openStep(step);
-      else setError(errorText(e, fallback, copy));
+      else setError(errorText(e, fallback, copy, language));
     } finally {
       setBusy(null);
     }
@@ -330,7 +392,10 @@ export function CardModal({ onClose, initial }: CardModalProps) {
   /** After a step: re-read where the user stands and, when the provider registered them, their holder. */
   async function afterStep() {
     if (!provider) return;
-    const [h, r] = await Promise.all([loadHolder(), loadRequirements(provider.id)]);
+    const [h, r] = await Promise.all([loadHolder(), loadRequirements(provider.id)]).catch((e) => {
+      setLoadFailed(true);
+      throw e;
+    });
     if (h?.kycStatus === 'APPROVED') await loadCardData();
     if (r?.next && !blockedStepMessage(r.next, copy.blocked)) openStep(pendingFromRequirement(provider.id, r.next));
   }
@@ -367,10 +432,67 @@ export function CardModal({ onClose, initial }: CardModalProps) {
     run(
       'issue',
       async () => {
-        await getClient().issueCard(nickname.trim() ? { nickname: nickname.trim() } : {});
+        const name = nickname.trim();
+        if (issueIntent.current?.nickname !== name) issueIntent.current = { key: newIssueKey(), nickname: name };
+        const { key } = issueIntent.current;
+        for (let repeats = 0; ; repeats++) {
+          try {
+            await getClient().issueCard({ ...(name ? { nickname: name } : {}), idempotencyKey: key });
+            break;
+          } catch (e) {
+            const unanswered = isPollarApiError(e) && e.code === CARD_ISSUE_IN_PROGRESS_CODE;
+            if (!unanswered && !isTransientFailure(e)) {
+              // The server refused, so this key issued nothing: the next issue is a new one.
+              issueIntent.current = null;
+              throw e;
+            }
+            // A request that got no answer, or whose first send has none yet, may have issued the card:
+            // issuing is offered again only after a read that shows no card.
+            setIssueUnconfirmed(true);
+            const list = await loadCardData();
+            setIssueUnconfirmed(false);
+            if (list.length > 0) {
+              issueIntent.current = null;
+              return;
+            }
+            // No answer: the button returns and its next tap sends this key again.
+            if (!unanswered) throw e;
+            // The server holds this key for good once its request ended unanswered, so the same key goes again
+            // only this many times; then a tap is a new issue.
+            if (repeats >= ISSUE_REPEATS) {
+              issueIntent.current = null;
+              if (mounted.current) setError(copy.issueNotConfirmed);
+              return;
+            }
+            await new Promise((resolve) => setTimeout(resolve, ISSUE_REPEAT_WAIT_MS));
+            if (!mounted.current) return;
+          }
+        }
+        issueIntent.current = null;
         await loadCardData();
       },
       copy.failed.issue,
+    );
+
+  const confirmIssue = () =>
+    run(
+      'refresh',
+      async () => {
+        await loadCardData();
+        setIssueUnconfirmed(false);
+      },
+      copy.failed.refresh,
+    );
+
+  /** "I am done": reads the holder now and, once approved, the card with it, so an approval never ends on a spinner. */
+  const checkVerification = () =>
+    run(
+      'refresh',
+      async () => {
+        const h = await loadHolder();
+        if (h?.kycStatus === 'APPROVED') await loadCardData();
+      },
+      copy.failed.refresh,
     );
 
   const refresh = () =>
@@ -418,6 +540,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
     run(
       'fund-send',
       async () => {
+        setSentFundingId(null);
         fundKey.current ??= newFundingKey();
         let outcome;
         try {
@@ -440,6 +563,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
         }
         setFundings((cur) => [outcome.funding, ...(cur ?? []).filter((f) => f.id !== outcome.funding.id)]);
         setSentFundingId(outcome.funding.id);
+        setUnapprovedFundingId(outcome.status === 'cosign_pending' ? outcome.funding.id : null);
         setFundAmount('');
         initial?.onFunded?.(outcome.funding);
       },
@@ -457,19 +581,18 @@ export function CardModal({ onClose, initial }: CardModalProps) {
     );
 
   // Fundings move on their own server-side; keep the panel honest while any is in flight.
+  const fundingsRef = useRef(fundings);
+  fundingsRef.current = fundings;
   const fundingsInflight = (fundings ?? []).some((f) => FUNDING_INFLIGHT.has(f.status));
   useEffect(() => {
     if (panel !== 'fund' || !fundingsInflight) return;
     return startBackoffPoll(async () => {
       const next = await getClient().listCardFundings();
-      setFundings((previous) => {
-        // A funding that just got credited moves the card's balance: re-read it.
-        const credited = next.some(
-          (f) => f.status === 'CREDITED' && previous?.find((p) => p.id === f.id)?.status !== 'CREDITED',
-        );
-        if (credited) void loadCardData().catch(() => {});
-        return next;
-      });
+      const previous = fundingsRef.current;
+      setFundings(next);
+      // A funding that just got credited moves the card's balance: re-read it.
+      const credited = next.some((f) => f.status === 'CREDITED' && previous?.find((p) => p.id === f.id)?.status !== 'CREDITED');
+      if (credited) void loadCardData().catch(() => {});
     }, FUNDING_POLL_MS);
   }, [panel, fundingsInflight, getClient, loadCardData]);
 
@@ -544,7 +667,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
       // Ignore a step that finishes after it was cancelled or replaced.
       if (stepAttempt.current !== pendingStep) return;
       close();
-      void afterStep();
+      void run('after-step', afterStep, copy.failed.refresh);
     };
     const progress = pendingStep.progress ? { progress: pendingStep.progress } : {};
     if (pendingStep.type === 'FORM') {
@@ -597,6 +720,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
     <PollarOverlay style={overlayStyle} onClick={busy === 'fund-send' ? undefined : onClose}>
       <div
         className="pollar-modal-card pollar-card-modal"
+        {...dialogProps(title)}
         data-theme={theme}
         style={cssVars}
         onClick={(e) => e.stopPropagation()}
@@ -647,13 +771,15 @@ export function CardModal({ onClose, initial }: CardModalProps) {
           </div>
         </div>
 
-        {loading && (
+        {loading && !loadFailed && (
           <div className="pollar-loading-block">
             <div className="pollar-spinner" />
           </div>
         )}
 
-        {!loading && providers?.length === 0 && <div className="pollar-modal-error">{copy.unavailableForApp}</div>}
+        {!loading && providers?.length === 0 && !loadFailed && (
+          <div className="pollar-modal-error">{copy.unavailableForApp}</div>
+        )}
         {!loading && provider && !provider.available && <div className="pollar-modal-error">{copy.unavailableNow}</div>}
 
         {/* Step 1: the platform's steps, then the provider sign-up */}
@@ -722,10 +848,14 @@ export function CardModal({ onClose, initial }: CardModalProps) {
               <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} />
               <span>
                 {copy.termsPrefix}
-                <a className="pollar-card-link" href={provider.termsUrl ?? '#'} target="_blank" rel="noreferrer">
-                  {copy.termsLink(provider.name)}
-                </a>
-                {provider.termsUrl ? '' : copy.termsPending}.
+                {provider.termsUrl ? (
+                  <a className="pollar-card-link" href={provider.termsUrl} target="_blank" rel="noreferrer">
+                    {copy.termsLink(provider.name)}
+                  </a>
+                ) : (
+                  copy.termsLink(provider.name)
+                )}
+                .
               </span>
             </label>
 
@@ -753,7 +883,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
                   {copy.verifyIdentity}
                 </a>
               )}
-              <button type="button" className="pollar-btn-secondary" onClick={() => void loadHolder().catch(() => {})}>
+              <button type="button" className="pollar-btn-secondary" onClick={() => void checkVerification()}>
                 {copy.done}
               </button>
             </div>
@@ -770,7 +900,17 @@ export function CardModal({ onClose, initial }: CardModalProps) {
         )}
 
         {/* Step 4: approved, no card yet */}
-        {!loading && provider && holder?.kycStatus === 'APPROVED' && cards !== null && !card && (
+        {!loading && provider && holder?.kycStatus === 'APPROVED' && cards !== null && !card && issueUnconfirmed && (
+          <>
+            <p>{copy.issueUnconfirmed}</p>
+            <div className="pollar-modal-actions">
+              <button type="button" className="pollar-btn-primary" onClick={() => void confirmIssue()} disabled={busy !== null}>
+                {copy.checkCard}
+              </button>
+            </div>
+          </>
+        )}
+        {!loading && provider && holder?.kycStatus === 'APPROVED' && cards !== null && !card && !issueUnconfirmed && (
           <>
             <p>{copy.verified}</p>
             <label className="pollar-send-field">
@@ -811,6 +951,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
                     label={copy.copyCardNumber}
                     className="pollar-copy-btn-sm pollar-card-copy"
                     language={language}
+                    clearAfterMs={SECRET_CLIPBOARD_MS}
                   />
                 )}
               </div>
@@ -839,6 +980,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
                         label={copy.copyCvc}
                         className="pollar-copy-btn-sm pollar-card-copy"
                         language={language}
+                        clearAfterMs={SECRET_CLIPBOARD_MS}
                       />
                     )}
                   </div>
@@ -899,7 +1041,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
                   <div>
                     {tx.merchantName ?? copy.txLabels[tx.type] ?? tx.type}
                     <span className="pollar-card-tx-meta">
-                      {new Date(tx.occurredAt).toLocaleDateString()}
+                      {new Date(tx.occurredAt).toLocaleDateString(language)}
                       {tx.merchantName ? ` · ${copy.txLabels[tx.type] ?? tx.type}` : ''}
                       {purchaseStatus && purchaseStatus !== 'completed' ? ` · ${purchaseStatus}` : ''}
                     </span>
@@ -932,7 +1074,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
               id="pollar-card-fund-amount"
               label={copy.amount}
               value={fundAmount}
-              onChange={(value) => setFundAmount(value.replace(/[^0-9.]/g, ''))}
+              onChange={(value) => setFundAmount(decimalInput(value))}
               unit={fundingAsset}
               available={fundAvailable}
               placeholder="10"
@@ -943,7 +1085,12 @@ export function CardModal({ onClose, initial }: CardModalProps) {
                 type="button"
                 className="pollar-btn-primary"
                 onClick={() => void fund()}
-                disabled={busy !== null || !selectedRoute || !(Number(fundAmount) >= 1)}
+                disabled={
+                  busy !== null ||
+                  !selectedRoute ||
+                  !(Number(fundAmount) >= 1) ||
+                  (typeof fundAvailable === 'string' && Number(fundAmount) > Number(fundAvailable))
+                }
               >
                 {busy === 'fund-send' ? copy.sending : copy.fundFromWallet}
               </button>
@@ -978,6 +1125,9 @@ export function CardModal({ onClose, initial }: CardModalProps) {
                         {f.error === CREDIT_DELAYED ? copy.fundingProblem.delayed : state?.hint}
                       </p>
                     )}
+                    {step === 1 && unapprovedFundingId === f.id && (
+                      <p className="pollar-outcome-note">{copy.awaitingApproval}</p>
+                    )}
                     {failed && <p className="pollar-outcome-note">{fundingProblemText(f.error, copy)}</p>}
                   </div>
                 );
@@ -1005,7 +1155,7 @@ export function CardModal({ onClose, initial }: CardModalProps) {
                           </span>
                         )}
                         <span className="pollar-card-tx-meta">
-                          {new Date(f.createdAt).toLocaleString()}
+                          {new Date(f.createdAt).toLocaleString(language)}
                           {f.status === 'FAILED' ? ` · ${fundingProblemText(f.error, copy)}` : ''}
                         </span>
                       </div>

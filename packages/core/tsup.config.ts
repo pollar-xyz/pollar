@@ -14,6 +14,7 @@ export default defineConfig({
     'adapters/expo-secure-store': 'src/adapters/expo-secure-store.ts',
     'adapters/react-native-keychain': 'src/adapters/react-native-keychain.ts',
     'adapters/react-native-appstate': 'src/adapters/react-native-appstate.ts',
+    'adapters/react-native-passkey': 'src/adapters/react-native-passkey.ts',
   },
   format: ['cjs', 'esm'],
   dts: true,
@@ -22,5 +23,5 @@ export default defineConfig({
   clean: true,
   treeshake: true,
   noExternal: ['@stellar/freighter-api', 'openapi-fetch'],
-  external: ['react-native', 'expo-secure-store', 'react-native-keychain'],
+  external: ['react-native', 'expo-secure-store', 'react-native-keychain', 'react-native-passkey'],
 });

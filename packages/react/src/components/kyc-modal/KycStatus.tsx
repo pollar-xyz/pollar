@@ -14,12 +14,13 @@ interface KycStatusProps {
   language?: PollarLanguage | undefined;
 }
 
+// The theme's colour where it has one; the literal is what a badge outside a Pollar card shows.
 const STATUS_CONFIG: Record<KycStatusValue, { color: string; dot: boolean }> = {
-  none: { color: '#6b7280', dot: false },
+  none: { color: 'var(--pollar-muted, #6b7280)', dot: false },
   pending: { color: '#f59e0b', dot: true },
-  approved: { color: '#10b981', dot: false },
-  rejected: { color: '#ef4444', dot: false },
-  expired: { color: '#6b7280', dot: false },
+  approved: { color: 'var(--pollar-success-text, #10b981)', dot: false },
+  rejected: { color: 'var(--pollar-error-text, #ef4444)', dot: false },
+  expired: { color: 'var(--pollar-muted, #6b7280)', dot: false },
 };
 
 export function KycStatus({ status, label, className, language: languageProp }: KycStatusProps) {

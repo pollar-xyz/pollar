@@ -14,6 +14,17 @@ export type PendingCardStep = {
 
 const nonEmpty = (value: unknown): value is string => typeof value === 'string' && !!value.trim();
 
+/**
+ * True when a failed read of the steps says the server has no steps route: a 404 that names no error code.
+ * Any other failure leaves the steps unknown, which is not the same as none.
+ */
+export function noCardStepsRoute(error: unknown): boolean {
+  if (!error || typeof error !== 'object' || !('body' in error)) return false;
+  const body = error.body;
+  if (typeof body !== 'object' || body === null) return false;
+  return 'httpStatus' in body && body.httpStatus === 404 && !('code' in body && nonEmpty(body.code));
+}
+
 /** The step a cards call named in its 409, or null for any other error. */
 export function requiredCardStep(error: unknown): PendingCardStep | null {
   if (!error || typeof error !== 'object') return null;

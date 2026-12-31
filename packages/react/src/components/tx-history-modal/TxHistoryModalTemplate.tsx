@@ -6,22 +6,27 @@ import { type ReactNode } from 'react';
 import { NetworkPill } from '../ChainSelect';
 import { CopyButton, cropAddress, explorerTxUrl, PollarModalFooter } from '../commons';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
+import { TxFeeBadge } from '../tx-review/TxReview';
+import { TX_REVIEW_COPY } from '../tx-review/tx-review-copy';
 import { TX_HISTORY_COPY } from './tx-history-copy';
+import { dialogProps } from '../dialog-props';
 
 type TxHistoryCopy = (typeof TX_HISTORY_COPY)['en'];
 
 const PAGE_SIZE = 10;
 
-interface TxHistoryModalTemplateProps {
+export interface TxHistoryModalTemplateProps {
   theme: string;
   accentColor: string;
-  /** Per-app modal chrome overrides (background, card + button radius). */
+  /** Per-app modal chrome overrides (colors, card and button radius). */
   styleOverrides?: ModalStyleOverrides;
   txHistory: TxHistoryState;
   offset: number;
   /** Networks the user holds a wallet on; the first one is the default. */
   chains: WalletChain[];
   selectedChain: WalletChain | null;
+  /** Where the read of the app's networks stands. With no network there is nothing to load, and Refresh has no effect. */
+  chainsStatus?: 'loading' | 'ready' | 'error';
   /** Address of the wallet on {@link selectedChain}. */
   walletAddress: string;
   onSelectChain: (chain: WalletChain) => void;
@@ -41,8 +46,8 @@ function StatusBadge({ status, copy }: { status: TxHistoryRecord['status']; copy
   );
 }
 
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+function formatDate(iso: string, language: string): string {
+  return new Date(iso).toLocaleDateString(language, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 /** Shorten a long identifier (issuer, hash, address) to `head...tail`. */
@@ -78,6 +83,19 @@ function formatAmount(details: TxHistoryRecord['details']): string | null {
 function formatRampFiat(details: TxHistoryRecord['details']): string | null {
   const { fiatAmount, fiatCurrency } = details ?? {};
   return typeof fiatAmount === 'string' && typeof fiatCurrency === 'string' ? `${fiatAmount} ${fiatCurrency}` : null;
+}
+
+/** Whether the app paid a row's network fee, or null when that is not known. */
+function appPaidFee(record: TxHistoryRecord): boolean | null {
+  const value = record.sponsored ?? record.details?.sponsored;
+  return typeof value === 'boolean' ? value : null;
+}
+
+/** A bridge row's direction (`Stellar -> Solana`). */
+function formatBridgeRoute(details: TxHistoryRecord['details'], chains: Record<WalletChain, string>): string | null {
+  const { fromChain, toChain } = details ?? {};
+  if (typeof fromChain !== 'string' || typeof toChain !== 'string') return null;
+  return `${chains[fromChain as WalletChain] ?? fromChain} → ${chains[toChain as WalletChain] ?? toChain}`;
 }
 
 // Stellar account (G) and contract (C) strkeys are 56 base32 chars.
@@ -126,6 +144,7 @@ export function TxHistoryModalTemplate({
   txHistory,
   offset,
   chains,
+  chainsStatus,
   selectedChain,
   walletAddress,
   onSelectChain,
@@ -138,6 +157,7 @@ export function TxHistoryModalTemplate({
   const language = useInheritedLanguage(languageProp);
   const cssVars = buildModalCssVars(theme, accentColor, styleOverrides);
   const copy = TX_HISTORY_COPY[language];
+  const { chains: chainNames, rows: rowNames } = TX_REVIEW_COPY[language];
 
   const isLoading = txHistory.step === 'loading';
   const records = txHistory.step === 'loaded' ? txHistory.data.records : [];
@@ -149,6 +169,7 @@ export function TxHistoryModalTemplate({
   return (
     <div
       className="pollar-modal-card pollar-hist-modal"
+      {...dialogProps(copy.title)}
       data-theme={theme}
       style={cssVars}
       onClick={(e) => e.stopPropagation()}
@@ -200,7 +221,17 @@ export function TxHistoryModalTemplate({
       )}
 
       <div className="pollar-hist-list">
-        {txHistory.step === 'idle' && <div className="pollar-modal-empty">{copy.idle}</div>}
+        {txHistory.step === 'idle' && (
+          <div className="pollar-modal-empty">
+            {selectedChain
+              ? copy.idle
+              : chainsStatus === 'loading'
+                ? copy.loading
+                : chainsStatus === 'error'
+                  ? copy.loadFailed
+                  : copy.empty}
+          </div>
+        )}
         {isLoading && (
           <div className="pollar-loading-block">
             <div className="pollar-spinner" />
@@ -210,6 +241,7 @@ export function TxHistoryModalTemplate({
         {txHistory.step === 'error' && <div className="pollar-modal-empty">{txHistory.message}</div>}
         {txHistory.step === 'loaded' && records.length === 0 && <div className="pollar-modal-empty">{copy.empty}</div>}
         {records.map((record) => {
+          const sponsored = appPaidFee(record);
           const hash = typeof record.hash === 'string' && record.hash.length > 0 ? record.hash : undefined;
           // Each row carries its own chain (a filtered view is still per-chain),
           // so the explorer link follows the row, not the picker.
@@ -261,17 +293,31 @@ export function TxHistoryModalTemplate({
                 <span>{copy.operations[record.operation] ?? record.operation}</span>
                 {record.kind === 'ramp' && formatRampFiat(record.details) && <span>· {formatRampFiat(record.details)}</span>}
                 {record.kind === 'ramp' && record.resultCode === 'refunded' && <span>· {copy.refunded}</span>}
+                {record.kind === 'bridge' && formatBridgeRoute(record.details, chainNames) && (
+                  <span>· {formatBridgeRoute(record.details, chainNames)}</span>
+                )}
                 {record.kind !== 'ramp' && record.chain !== 'STELLAR' && formatAmount(record.details) && (
                   <span>· {formatAmount(record.details)}</span>
-                )}
-                {typeof record.details?.sponsored === 'boolean' && (
-                  <span>· {record.details.sponsored ? copy.sponsored : copy.selfPaid}</span>
                 )}
                 {record.fee && <span>· {formatFee(record.fee)}</span>}
               </span>
 
+              {record.memo && (
+                <span className="pollar-hist-item-meta">
+                  <span className="pollar-hist-item-memo">
+                    {rowNames.memo}:{' '}
+                    {record.memo.type === 'hash' || record.memo.type === 'return'
+                      ? truncateMiddle(record.memo.value)
+                      : record.memo.value}
+                  </span>
+                  <CopyButton value={record.memo.value} label={copy.copyMemo} className="pollar-copy-btn-sm" />
+                </span>
+              )}
+
+              {sponsored !== null && <TxFeeBadge sponsored={sponsored} language={language} />}
+
               <div className="pollar-hist-item-footer">
-                <span>{formatDate(record.createdAt)}</span>
+                <span>{formatDate(record.createdAt, language)}</span>
                 {hash && (
                   <>
                     <span className="pollar-hist-item-dot">·</span>

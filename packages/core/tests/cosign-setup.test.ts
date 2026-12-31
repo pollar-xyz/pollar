@@ -4,6 +4,7 @@
 // Run with `npm test` in packages/core (or `npm run test:unit` at the root).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { Account, Asset, Keypair, Networks, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
 import { CosignManager } from '../src/cosign/manager';
 import { recognizedSetupRequest } from '../src/cosign/recognize';
 import type { CosignRequest } from '../src/types';
@@ -83,4 +84,29 @@ test("a moved wallet's trustline is recognized on its own account, not on the Tu
   // Without the account, the trustline looks like one on somebody else's account.
   const keyOnly = { ...trustline, signWith: TURNKEY_KEY } as unknown as CosignRequest;
   assert.equal(recognizedSetupRequest(keyOnly).ok, false);
+});
+
+test('adding a trustline is setup; removing one is not', () => {
+  const wallet = Keypair.random().publicKey();
+  const usdc = new Asset('USDC', 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN');
+  const trustline = (limit?: string) =>
+    ({
+      id: 'trust',
+      status: 'PENDING',
+      kind: 'TX',
+      network: 'STELLAR',
+      intent: 'sign_and_send',
+      operation: 'change_trust',
+      signWith: wallet,
+      unsignedPayload: new TransactionBuilder(new Account(wallet, '1'), { fee: '100', networkPassphrase: Networks.TESTNET })
+        .addOperation(Operation.changeTrust({ asset: usdc, ...(limit !== undefined && { limit }) }))
+        .setTimeout(300)
+        .build()
+        .toXDR(),
+    }) as unknown as CosignRequest;
+  assert.deepEqual(recognizedSetupRequest(trustline()), { ok: true, kind: 'change_trust' });
+  assert.deepEqual(recognizedSetupRequest(trustline('250')), { ok: true, kind: 'change_trust' });
+  const removal = recognizedSetupRequest(trustline('0'));
+  assert.equal(removal.ok, false);
+  assert.match((removal as { reason: string }).reason, /removed/);
 });

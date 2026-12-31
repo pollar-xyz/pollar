@@ -92,3 +92,25 @@ test('a proposed request is read back until Turnkey settles it, and the store le
   assert.deepEqual(reads, [{ sync: true }]);
   assert.deepEqual(seen, ['APPROVED']);
 });
+
+test('a late read of a request settled earlier never takes the place of the one resolved since', async () => {
+  const { PollarClient } = await import('../src/index');
+  type Store = { _noteCosignRequest: (r: CosignRequest) => void; getCosignState: () => { lastResolved?: CosignRequest } };
+  const c = new PollarClient({ apiKey: 'pub_testnet_probe' } as never) as unknown as Store & { destroy: () => void };
+  const sent = (id: string, status: string) =>
+    ({
+      ...approved,
+      id,
+      kind: 'TRANSACTION',
+      intent: 'payment',
+      submit: { status, hash: `h-${id}` },
+    }) as unknown as CosignRequest;
+  c._noteCosignRequest(sent('A', 'PENDING'));
+  c._noteCosignRequest(sent('B', 'PENDING'));
+  c._noteCosignRequest(sent('A', 'SUCCESS'));
+  assert.equal(c.getCosignState().lastResolved?.id, 'B');
+  // The one on screen still follows its own confirmation.
+  c._noteCosignRequest(sent('B', 'SUCCESS'));
+  assert.equal(c.getCosignState().lastResolved?.submit?.status, 'SUCCESS');
+  c.destroy();
+});

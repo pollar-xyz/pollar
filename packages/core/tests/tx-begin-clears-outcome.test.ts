@@ -38,7 +38,8 @@ test('a live state is the same or a running transaction and stays', () => {
 test('a Solana swap asks for its confirmation without the previous error, and a decline is its own outcome', async () => {
   const c = client();
   c._transactionState = { step: 'error', code: 'TX_SUBMIT_FAILED' };
-  c.getWallets = () => [{ chain: 'SOLANA', custody: 'external', address: 'So1' }];
+  // A wallet the platform signs for: one the user brought and did not connect is refused before it is asked.
+  c.getWallets = () => [{ chain: 'SOLANA', custody: 'internal', address: 'So1' }];
   let seenWhileAsking: string | undefined;
   c._confirm = async () => {
     seenWhileAsking = c._transactionState?.step;

@@ -75,13 +75,6 @@ export async function getRegistryCheck(api: PollarApiClient, optionId: string): 
 }
 
 /**
- * POST /requirements/registry/{optionId}
- * Confirm the data with the surnames split and the CI complement. Resolves to
- * `approved`, or `pending` with `reviewReason` when the registry did not confirm
- * every field. A split that does not rebuild the verified last name throws
- * `KYC_REGISTRY_NAME_MISMATCH`.
- */
-/**
  * A registry check and a provider registration each wait on a vendor call (SEGIP,
  * customers/create) that can take well over the 10s default; only these two calls
  * get the longer budget, like startKyc.
@@ -89,6 +82,13 @@ export async function getRegistryCheck(api: PollarApiClient, optionId: string): 
 const VENDOR_CALL_TIMEOUT_MS = 30_000;
 const vendorCallHeaders = { 'x-pollar-timeout-ms': String(VENDOR_CALL_TIMEOUT_MS) };
 
+/**
+ * POST /requirements/registry/{optionId}
+ * Confirm the data with the surnames split and the CI complement. Resolves to
+ * `approved`, or `pending` with `reviewReason` when the registry did not confirm
+ * every field. A split that does not rebuild the verified last name throws
+ * `KYC_REGISTRY_NAME_MISMATCH`.
+ */
 export async function submitRegistryCheck(
   api: PollarApiClient,
   optionId: string,
@@ -118,13 +118,17 @@ export async function getProviderRegistration(api: PollarApiClient, corridorId: 
  * POST /requirements/registration/{corridorId}
  * The user's consent: registers them with the ramp provider. A field the identity or
  * the forms lack throws `KYC_REGISTRATION_MISSING_DATA` with `body.missing`.
+ * `fields` is the list the consent screen showed (the GET's `fields`): a registration
+ * that would share another list throws `KYC_REGISTRATION_CONSENT_INVALID`.
  */
 export async function submitProviderRegistration(
   api: PollarApiClient,
   corridorId: string,
+  fields?: readonly string[],
 ): Promise<ProviderRegistrationSubmitted> {
   const { data, error } = await api.POST('/requirements/registration/{corridorId}', {
     params: { path: { corridorId } },
+    ...(fields ? { body: { fields: [...fields] } } : {}),
     headers: vendorCallHeaders,
   });
   if (!data?.content || error) throw requirementApiError(error, 'Failed to register with the provider');

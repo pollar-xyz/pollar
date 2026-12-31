@@ -64,3 +64,13 @@ export function countryName(code: string, language: PollarLanguage): string {
   }
   return COUNTRY_NAMES[region]?.[LANGUAGE_INDEX[language]] ?? code;
 }
+
+/** Codes the names table carries that no user lives in: retired, reserved and grouping codes. */
+const NOT_A_COUNTRY = new Set(
+  'AC AN BU CP CQ CS DD DG DY EA EU EZ FX HV IC NH QO RH SU TA TP UK UN VD XA XB YD YU ZR ZZ'.split(' '),
+);
+
+/** The ISO 3166-1 alpha-2 codes a country picker offers; `countryName` names each. */
+export function countryCodes(): string[] {
+  return Object.keys(COUNTRY_NAMES).filter((code) => !NOT_A_COUNTRY.has(code));
+}

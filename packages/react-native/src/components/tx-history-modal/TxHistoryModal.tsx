@@ -29,7 +29,7 @@ export function TxHistoryModal({ onClose, initial }: TxHistoryModalProps) {
   // The chain filter is a server query param, so every fetch carries the network shown.
   const load = () => (chain ? getClient().fetchTxHistory({ chain }) : getClient().fetchTxHistory());
   useEffect(() => {
-    void load();
+    void load().catch(() => undefined);
   }, [chain]);
 
   return (
@@ -42,7 +42,7 @@ export function TxHistoryModal({ onClose, initial }: TxHistoryModalProps) {
               accentColor={accentColor}
               txHistory={txHistory}
               onClose={onClose}
-              onRefresh={() => void load()}
+              onRefresh={() => void load().catch(() => undefined)}
               chains={chains}
               chain={chain}
               onChainChange={setSelected}

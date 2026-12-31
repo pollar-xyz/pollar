@@ -26,16 +26,19 @@ interface TxHistoryModalProps {
 }
 
 export function TxHistoryModal({ onClose, initial }: TxHistoryModalProps) {
-  const { getClient, styles, txHistory, wallets } = usePollar();
+  const { getClient, styles, txHistory, wallets, configStatus } = usePollar();
   const { theme, accentColor, styleOverrides, overlayStyle } = modalChrome(styles);
   const language = useModalLanguage();
   const [offset, setOffset] = useState(0);
 
   const { chains } = useChains();
   const [selectedChain, setSelectedChain] = useState<WalletChain | null>(null);
-  // Default to the app's first configured network, like the other modals.
+  // Default to the app's first configured network, like the other modals. A network the app
+  // stops listing while the modal is open gives way to the first one it still does.
   useEffect(() => {
-    if (selectedChain === null && chains.length > 0) setSelectedChain(oneOf(chains, initial?.chain) ?? chains[0]!);
+    if (chains.length === 0) return;
+    if (selectedChain === null) setSelectedChain(oneOf(chains, initial?.chain) ?? chains[0]!);
+    else if (!chains.includes(selectedChain)) setSelectedChain(chains[0]!);
   }, [chains, selectedChain, initial?.chain]);
 
   const walletAddress = addressForChain(wallets, selectedChain);
@@ -72,6 +75,7 @@ export function TxHistoryModal({ onClose, initial }: TxHistoryModalProps) {
         offset={offset}
         chains={chains}
         selectedChain={selectedChain}
+        chainsStatus={configStatus}
         walletAddress={walletAddress}
         onSelectChain={onSelectChain}
         onRefresh={() => paged(offset)}

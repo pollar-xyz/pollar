@@ -8,7 +8,7 @@ import { CONFIRM_COPY } from './confirm-copy';
 import { PollarModalFooter, PollarOverlay } from '../commons';
 import { TitleMark } from '../cosign-modal/CosignModalUI';
 import { TxReview } from '../tx-review/TxReview';
-import { headlineAsset } from '../tx-review/tx-review-model';
+import { headlineAsset, headlineParty } from '../tx-review/tx-review-model';
 import { confirmationReview } from './confirmation-review';
 
 interface ConfirmModalProps {
@@ -53,7 +53,13 @@ export function ConfirmModal({ confirmation }: ConfirmModalProps) {
         <View style={localStyles.header}>
           <View style={localStyles.heading}>
             {!confirmingClose && (
-              <TitleMark chain={confirmation.network} asset={headlineAsset(review)} theme={theme} accentColor={accentColor} />
+              <TitleMark
+                chain={confirmation.network}
+                asset={headlineAsset(review)}
+                party={headlineParty(review) ?? {}}
+                theme={theme}
+                accentColor={accentColor}
+              />
             )}
             <Text style={[localStyles.title, { color: colors.text }]}>{confirmingClose ? copy.closeTitle : review.title}</Text>
           </View>
@@ -93,7 +99,11 @@ export function ConfirmModal({ confirmation }: ConfirmModalProps) {
               style={[localStyles.btn, { backgroundColor: accentColor, borderColor: accentColor }]}
             >
               <Text style={{ color: '#fff', fontWeight: '600' }}>
-                {review.kind === 'activate_wallet' ? copy.activateWallet : copy.confirm}
+                {review.kind === 'activate_wallet'
+                  ? copy.activateWallet
+                  : confirmation.passkey
+                    ? copy.confirmWithPasskey
+                    : copy.confirm}
               </Text>
             </TouchableOpacity>
           </View>

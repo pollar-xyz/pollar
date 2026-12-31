@@ -1,23 +1,43 @@
-import { AUTH_ERROR_CODES, PasskeyMode } from '../../types';
+import { AUTH_ERROR_CODES, type PasskeyMode, type PasskeyRegistration } from '../../types';
+import { isRecord, stringField } from '../../api/error-fields';
 import { authenticate } from './authenticate';
 import { createAuthSession, FlowDeps } from './deps';
 import { extractErrorCode, resolveAuthError } from './errorMessages';
 import { logApiError } from './logging';
 
 /**
- * "Smart Wallet" auth via passkey (WebAuthn).
- *
- * `mode` is chosen by the caller's button: `'login'` for a returning user
- * (`/auth/passkey/login`) and `'register'` for a brand-new wallet
- * (`/auth/passkey/register`, which also deploys the C-address server-side).
+ * What the wallet's signing provider needs of a `create()` answer to take the
+ * same passkey as a way to recover the wallet, or null when the ceremony's
+ * answer lacks it.
+ */
+export function registrationOf(challenge: string, answer: unknown): PasskeyRegistration | null {
+  const response = isRecord(answer) ? answer.response : undefined;
+  const credentialId = stringField(answer, 'id');
+  const clientDataJson = stringField(response, 'clientDataJSON');
+  const attestationObject = stringField(response, 'attestationObject');
+  if (!credentialId || !clientDataJson || !attestationObject) return null;
+  const transports = isRecord(response) && Array.isArray(response.transports) ? response.transports : [];
+  return {
+    challenge,
+    credentialId,
+    clientDataJson,
+    attestationObject,
+    transports: transports.filter((t): t is string => typeof t === 'string'),
+  };
+}
+
+/**
+ * Passkey (WebAuthn) sign-in. `mode` is the user's choice, never guessed:
+ * `'login'` for a passkey they have, `'register'` for a new account.
  *
  * 1. Create the auth session.
  * 2. Ask the server for a challenge bound to that session.
  * 3. Run the device ceremony (injected `deps.passkey`) in `mode`.
  * 4. Post the result to the matching endpoint.
- * 5. Hand off to `authenticate()` for the READY -> `/auth/login` token exchange.
+ * 5. Hand off to `authenticate()`, as any other login: that is where the
+ *    wallets are created.
  */
-export async function smartWalletFlow(deps: FlowDeps, mode: PasskeyMode): Promise<void> {
+export async function passkeyFlow(deps: FlowDeps, mode: PasskeyMode): Promise<void> {
   const { api, logger, signal, setAuthState, passkey } = deps;
 
   if (!passkey) {
@@ -35,9 +55,8 @@ export async function smartWalletFlow(deps: FlowDeps, mode: PasskeyMode): Promis
   if (!clientSessionId) return;
 
   try {
-    // 1. Server challenge.
     const challengeBody = { clientSessionId };
-    const { data: challengeData, error: challengeError } = await api.POST('/auth/passkey/challenge', {
+    const { data: challengeData, error: challengeError } = await api.POST('/auth/passkeys/challenge', {
       body: challengeBody,
       signal,
     });
@@ -45,36 +64,22 @@ export async function smartWalletFlow(deps: FlowDeps, mode: PasskeyMode): Promis
     if (!challengeData?.success || !challenge) {
       // HTTP-level errors are logged by the central middleware; only log the
       // 2xx-with-no-success case here.
-      if (!challengeError) logApiError(logger, 'POST /auth/passkey/challenge', { body: challengeBody, data: challengeData });
+      if (!challengeError) logApiError(logger, 'POST /auth/passkeys/challenge', { body: challengeBody, data: challengeData });
       return failPasskey(setAuthState, extractErrorCode(challengeError, challengeData), 'Failed to start passkey');
     }
 
-    // 2. Device ceremony (Touch ID / biometric) - runtime-injected.
     setAuthState({ step: 'creating_passkey' });
     const ceremony = await passkey({ challenge, mode });
     // openapi-fetch types the WebAuthn payload as a loose object; the browser
     // PublicKeyCredential JSON satisfies it.
-    const response = ceremony.response as { [key: string]: unknown };
-
-    // 3. New user -> register (deploys the C-address); returning -> login.
-    if (ceremony.kind === 'register') {
-      setAuthState({ step: 'deploying_smart_account' });
-      const body = { clientSessionId, response };
-      const { data, error } = await api.POST('/auth/passkey/register', { body, signal });
-      // Map the backend code (e.g. SPONSOR_NOT_FUNDED) to a friendly message
-      // via the catalog; unknown codes keep the generic fallback.
-      if (!data?.success) {
-        if (!error) logApiError(logger, 'POST /auth/passkey/register', { body, data });
-        return failPasskey(setAuthState, extractErrorCode(error, data), 'Passkey registration failed');
-      }
-    } else {
-      const body = { clientSessionId, response };
-      const { data, error } = await api.POST('/auth/passkey/login', { body, signal });
-      if (!data?.success) {
-        if (!error) logApiError(logger, 'POST /auth/passkey/login', { body, data });
-        return failPasskey(setAuthState, extractErrorCode(error, data), 'Passkey authentication failed');
-      }
+    const body = { clientSessionId, response: ceremony.response as { [key: string]: unknown } };
+    const path = ceremony.kind === 'register' ? '/auth/passkeys/register' : '/auth/passkeys/login';
+    const { data, error } = await api.POST(path, { body, signal });
+    if (!data?.success) {
+      if (!error) logApiError(logger, `POST ${path}`, { body: { clientSessionId }, data });
+      return failPasskey(setAuthState, extractErrorCode(error, data), 'Passkey authentication failed');
     }
+    if (ceremony.kind === 'register') deps.onPasskeyCreated?.(registrationOf(challenge, ceremony.response));
   } catch (err) {
     // A cancel (cancelLogin / destroy / new login) aborts the signal -> the
     // WebAuthn/ceremony call rejects with an AbortError. Rethrow it so the flow's
@@ -85,11 +90,10 @@ export async function smartWalletFlow(deps: FlowDeps, mode: PasskeyMode): Promis
     return failPasskey(setAuthState, undefined, 'Passkey login failed');
   }
 
-  // 4. Session is READY -> exchange for DPoP-bound tokens.
   await authenticate(clientSessionId, deps);
 }
 
 function failPasskey(setAuthState: FlowDeps['setAuthState'], code: string | undefined, fallbackMessage: string): void {
   const { message, errorCode } = resolveAuthError(code, fallbackMessage);
-  setAuthState({ step: 'error', previousStep: 'creating_passkey', message, errorCode });
+  setAuthState({ step: 'error', previousStep: 'creating_passkey', message, errorCode, ...(code ? { code } : {}) });
 }

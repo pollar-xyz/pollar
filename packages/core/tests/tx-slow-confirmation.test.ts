@@ -81,3 +81,79 @@ test('a newer transaction is never overwritten by the old one settling', async (
     mock.timers.reset();
   }
 });
+
+test('reads that fail until the window closes end as sent and unconfirmed, never as "nothing moved"', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    const c = client([]);
+    c.getTxStatus = async () => {
+      c.reads++;
+      throw new Error('network');
+    };
+    c._setTransactionState({ step: 'submitted', hash: 'H' });
+    c._watchSlowTx('H', 'submitting', undefined, c._sessionGeneration);
+    for (let elapsed = 0; elapsed <= 11 * 60_000; elapsed += 5_000) await advance(5_000);
+    const end = c.getTransactionState();
+    assert.equal(end?.step, 'error');
+    assert.equal(end && 'code' in end ? end.code : undefined, 'TX_SUBMIT_UNCONFIRMED');
+    c.destroy();
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('a device asleep past the window reads the transaction before it says anything', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    const c = client([{ status: 'SUCCESS' }]);
+    c._setTransactionState({ step: 'submitted', hash: 'H' });
+    c._watchSlowTx('H', 'submitting', undefined, c._sessionGeneration);
+    await advance(11 * 60_000);
+    assert.equal(c.reads, 1);
+    assert.equal(c.getTransactionState()?.step, 'success');
+    c.destroy();
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('a sponsored transaction stays sponsored while it is slow and once it lands', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    const c = client([{ status: 'SUCCESS' }]);
+    c._setTransactionState({ step: 'submitted', hash: 'H', sponsored: true } as TransactionState);
+    c._watchSlowTx('H', 'submitting', undefined, c._sessionGeneration);
+    const slow = c.getTransactionState();
+    assert.equal(slow && 'sponsored' in slow ? slow.sponsored : undefined, true);
+    await advance(5_000);
+    const end = c.getTransactionState();
+    assert.equal(end?.step, 'success');
+    assert.equal(end && 'sponsored' in end ? end.sponsored : undefined, true);
+    c.destroy();
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('reading stops at destroy and when the session changes', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    const gone = client([]);
+    gone._setTransactionState({ step: 'submitted', hash: 'H' });
+    gone._watchSlowTx('H', 'submitting', undefined, gone._sessionGeneration);
+    gone.destroy();
+    await advance(60_000);
+    assert.equal(gone.reads, 0, 'a destroyed client reads nothing');
+
+    const moved = client([{ status: 'SUCCESS' }]);
+    moved._setTransactionState({ step: 'submitted', hash: 'H' });
+    moved._watchSlowTx('H', 'submitting', undefined, moved._sessionGeneration);
+    moved._sessionGeneration++;
+    await advance(60_000);
+    assert.equal(moved.reads, 0, 'another session reads nothing of the last one');
+    assert.equal(moved.getTransactionState()?.step, 'submitted');
+    moved.destroy();
+  } finally {
+    mock.timers.reset();
+  }
+});

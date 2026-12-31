@@ -1,19 +1,18 @@
 'use client';
 
 import { useInheritedLanguage } from '../../language-context';
-import { AUTH_ERROR_CODES, AuthState, authErrorMessage, type PollarLanguage, WalletId } from '@pollar/core';
-
-type StateStatus = 'NONE' | 'LOADING' | 'SUCCESS' | 'ERROR';
+import { AUTH_ERROR_CODES, AuthState, authStateErrorMessage, type PollarLanguage, WalletId } from '@pollar/core';
 import { useState } from 'react';
-import { ModalLogo, ModalStatusBanner, PollarModalFooter } from '../commons';
+import { ModalLogo, ModalStatusBanner, PollarModalFooter, type StateStatus } from '../commons';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
 import { EmailCodeInput } from './EmailCodeInput';
 import { GithubButton } from './GithubButton';
 import { GoogleButton } from './GoogleButton';
 import { LOGIN_COPY } from './login-copy';
+import { dialogProps } from '../dialog-props';
 
-// Re-exported from its old home so consumers that imported it from this module
-// (the dashboard's branding preview, among others) keep working.
+// Also exported from this module: consumers import it from here (the dashboard's
+// branding preview, among others).
 export { buildModalCssVars } from '../modal-theme';
 export type { ModalStyleOverrides } from '../modal-theme';
 
@@ -30,7 +29,7 @@ function WalletAdapterButtons({
   isLoading: boolean;
   // 'list'  -> borderless rows for inside a group sub-picker (large icon + name).
   // 'entry' -> bordered buttons that match the root-level entries (Google, Wallet,
-  //           Smart Wallet) so a root adapter like Privy doesn't read as bare text.
+  //           Passkey) so a root adapter like Privy doesn't read as bare text.
   variant?: 'list' | 'entry';
 }) {
   if (variant === 'entry') {
@@ -110,16 +109,18 @@ function authStateToStatus(step: AuthState['step']): StateStatus {
   return 'NONE';
 }
 
-interface LoginModalTemplateProps {
+export interface LoginModalTemplateProps {
   theme: string;
   accentColor: string;
-  /** Per-app modal chrome overrides (background, card + button radius). */
+  /** Per-app modal chrome overrides (colors, card and button radius). */
   styleOverrides?: ModalStyleOverrides;
   logoUrl: string | null;
   emailEnabled: boolean;
   embeddedWallets: boolean;
-  /** Show the "Smart Wallet" (passkey) option. Optional & defaults to off so
-   *  adding it isn't a breaking change for existing template consumers. */
+  /** Show the passkey sign-in. Optional and off by default, so a template
+   *  consumer that does not pass it keeps compiling. */
+  passkeyLogin?: boolean;
+  /** @deprecated Ignored: smart wallets are retired. */
   smartWallet?: boolean;
   providers: {
     google: boolean;
@@ -136,9 +137,13 @@ interface LoginModalTemplateProps {
   onEmailSubmit?: () => void;
   onSocialLogin?: (provider: 'google' | 'github') => void;
   onWalletConnect?: (id: WalletId) => void;
-  /** Log in with an existing passkey (returning user). */
+  /** Sign in with a passkey the user has. */
+  onLoginWithPasskey?: () => void;
+  /** Create a passkey and a new account with it. */
+  onSignUpWithPasskey?: () => void;
+  /** @deprecated Never called: smart wallets are retired. */
   onLoginSmartWallet?: () => void;
-  /** Create a new passkey + smart wallet (new user). */
+  /** @deprecated Never called: smart wallets are retired. */
   onCreateSmartWallet?: () => void;
   authState: AuthState;
   codeInputKey?: number;
@@ -159,7 +164,7 @@ export function LoginModalTemplate({
   logoUrl,
   emailEnabled,
   embeddedWallets,
-  smartWallet = false,
+  passkeyLogin = false,
   providers,
   walletAdapters,
   appName,
@@ -168,8 +173,8 @@ export function LoginModalTemplate({
   onEmailSubmit,
   onSocialLogin,
   onWalletConnect,
-  onLoginSmartWallet,
-  onCreateSmartWallet,
+  onLoginWithPasskey,
+  onSignUpWithPasskey,
   authState,
   codeInputKey,
   onCodeSubmit,
@@ -213,11 +218,9 @@ export function LoginModalTemplate({
       // A rate limit or a server error on verify: the same code can go again.
       authState.errorCode === AUTH_ERROR_CODES.EMAIL_VERIFY_FAILED);
   const awaitingEmailCode = authState.step === 'entering_code' || authState.step === 'verifying_email_code' || isEmailCodeError;
-  // The catalog's text in the modal's language when the backend named the reason.
-  const statusMessage =
-    authState.step === 'error'
-      ? (authErrorMessage(authState.code, language) ?? authState.message)
-      : copy.status[authState.step];
+  // The catalog's text in the modal's language when the backend named the
+  // reason, else the text of the failure's kind.
+  const statusMessage = authState.step === 'error' ? authStateErrorMessage(authState, language) : copy.status[authState.step];
 
   const BackButton = ({ onClick }: { onClick: () => void }) => (
     <button type="button" className="pollar-back-btn" onClick={onClick} aria-label={copy.back}>
@@ -239,6 +242,7 @@ export function LoginModalTemplate({
   return (
     <div
       className={`pollar-modal-card pollar-modal ${inline ? 'pollar-modal-card--inline' : ''}`}
+      {...dialogProps(appName, inline)}
       style={cssVars}
       onClick={(e) => e.stopPropagation()}
     >
@@ -269,12 +273,13 @@ export function LoginModalTemplate({
         <>
           <BackButton onClick={() => setShowPasskeyChooser(false)} />
           <div className="pollar-wallet-section">
-            <button type="button" disabled={isLoading} className="pollar-btn-primary" onClick={onCreateSmartWallet}>
-              {copy.createNewWallet}
+            <button type="button" disabled={isLoading} className="pollar-btn-primary" onClick={onLoginWithPasskey}>
+              {copy.passkeyLogin}
             </button>
-            <button type="button" disabled={isLoading} className="pollar-wallet-entry-btn" onClick={onLoginSmartWallet}>
-              {copy.loginExistingWallet}
+            <button type="button" disabled={isLoading} className="pollar-wallet-entry-btn" onClick={onSignUpWithPasskey}>
+              {copy.passkeyCreate}
             </button>
+            <p className="pollar-subtitle">{copy.passkeyCreateHint}</p>
           </div>
         </>
       ) : (
@@ -322,7 +327,7 @@ export function LoginModalTemplate({
             </div>
           )}
 
-          {(embeddedWallets || smartWallet) && (
+          {(embeddedWallets || passkeyLogin) && (
             <div className="pollar-wallet-section">
               {embeddedWallets && (
                 <>
@@ -360,7 +365,7 @@ export function LoginModalTemplate({
                 </>
               )}
 
-              {smartWallet && (
+              {passkeyLogin && (
                 <button
                   type="button"
                   disabled={isLoading}
@@ -379,7 +384,7 @@ export function LoginModalTemplate({
                   >
                     <path d="M16 8V6a4 4 0 00-8 0v2M5 8h14a1 1 0 011 1v10a1 1 0 01-1 1H5a1 1 0 01-1-1V9a1 1 0 011-1zm7 5v2" />
                   </svg>
-                  Smart Wallet
+                  {copy.passkey}
                 </button>
               )}
             </div>
@@ -432,6 +437,7 @@ export function LoginModalStatus({
   return (
     <div
       className={`pollar-modal-card pollar-modal ${inline ? 'pollar-modal-card--inline' : ''}`}
+      {...dialogProps(appName, inline)}
       style={cssVars}
       onClick={(e) => e.stopPropagation()}
     >

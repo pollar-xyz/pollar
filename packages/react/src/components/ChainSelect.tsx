@@ -1,16 +1,16 @@
 'use client';
 
 // --- Shared network picker ----------------------------------------------------
-// One chain picker used by the Send, Wallet Balance and Assets modals. The
-// options are the chains the user actually holds a wallet on (`getWallets()`),
-// so every option always resolves to an address; the parent defaults to the
-// first one. Everything else in those modals - address, assets, balances - is
+// The chain helpers and the two pickers: `NetworkPill` sits next to a modal's
+// title, `ChainSelect` is a form field. The options are chains the user holds a
+// wallet on, so every option resolves to an address; the parent defaults to the
+// first one. Everything else in the modal - address, assets, balances - is
 // filtered by whatever is picked here.
 // -----------------------------------------------------------------------------
 
 import { useInheritedLanguage } from '../language-context';
 import type { PollarLanguage, WalletChain, WalletInfo } from '@pollar/core';
-import { CHAIN_LOGOS } from '../constants';
+import { CHAIN_LOGOS, EVM_LABELS } from '../constants';
 import { COMMONS_COPY } from './commons-copy';
 import { PollarSelect } from './PollarSelect';
 import './send-modal/SendModal.css';
@@ -18,9 +18,9 @@ import './shared.css';
 
 const CHAIN_LABEL: Record<string, string> = {
   STELLAR: 'Stellar',
-  POLYGON: 'Polygon',
   SOLANA: 'Solana',
   HEDERA: 'Hedera',
+  ...EVM_LABELS,
 };
 
 /**
@@ -81,8 +81,7 @@ export function ChainSelect({ label, value, options, onChange, disabled = false,
   const language = useInheritedLanguage(languageProp);
   // A single-network app gets no picker: one option is not a choice, and the
   // modals would carry a dead control. The parent still defaults to that chain,
-  // so everything below stays filtered to it. Matches how the per-row ChainTag
-  // is gated on `multichain` elsewhere.
+  // so everything below stays filtered to it.
   if (options.length < 2) return null;
 
   return (

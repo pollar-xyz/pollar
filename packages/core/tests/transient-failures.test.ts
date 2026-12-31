@@ -10,7 +10,7 @@ import { pollUntilFound } from '../src/client/stream';
 test('a rate limit or a 5xx is transient; a refusal is not', () => {
   assert.equal(isTransientApiError(new PollarApiError('RATE_LIMITED')), true);
   assert.equal(isTransientApiError(new PollarApiError('SDK_COSIGN_UPSTREAM_ERROR', { httpStatus: 503 })), true);
-  assert.equal(isTransientApiError(new PollarApiError('SDK_COSIGN_TURNKEY_REJECTED', { httpStatus: 429 })), true);
+  assert.equal(isTransientApiError(new PollarApiError('SDK_COSIGN_SIGNER_REJECTED', { httpStatus: 429 })), true);
   assert.equal(isTransientApiError(new PollarApiError('SDK_COSIGN_VERIFICATION_FAILED', { httpStatus: 400 })), false);
   assert.equal(isTransientApiError(new PollarApiError('SDK_COSIGN_REQUEST_NOT_PENDING')), false);
   assert.equal(isTransientFailure(new TypeError('Failed to fetch')), true);

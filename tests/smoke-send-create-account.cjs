@@ -3,10 +3,12 @@
 // Run with `node tests/smoke-send-create-account.cjs` after `npm run build`.
 //
 // A payment to an address with no Stellar account fails on-chain
-// (`paymentNoDestination`). The Send modal looks the destination up first and,
-// when it does not exist, asks instead of sending: create it with the XLM being
-// sent, or wait for another wallet to fund it. A non-XLM asset cannot create an
-// account, so it only gets the explanation and the way back.
+// (`paymentNoDestination`), so the Send modal has a step that asks instead of
+// sending. This file renders that step of the template (`step: 'create-account'`)
+// and checks what it offers: create the account with the XLM being sent, or wait
+// for another wallet to fund it; a non-XLM asset cannot create an account, so it
+// only gets the explanation and the way back. The lookup that leads the modal to
+// this step is not run here.
 
 const path = require('node:path');
 const React = require('react');

@@ -20,10 +20,10 @@ Development guides:
 
 - [Build a ramp provider with core and run it in Pollar](development/custom-ramp-adapters.md) - the `@pollar/core/ramps` server adapter contract, with the runnable [`examples/custom-ramp`](../examples/custom-ramp)
 
-Proposed architecture decisions (not released API guarantees):
+Architecture decision records (the reasoning behind a design, not a description of the released API):
 
-- [ADR 0001: Ramp API, adapter contract, and transaction lifecycle](adr/0001-ramp-api-and-lifecycle.md) - DEV-6; pending audit confirmation and Developer B/DevOps review.
+- [ADR 0001: Ramp API, adapter contract, and transaction lifecycle](adr/0001-ramp-api-and-lifecycle.md) - the proposal the v3 ramp orders API grew from.
 
-Proposed product and integration designs (documentation only):
+Product and integration design records (documentation only):
 
-- [DEV-8: Generic Ramp Adapter and User Experience Design](design/dev-8-ramp-adapter-and-user-experience.md) - frontend journeys, backend responsibilities, adapter contribution model, and review scenarios; implementation and reviews pending.
+- [DEV-8: Generic Ramp Adapter and User Experience Design](design/dev-8-ramp-adapter-and-user-experience.md) - frontend journeys, backend responsibilities, adapter contribution model, and review scenarios.

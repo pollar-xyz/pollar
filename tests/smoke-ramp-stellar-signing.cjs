@@ -74,6 +74,11 @@ ok(
 refused(build(user.publicKey(), [Operation.changeTrust({ asset: usdc }), payment(other.publicKey())]));
 // An operation a ramp step never sends cannot be skipped, so nothing after it can be read: refused.
 refused(build(user.publicKey(), [Operation.setOptions({ homeDomain: 'x.test' }), payment()]));
+// The last operation's body is never read, so its type is: an account merge or a new signer is not a ramp step,
+// alone or after a payment.
+refused(build(user.publicKey(), [Operation.accountMerge({ destination: other.publicKey() })]));
+refused(build(user.publicKey(), [Operation.setOptions({ signer: { ed25519PublicKey: other.publicKey(), weight: 1 } })]));
+refused(build(user.publicKey(), [payment(), Operation.accountMerge({ destination: other.publicKey() })]));
 // The app's fee bump around the user's payment, and a muxed source of the user's account: sign.
 ok(TransactionBuilder.buildFeeBumpTransaction(other, '200', pay, network));
 ok(build(new MuxedAccount(new Account(user.publicKey(), '41'), '7'), [payment()]));

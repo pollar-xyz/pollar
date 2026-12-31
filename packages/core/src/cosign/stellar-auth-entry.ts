@@ -30,6 +30,33 @@ function readUint32(bytes: Uint8Array, offset: number): number {
   return ((bytes[offset]! << 24) | (bytes[offset + 1]! << 16) | (bytes[offset + 2]! << 8) | bytes[offset + 3]!) >>> 0;
 }
 
+/** Where `signatureExpirationLedger` sits in an entry with account credentials: after the type, the address and the nonce. */
+const EXPIRATION_OFFSET = 4 + 8 + 32 + 8;
+
+/**
+ * Why the entry a request asks to sign is not the one the caller asked for, or
+ * null when it is. sdk-api sets the expiration and nothing else, so every other
+ * byte has to be the caller's: the account, the nonce and the whole invocation.
+ */
+export function authEntryMismatch(requested: string, asked: string, validUntilLedger: number): string | null {
+  let a: Uint8Array;
+  let b: Uint8Array;
+  try {
+    a = base64ToBytes(requested);
+    b = base64ToBytes(asked);
+  } catch {
+    return 'the entry is not base64';
+  }
+  if (a.length !== b.length || a.length < EXPIRATION_OFFSET + 4) return 'the entry to sign is not the entry that was asked for';
+  if (readUint32(a, EXPIRATION_OFFSET) !== validUntilLedger)
+    return 'the entry expires at another ledger than the one asked for';
+  for (let i = 0; i < a.length; i++) {
+    if (i >= EXPIRATION_OFFSET && i < EXPIRATION_OFFSET + 4) continue;
+    if (a[i] !== b[i]) return 'the entry to sign is not the entry that was asked for';
+  }
+  return null;
+}
+
 /** Hex of the 32-byte hash `account` signs for this unsigned entry on this network. */
 export async function stellarAuthEntryHashHex(entryXdrBase64: string, passphrase: string, account: string): Promise<string> {
   const entry = base64ToBytes(entryXdrBase64);

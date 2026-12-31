@@ -22,7 +22,7 @@ function randomUserId(): string {
 }
 
 /**
- * Browser passkey ceremony for the smart-wallet flow.
+ * Browser passkey ceremony of the passkey sign-in.
  *
  * `mode` is set explicitly by the caller's button, so there's no ambiguous
  * autodetect:
@@ -30,9 +30,9 @@ function randomUserId(): string {
  *                    picker for discoverable credentials on this domain). A
  *                    failure here is surfaced as-is; it never falls through to
  *                    registration, so cancelling the prompt can't accidentally
- *                    create a second wallet.
- *   - `'register'` -> `create()` only (new user -> the server deploys the
- *                    C-address).
+ *                    open a second account.
+ *   - `'register'` -> `create()` only (a new account, or one more way into the
+ *                    signed-in one).
  *
  * rpId = the current page's hostname (the customer app's domain), which is what
  * the passkey is bound to - the anti-phishing guarantee.
@@ -52,8 +52,8 @@ export const browserPasskeyCeremony: PasskeyCeremony = async ({ challenge, mode 
     optionsJSON: {
       challenge,
       rp: { id: rpId, name: rpId },
-      user: { id: userId, name: 'Smart Wallet', displayName: 'Smart Wallet' },
-      // ES256 (secp256r1) - the curve the on-chain WebAuthn verifier expects.
+      user: { id: userId, name: rpId, displayName: rpId },
+      // ES256: the one algorithm the sign-in and the wallet's signing provider both take.
       pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
       authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
       attestation: 'none',
@@ -89,11 +89,11 @@ export const browserPasskeySigner: PasskeySigner = async ({ credentialId, challe
 };
 
 /**
- * Browser passkey ceremonies for a Turnkey wallet's recovery: register a
- * passkey as a way back in, and sign a Turnkey request with one to add a new
+ * Browser passkey ceremonies for a co-signed or self-custody wallet's recovery: register a
+ * passkey as a way back in, and sign a signing request with one to add a new
  * device. rpId is the page's hostname, like the smart-wallet ceremony, so a
  * passkey made on the app's domain recovers the wallet on that domain.
- * `challenge` arrives base64url already: for `get()` it is what Turnkey checks
+ * `challenge` arrives base64url already: for `get()` it is what the signing provider checks
  * (the hex SHA-256 of the request body).
  */
 export const browserRecoveryPasskey: RecoveryPasskeyCeremony = {
@@ -108,7 +108,7 @@ export const browserRecoveryPasskey: RecoveryPasskeyCeremony = {
           { type: 'public-key', alg: -7 },
           { type: 'public-key', alg: -257 },
         ],
-        authenticatorSelection: { residentKey: 'preferred', userVerification: 'preferred' },
+        authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' },
         attestation: 'none',
         timeout: 60_000,
       },
@@ -120,14 +120,16 @@ export const browserRecoveryPasskey: RecoveryPasskeyCeremony = {
       transports: response.response.transports ?? [],
     };
   },
-  async get({ challenge, allowCredentials }) {
+  async get({ challenge, allowCredentials, userVerification }) {
     const rpId = window.location.hostname;
     const response = await startAuthentication({
       optionsJSON: {
         challenge,
         rpId,
         allowCredentials: allowCredentials.map((id) => ({ id, type: 'public-key' as const })),
-        userVerification: 'preferred',
+        // A signature asks for 'required': sdk-api refuses one whose authenticator did not verify the
+        // user. A recovery asks for nothing, or a passkey of a device with no screen lock could not recover.
+        userVerification: userVerification ?? 'preferred',
       },
     });
     return {

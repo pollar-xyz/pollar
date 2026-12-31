@@ -20,16 +20,15 @@ const core = require('../packages/core/dist/index.js');
 
 let buttons = [];
 let inputs = [];
-let texts = [];
+// The mounted widget; `shown()` reads what is on screen from it.
+let mounted = null;
+let appStateListener = null;
 const qrCodes = [];
 const passthrough = ({ children }) => React.createElement(React.Fragment, null, children);
 const reactNative = {
   View: passthrough,
   ScrollView: passthrough,
-  Text: (props) => {
-    texts.push(props);
-    return React.createElement(React.Fragment, null, props.children);
-  },
+  Text: passthrough,
   Image: () => null,
   TouchableOpacity: (props) => {
     buttons.push(props);
@@ -42,6 +41,12 @@ const reactNative = {
   ActivityIndicator: () => null,
   StyleSheet: { create: (s) => s, absoluteFillObject: {} },
   Linking: { openURL: async () => {} },
+  AppState: {
+    addEventListener: (_event, listener) => {
+      appStateListener = listener;
+      return { remove: () => (appStateListener = null) };
+    },
+  },
   // The order's details panel is a TxReview.
   Platform: { OS: 'ios', select: (o) => o.ios ?? o.default },
   Pressable: passthrough,
@@ -121,7 +126,7 @@ function press(text) {
     await new Promise((r) => setTimeout(r, 10));
   });
 }
-const shown = () => texts.map(label).join('\n');
+const shown = () => mounted?.textContent ?? '';
 /**
  * The amount screen quotes on its own; the routes screen opens from its details
  * (or from the note when no route could be quoted). The live quote is the
@@ -137,6 +142,7 @@ async function findRoutes(calls) {
 async function render(element) {
   const container = document.createElement('div');
   const root = createRoot(container);
+  mounted = container;
   buttons = [];
   await React.act(async () => {
     root.render(element);
@@ -287,7 +293,6 @@ const order = (pendingAction, patch = {}) => ({
   // The amount screen quotes as the user types and Continue takes the best route.
   {
     const done = await render(React.createElement(RampWidget, { onClose() {} }));
-    texts = [];
     await rerender(() =>
       [...inputs]
         .reverse()
@@ -328,7 +333,40 @@ const order = (pendingAction, patch = {}) => ({
   assert.deepEqual(qrCodes.slice(-1), ['000201fixture'], 'the payment code is drawn as a QR');
   assert.match(shown(), /Pay 100 BOB/);
   assert.equal(saved?.order.id, 'order-0001', 'the order is kept while the widget is closed');
+  // Back in the app from the provider's page: the payment is asked about once, now, not at the next poll.
+  client.checkRampOrder = async (id) => {
+    calls.push(['checkRampOrder', id]);
+    return order(saved.order.pendingAction);
+  };
+  assert.ok(appStateListener, 'the widget listens for the app coming back while the payment is awaited');
+  await rerender(() => {
+    appStateListener('background');
+    appStateListener('active');
+    appStateListener('active');
+  });
+  assert.deepEqual(
+    calls.filter(([name]) => name === 'checkRampOrder').map(([, id]) => id),
+    ['order-0001'],
+    'one check on coming back, none for a second return within 10 seconds',
+  );
+  // "I've paid" asks about the payment now; Refresh reads the order now.
+  await press("I've paid");
+  assert.equal(calls.filter(([name]) => name === 'checkRampOrder').length, 2, 'the payment is checked on the press');
+  assert.ok(
+    buttons.slice(-12).some((b) => label(b).startsWith('Checking your payment') && b.disabled),
+    'and the button waits while the checks run',
+  );
+  const readsBefore = calls.filter(([name]) => name === 'getRampOrder').length;
+  const readOrder = client.getRampOrder;
+  client.getRampOrder = async (id) => {
+    calls.push(['getRampOrder', id]);
+    return order(saved.order.pendingAction);
+  };
+  await press('Refresh');
+  assert.equal(calls.filter(([name]) => name === 'getRampOrder').length, readsBefore + 1, 'Refresh reads the order');
+  client.getRampOrder = readOrder;
   await unmount();
+  assert.equal(appStateListener, null, 'the listener goes with the widget');
 
   // Reopened: back on the kept order, which now waits on a signature.
   saved = { direction: 'ONRAMP', order: await client.getRampOrder('order-0001') };
@@ -341,6 +379,51 @@ const order = (pendingAction, patch = {}) => ({
   );
   assert.equal(client.signers.size, 0, 'the widget releases the Stellar signer it lent to the user wallet');
   await unmount();
+
+  // An order that failed on a changed price is quoted again from the order, on an empty form.
+  {
+    const failure = {
+      legIndex: 0,
+      code: 'PROVIDER_QUOTE_CHANGED',
+      retryable: false,
+      resolutionOwner: 'END_USER',
+      resolutionAction: 'accept_new_quote',
+    };
+    const failed = order(null, {
+      state: 'failed',
+      failure,
+      nextPollAfter: null,
+      legs: [{ ...order(null).legs[0], status: 'FAILED', amountInPlanned: '250', failure }],
+    });
+    calls.length = 0;
+    saved = { direction: 'ONRAMP', order: failed };
+    const requoteUnmount = await render(React.createElement(RampWidget, { onClose() {} }));
+    assert.match(shown(), /The price changed\. Get a new quote to continue\./);
+    await press('Get a new quote');
+    assert.deepEqual(calls.filter(([name]) => name === 'quoteRamp').at(-1), ['quoteRamp', '250']);
+    assert.ok(
+      buttons.slice(-20).some((b) => label(b).startsWith('100 BOB')),
+      'the routes of the new quote are listed, never a blank widget',
+    );
+    assert.equal(saved, null, 'the failed order is let go once the new quote answered');
+    await requoteUnmount();
+
+    // Held with funds on the way: no new quote, no retry into the old terms.
+    saved = {
+      direction: 'ONRAMP',
+      order: order(null, {
+        state: 'processing',
+        failure,
+        nextPollAfter: null,
+        legs: [{ ...order(null).legs[0], status: 'HELD', failure }],
+      }),
+    };
+    const heldUnmount = await render(React.createElement(RampWidget, { onClose() {} }));
+    assert.match(shown(), /We are looking into it\. Your funds are safe/);
+    assert.ok(!buttons.slice(-20).some((b) => label(b).startsWith('Get a new quote')), 'a held order offers no new quote');
+    await heldUnmount();
+    saved = null;
+  }
 
   // A route whose Polygon account waits on the device: a notice, not an error; approved, the
   // same route is quoted again and started.
@@ -464,10 +547,36 @@ const order = (pendingAction, patch = {}) => ({
       }),
     };
     client.pollRampOrder = async () => new Promise(() => {});
-    texts = [];
     unmount = await render(React.createElement(RampWidget, { onClose() {} }));
     assert.match(shown(), /Complete verification directly with Abroad\./);
     assert.doesNotMatch(shown(), /reviewing your details/);
+    await unmount();
+    saved = null;
+  }
+
+  // A second check of one document: the provider's reason shows beside the link that opens it.
+  {
+    saved = {
+      direction: 'ONRAMP',
+      order: order({
+        kind: 'KYC',
+        actionId: 'kyc-dni',
+        legIndex: 0,
+        url: 'https://verify.example/dni',
+        steps: [
+          {
+            stepId: 'ramp-verification',
+            status: 'required',
+            url: 'https://verify.example/dni',
+            instructions: 'Verify your Argentine DNI to continue.',
+          },
+        ],
+      }),
+    };
+    client.pollRampOrder = async () => new Promise(() => {});
+    unmount = await render(React.createElement(RampWidget, { onClose() {} }));
+    assert.match(shown(), /Verify your Argentine DNI to continue\./);
+    assert.match(shown(), /Complete verification/);
     await unmount();
     saved = null;
   }
@@ -485,7 +594,6 @@ const order = (pendingAction, patch = {}) => ({
       }),
     };
     client.pollRampOrder = async () => new Promise(() => {});
-    texts = [];
     unmount = await render(React.createElement(RampWidget, { onClose() {} }));
     assert.match(shown(), /The payment code could not be shown/);
     await unmount();
@@ -502,7 +610,6 @@ const order = (pendingAction, patch = {}) => ({
       ],
     });
     client.listRampOrders = async () => ({ orders: [], nextCursor: null });
-    texts = [];
     unmount = await render(React.createElement(RampWidget, { onClose() {}, language: 'pt' }));
     // A country chip leads with its flag.
     const chipsShown = [...new Set(buttons.map((b) => label(b).replace(/^[\u{1F1E6}-\u{1F1FF}]{2}\s/u, '')))];

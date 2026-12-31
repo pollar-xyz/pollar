@@ -9,9 +9,13 @@
   padding-bottom: 0.75rem;
 }
 
+/* The list takes the room the header and the footer leave and scrolls inside it,
+ * so a long list never pushes "Sign out everywhere" out of the fixed-height card. */
 .pollar-sessions-list {
   display: flex;
-  flex: 0 0 auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
   flex-direction: column;
   gap: 1rem;
   margin-bottom: 0.85rem;

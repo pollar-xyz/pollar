@@ -55,12 +55,12 @@ test('the app-unavailable text keeps its English constant and has es and pt vers
 });
 
 test('a wallet provider refusal names its reason in the language asked', () => {
-  const error = { code: 'SDK_COSIGN_TURNKEY_REJECTED', body: { message: 'Turnkey error 3: policy denied' } };
+  const error = { code: 'SDK_COSIGN_SIGNER_REJECTED', body: { message: 'TKY error 3: policy denied' } };
   assert.equal(cosignRefusalMessage(error), 'The wallet provider refused the request: policy denied.');
   assert.equal(cosignRefusalMessage(error, 'es'), 'El proveedor de la billetera rechazó la solicitud: policy denied.');
   assert.equal(
-    cosignRefusalMessage({ code: 'SDK_COSIGN_TURNKEY_REJECTED' }, 'pt'),
-    transactionErrorMessage('SDK_COSIGN_TURNKEY_REJECTED', null, 'pt'),
+    cosignRefusalMessage({ code: 'SDK_COSIGN_SIGNER_REJECTED' }, 'pt'),
+    transactionErrorMessage('SDK_COSIGN_SIGNER_REJECTED', null, 'pt'),
   );
 });
 
@@ -119,7 +119,7 @@ test('ramp resolutions, limits and trustlines read in each language', () => {
   const limit = { side: 'in', min: '14500.5', max: null, currency: 'BOB' } as never;
   const below = { resolutionAction: 'change_amount', code: 'LIMIT_BELOW_MINIMUM', limit };
   assert.equal(rampResolutionText(below), 'This route takes at least 14,500.5 BOB. Try a larger amount.');
-  assert.equal(rampResolutionText(below, 'es'), 'Esta ruta acepta al menos 14,500.5 BOB. Prueba con un monto mayor.');
+  assert.equal(rampResolutionText(below, 'es'), 'Esta ruta acepta al menos 14.500,5 BOB. Prueba con un monto mayor.');
   assert.equal(rampResolutionText(below, 'pt'), 'Esta rota aceita no mínimo 14.500,5 BOB. Tente um valor maior.');
   const order = { failure: { resolutionAction: 'start_again' }, legs: [{ status: 'HELD' }] } as never;
   assert.match(rampOrderResolutionText(order)!, /^The provider order expired/);
@@ -167,4 +167,14 @@ test('the pending action screen reads in each language', () => {
   assert.equal(es.title, 'Paga 100 MXN');
   assert.deepEqual(es.details, [{ label: 'Referencia (obligatoria)', value: 'R1' }]);
   assert.equal(describeRampAction({ state: 'completed', pendingAction: null } as never, 'pt').title, 'Transferência concluída');
+});
+
+test("a wrong code reads as a wrong code, never as the provider's raw text", () => {
+  const error = { code: 'SDK_COSIGN_OTP_INVALID', body: { message: 'turnkey: Invalid OTP code (status=400)' } };
+  assert.equal(cosignRefusalMessage(error, 'es'), null);
+  for (const language of ['en', 'es', 'pt'] as const) {
+    const text = transactionErrorMessage('SDK_COSIGN_OTP_INVALID', null, language);
+    assert.doesNotMatch(text, /turnkey|otp|status/i);
+  }
+  assert.match(transactionErrorMessage('SDK_COSIGN_OTP_INVALID', null, 'es'), /^El código no es correcto/);
 });

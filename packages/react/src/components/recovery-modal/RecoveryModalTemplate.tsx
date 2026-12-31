@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { PollarModalFooter } from '../commons';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
 import { RECOVERY_COPY } from './recovery-copy';
+import { dialogProps } from '../dialog-props';
 
 export type RecoveryView = 'overview' | 'email' | 'export' | 'recover-email';
 
@@ -63,6 +64,12 @@ function CloseIcon() {
 }
 
 const shortKey = (key: string) => `${key.slice(0, 6)}...${key.slice(-4)}`;
+/**
+ * A passkey by where it lives (its provider), with the name the app gave it when it gave one: two passkeys of one
+ * provider are then told apart. 'Passkey' is the name core gives when the app names none.
+ */
+const passkeyLabel = (pk: { name?: string | null; provider?: string | null }) =>
+  !pk.provider ? (pk.name ?? '') : !pk.name || pk.name === 'Passkey' ? pk.provider : `${pk.name} - ${pk.provider}`;
 
 function Button(props: {
   copy: Copy;
@@ -292,6 +299,10 @@ export function RecoveryModalTemplate(p: RecoveryModalTemplateProps) {
           <div className="pollar-recovery-banner pollar-recovery-banner-warn" role="alert">
             {copy.locked(true)}
           </div>
+        ) : state.onlyDeviceBound ? (
+          <div className="pollar-recovery-banner pollar-recovery-banner-warn" role="alert">
+            {copy.onlyDeviceBound(state.passkeys.find((pk) => pk.synced === false)?.provider ?? null)}
+          </div>
         ) : (
           <div className="pollar-recovery-banner pollar-recovery-banner-ok" role="status">
             {copy.recoverable}
@@ -303,7 +314,10 @@ export function RecoveryModalTemplate(p: RecoveryModalTemplateProps) {
           {state.passkeys.length === 0 && <p className="pollar-recovery-muted">{copy.noPasskey}</p>}
           {state.passkeys.map((pk) => (
             <div key={pk.authenticatorId} className="pollar-recovery-item">
-              <span>{pk.name}</span>
+              <span>
+                {passkeyLabel(pk)}
+                {pk.synced === false && <span className="pollar-recovery-muted"> ({copy.deviceBound})</span>}
+              </span>
               <Button
                 copy={copy}
                 busy={p.busy}
@@ -378,6 +392,7 @@ export function RecoveryModalTemplate(p: RecoveryModalTemplateProps) {
   return (
     <div
       className="pollar-modal-card pollar-recovery-modal"
+      {...dialogProps(copy.title)}
       data-theme={p.theme}
       style={cssVars}
       onClick={(e) => e.stopPropagation()}

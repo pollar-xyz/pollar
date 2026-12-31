@@ -16,12 +16,19 @@ import type { KeyManager, KeyManagerOptions, PublicEcJwk } from './types';
  *
  * Residual XSS risk: an in-page script can still call `crypto.subtle.sign()`
  * on the same key handle to mint proofs. Non-extractable storage prevents
- * key exfiltration, not signing-oracle attacks. See SECURITY.md.
+ * key exfiltration, not signing-oracle attacks.
  */
 
 const DB_NAME = 'pollar-keys';
 const DB_VERSION = 1;
 const STORE_NAME = 'keys';
+
+/**
+ * An open request can stay silent for good (a WebKit database left locked by a
+ * closed tab), and every key operation waits on one. Past this it counts as a
+ * failed read.
+ */
+const OPEN_TIMEOUT_MS = 3_000;
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -30,8 +37,24 @@ function openDb(): Promise<IDBDatabase> {
       return;
     }
     const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onerror = (): void => reject(req.error ?? new Error('[PollarClient:keys] IDB open failed'));
-    req.onsuccess = (): void => resolve(req.result);
+    let gaveUp = false;
+    const giveUp = (reason: string): void => {
+      gaveUp = true;
+      clearTimeout(timer);
+      reject(new Error(`[PollarClient:keys] IDB open ${reason}`));
+    };
+    const timer = setTimeout(() => giveUp(`did not answer in ${OPEN_TIMEOUT_MS}ms`), OPEN_TIMEOUT_MS);
+    req.onblocked = (): void => giveUp('is blocked by another connection');
+    req.onerror = (): void => {
+      clearTimeout(timer);
+      reject(req.error ?? new Error('[PollarClient:keys] IDB open failed'));
+    };
+    req.onsuccess = (): void => {
+      clearTimeout(timer);
+      // Nobody is waiting for a connection that opened after all: left open, it would block a later upgrade.
+      if (gaveUp) req.result.close();
+      else resolve(req.result);
+    };
     req.onupgradeneeded = (): void => {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) {
@@ -110,6 +133,8 @@ export class WebCryptoKeyManager implements KeyManager {
   private keyPair: CryptoKeyPair | null = null;
   private publicJwk: PublicEcJwk | null = null;
   private thumbprint: string | null = null;
+  /** The pair in use stands in for a stored one that could not be read. */
+  private unread = false;
   /**
    * Cached in-flight init. Lets `init()` be called concurrently (or implicitly
    * from `getPublicJwk` / `sign`) without doing the work twice. Cleared on
@@ -135,8 +160,8 @@ export class WebCryptoKeyManager implements KeyManager {
     // All three fields, not just the pair: `_doInit` assigns `keyPair` and only
     // THEN awaits the JWK export + thumbprint. A caller landing in that window
     // would early-return on `keyPair` alone and find `publicJwk`/`thumbprint`
-    // still null - `getThumbprint()` then threw "initialization failed" while
-    // init was, in fact, mid-flight. Requiring all three makes such a caller
+    // still null - `getThumbprint()` would throw "initialization failed" while
+    // init is, in fact, mid-flight. Requiring all three makes such a caller
     // fall through and join the in-flight `_initPromise` instead.
     if (this.keyPair && this.publicJwk && this.thumbprint) return;
     if (!this._initPromise) {
@@ -159,6 +184,7 @@ export class WebCryptoKeyManager implements KeyManager {
     }
 
     let pair: CryptoKeyPair | undefined;
+    let readFailed = false;
     try {
       pair = await dbGet<CryptoKeyPair>(this.apiKeyHash);
       if (pair && !isCryptoKeyPair(pair)) pair = undefined;
@@ -167,6 +193,7 @@ export class WebCryptoKeyManager implements KeyManager {
       // storage in a 3rd-party iframe). Fall through to fresh keygen - we
       // lose persistence across reloads but the current session can sign.
       pair = undefined;
+      readFailed = true;
     }
 
     if (!pair) {
@@ -177,13 +204,21 @@ export class WebCryptoKeyManager implements KeyManager {
         false,
         ['sign', 'verify'],
       )) as CryptoKeyPair;
-      try {
-        await dbPut(this.apiKeyHash, pair);
-      } catch {
-        // Persistence failed but the in-memory pair still works for this session.
+      // A read that failed says nothing about what the store holds. Writing
+      // this pair over it would destroy a key that sessions are still bound to,
+      // over an error the next load may not see. `ensurePersisted()` stores the
+      // pair when a login binds it.
+      if (!readFailed) {
+        try {
+          await dbPut(this.apiKeyHash, pair);
+        } catch {
+          // Persistence failed but the in-memory pair still works for this session.
+        }
       }
     }
 
+    // Without IndexedDB there is no store, so no stored pair this one could be standing in for.
+    this.unread = readFailed && typeof indexedDB !== 'undefined';
     this.keyPair = pair;
     this.publicJwk = await this._exportPublicJwk(pair.publicKey);
     this.thumbprint = await computeJwkThumbprint(this.publicJwk);
@@ -260,7 +295,9 @@ export class WebCryptoKeyManager implements KeyManager {
       // login would then bind a key IndexedDB no longer holds, which is exactly
       // the thumbprint-mismatch logout this call exists to rule out.
       const storedThumbprint = await computeJwkThumbprint(await this._exportPublicJwk(readBack.publicKey));
-      return storedThumbprint === this.thumbprint;
+      if (storedThumbprint !== this.thumbprint) return false;
+      this.unread = false;
+      return true;
     } catch {
       return false;
     }
@@ -276,6 +313,10 @@ export class WebCryptoKeyManager implements KeyManager {
     this.publicJwk = null;
     this.thumbprint = null;
     this._initPromise = null;
+  }
+
+  storedKeyUnread(): boolean {
+    return this.unread;
   }
 
   async getPublicJwk(): Promise<PublicEcJwk> {
@@ -300,7 +341,7 @@ export class WebCryptoKeyManager implements KeyManager {
     if (!this.keyPair) {
       throw new Error('[PollarClient:keys] Keypair initialization failed; sign unavailable');
     }
-    // Cast through BufferSource: TypeScript 5.7's strict typing distinguishes
+    // Cast through BufferSource: TypeScript distinguishes
     // Uint8Array<ArrayBuffer> from Uint8Array<SharedArrayBuffer>, but every
     // payload we pass here is regular-ArrayBuffer-backed.
     const sig = await globalThis.crypto.subtle.sign(

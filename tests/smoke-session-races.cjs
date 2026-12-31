@@ -587,11 +587,11 @@ async function makeClient(apiKey, { seed = true, accessToken = 'AT', expiresInSe
     client.destroy();
   }
 
-  // ── M. resume → 403 (revoked elsewhere) logs the session out (#3) ──────────
-  console.log('\n── M. resume 403 (revoked) → logout (#3) ─────────────────────');
+  // ── M. resume → 401 (revoked elsewhere) logs the session out (#3) ──────────
+  console.log('\n── M. resume 401 (revoked) → logout (#3) ─────────────────────');
   {
     mock.calls = [];
-    mock.resumeStatus = 403; // session revoked from another device, AT still valid
+    mock.resumeStatus = 401; // the answer sdk-api gives for a revoked session
     const storage = sdk.createMemoryAdapter();
     const hash = await apiKeyHashOf('pk_race_M');
     await storage.set(`pollar:${hash}:session`, freshSession());
@@ -599,7 +599,35 @@ async function makeClient(apiKey, { seed = true, accessToken = 'AT', expiresInSe
     await client.ready();
     await waitFor(() => mock.calls.some((c) => c.url.includes('/auth/session/resume')));
     await waitFor(() => client.getAuthState().step === 'idle');
-    check('a definitive 403 from resume cleared the session to idle', client.getAuthState().step === 'idle');
+    check('a 401 from resume cleared the session to idle', client.getAuthState().step === 'idle');
+    mock.resumeStatus = 200;
+    client.destroy();
+  }
+
+  // ── M2. resume → 403 / 410 is about the request, not the session ───────────
+  console.log('\n── M2. resume 403 / 410 → stays optimistic ───────────────────');
+  for (const status of [403, 410]) {
+    mock.calls = [];
+    mock.resumeStatus = status; // an origin, IP or API version the server refuses
+    const storage = sdk.createMemoryAdapter();
+    const hash = await apiKeyHashOf(`pk_race_M2_${status}`);
+    await storage.set(`pollar:${hash}:session`, freshSession());
+    const client = new sdk.PollarClient({
+      apiKey: `pk_race_M2_${status}`,
+      storage,
+      baseUrl: 'https://x.test',
+      logLevel: 'silent',
+    });
+    await client.ready();
+    await waitFor(() => mock.calls.some((c) => c.url.includes('/auth/session/resume')));
+    await new Promise((r) => setTimeout(r, 40));
+    const s = client.getAuthState();
+    check(
+      `a ${status} from resume did NOT log out (stays optimistic)`,
+      s.step === 'authenticated' && s.verified === false,
+      s.step,
+    );
+    check('  session row still in storage', (await storage.get(`pollar:${hash}:session`)) != null);
     mock.resumeStatus = 200;
     client.destroy();
   }

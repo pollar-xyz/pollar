@@ -29,16 +29,14 @@ export class ModalErrorBoundary extends Component<{ children: ReactNode; onClose
     return { crashed: true };
   }
 
+  // Closing sets state in the provider, which a render must not do: it runs here, once per crash.
   componentDidCatch(error: unknown) {
     console.error('[Pollar] Modal crashed:', error);
+    this.props.onClose();
   }
 
   render() {
-    if (this.state.crashed) {
-      this.props.onClose();
-      return null;
-    }
-    return <>{this.props.children}</>;
+    return this.state.crashed ? null : <>{this.props.children}</>;
   }
 }
 

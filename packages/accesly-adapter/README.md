@@ -1,5 +1,8 @@
 # @pollar/accesly-adapter
 
+> **Deprecated.** This package is no longer maintained and receives no updates. Its last release, `0.10.1`, accepts
+> `@pollar/core@^0.10.1` only: its peer range does not take `@pollar/core` 0.11 or 0.12.
+
 [Accesly](https://github.com/Accesly/SDKAccesly) Smart Account adapter for
 [`@pollar/core`](https://github.com/pollar-xyz/pollar/tree/main/packages/core). Lets a user sign Stellar transactions with their
 **Accesly Smart Account** (a C-address Soroban contract secured by passkey +
@@ -20,8 +23,8 @@ Pollar's _own_ smart wallets).
 npm i @pollar/accesly-adapter @pollar/core@^0.10.1
 ```
 
-The published `0.10.1` accepts `@pollar/core@^0.10.1` only; this source declares `^0.11.2 || ^0.12.0-rc.1` for its
-next release, not yet published. `@pollar/core` is this adapter's only peer dependency. The Accesly SDK reaches it
+The published `0.10.1` accepts `@pollar/core@^0.10.1` only, and it is the last release. `@pollar/core` is this
+adapter's only peer dependency. The Accesly SDK reaches it
 purely through the `signXdr` callback you inject, so nothing from `@accesly/*` is
 imported here - install `@accesly/react` / `@accesly/core` because **your own**
 code calls `useAccesly()`, not because the adapter needs them.

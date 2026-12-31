@@ -116,6 +116,24 @@ for (const pkg of ['react', 'react-native']) {
   check('the network names the chain', () =>
     assert.ok(unnamed.rows.some((r) => r.label === 'Network' && r.value === 'Solana mainnet')),
   );
+  // A CCTP approve that pre-approves more than the burn says it is a ceiling for later transfers too.
+  const approveOf = (maximum) => ({
+    flow: {
+      kind: 'approve',
+      from: { chain: 'POLYGON', asset: 'USDC', amount: '1000', address: WALLET, ...(maximum ? { maximum: true } : {}) },
+      to: { chain: 'POLYGON', asset: 'USDC', amount: '1000', label: 'Circle CCTP' },
+    },
+  });
+  const upTo = request('ramp_payment', approveOf(true), { chain: 'POLYGON' });
+  check('a pre-approving approve reads as up to its amount, for later transfers too', () => {
+    assert.equal(upTo.title, 'Allow moving up to 1000 USDC');
+    assert.equal(upTo.lead, en.leads.approveUpTo);
+  });
+  const exact = request('ramp_payment', approveOf(false), { chain: 'POLYGON' });
+  check('an exact approve keeps its own title and lead', () => {
+    assert.equal(exact.title, 'Allow moving 1000 USDC');
+    assert.equal(exact.lead, en.leads.approve);
+  });
   check('not sponsored: the wallet pays the fee', () => {
     assert.equal(unnamed.fee?.sponsored, false);
     assert.ok(unnamed.rows.some((r) => r.label === 'Network fee' && r.value === 'Paid by your wallet'));
@@ -365,7 +383,9 @@ async function mount(element) {
 
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
-  console.log('Earn review: titles, asset, network, opportunity, fee payer and result, web and React Native, passed.');
+  console.log(
+    'Earn review, and a CCTP approve up to an amount: titles, asset, network, opportunity, fee payer and result, web and React Native, passed.',
+  );
 })().catch((err) => {
   console.error(err);
   process.exit(1);

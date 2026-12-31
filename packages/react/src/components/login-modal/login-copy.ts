@@ -10,8 +10,11 @@ export const LOGIN_COPY: Record<
     back: string;
     close: string;
     wallet: string;
-    createNewWallet: string;
-    loginExistingWallet: string;
+    passkey: string;
+    passkeyLogin: string;
+    passkeyCreate: string;
+    /** Under the two choices: creating one here opens a new account. */
+    passkeyCreateHint: string;
     loading: string;
     loadError: string;
     tryAgain: string;
@@ -33,8 +36,10 @@ export const LOGIN_COPY: Record<
     back: 'Back',
     close: 'Close',
     wallet: 'Wallet',
-    createNewWallet: 'Create a new wallet',
-    loginExistingWallet: 'Log in with an existing wallet',
+    passkey: 'Passkey',
+    passkeyLogin: 'Sign in with my passkey',
+    passkeyCreate: 'Create an account with a passkey',
+    passkeyCreateHint: 'Already have an account? Sign in the way you usually do and add a passkey from the wallet menu.',
     loading: 'Loading...',
     loadError: 'Could not load sign-in options. Check your connection and try again.',
     tryAgain: 'Try again',
@@ -71,8 +76,10 @@ export const LOGIN_COPY: Record<
     back: 'Atrás',
     close: 'Cerrar',
     wallet: 'Billetera',
-    createNewWallet: 'Crear una billetera nueva',
-    loginExistingWallet: 'Entrar con una billetera existente',
+    passkey: 'Passkey',
+    passkeyLogin: 'Entrar con mi passkey',
+    passkeyCreate: 'Crear una cuenta con passkey',
+    passkeyCreateHint: '¿Ya tienes cuenta? Entra como siempre y agrega una passkey desde el menú de la billetera.',
     loading: 'Cargando...',
     loadError: 'No se pudieron cargar las opciones de inicio de sesión. Revisa tu conexión e intenta de nuevo.',
     tryAgain: 'Intentar de nuevo',
@@ -109,8 +116,10 @@ export const LOGIN_COPY: Record<
     back: 'Voltar',
     close: 'Fechar',
     wallet: 'Carteira',
-    createNewWallet: 'Criar uma carteira nova',
-    loginExistingWallet: 'Entrar com uma carteira existente',
+    passkey: 'Passkey',
+    passkeyLogin: 'Entrar com minha passkey',
+    passkeyCreate: 'Criar uma conta com passkey',
+    passkeyCreateHint: 'Já tem conta? Entre como de costume e adicione uma passkey pelo menu da carteira.',
     loading: 'Carregando...',
     loadError: 'Não foi possível carregar as opções de login. Verifique sua conexão e tente novamente.',
     tryAgain: 'Tentar novamente',

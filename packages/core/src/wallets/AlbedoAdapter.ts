@@ -80,8 +80,7 @@ export class AlbedoAdapter implements WalletAdapter {
   /**
    * Network used for `connect` (which carries no per-call network) and as the
    * fallback for `signTransaction` / `signAuthEntry` when their per-call options
-   * carry none. Defaults to `'testnet'` to preserve the previous behavior when
-   * constructed with no argument.
+   * carry none. Defaults to `'testnet'`.
    */
   constructor(private readonly network: AlbedoNetwork = 'testnet') {}
 
@@ -141,7 +140,7 @@ export class AlbedoAdapter implements WalletAdapter {
     url.searchParams.set('intent', 'sign-auth-entry');
     url.searchParams.set('xdr', entryXdr);
     url.searchParams.set('app_name', 'Pollar');
-    // Honor the per-call network (the SDK now passes it) so a `setNetwork()`
+    // Honor the per-call network (the SDK passes it) so a `setNetwork()`
     // after login isn't ignored; fall back to the construction-time network.
     url.searchParams.set('network', albedoNetwork(options, this.network));
     url.searchParams.set('callback', `${window.location.origin}/albedo-callback`);
