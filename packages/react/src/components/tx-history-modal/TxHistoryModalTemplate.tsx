@@ -6,6 +6,7 @@ import { type ReactNode } from 'react';
 import { NetworkPill } from '../ChainSelect';
 import { CopyButton, cropAddress, explorerTxUrl, PollarModalFooter } from '../commons';
 import { buildModalCssVars, type ModalStyleOverrides } from '../modal-theme';
+import { TxFeeBadge } from '../tx-review/TxReview';
 import { TX_REVIEW_COPY } from '../tx-review/tx-review-copy';
 import { TX_HISTORY_COPY } from './tx-history-copy';
 import { dialogProps } from '../dialog-props';
@@ -84,6 +85,12 @@ function formatRampFiat(details: TxHistoryRecord['details']): string | null {
   return typeof fiatAmount === 'string' && typeof fiatCurrency === 'string' ? `${fiatAmount} ${fiatCurrency}` : null;
 }
 
+/** Whether the app paid a row's network fee, or null when that is not known. */
+function appPaidFee(record: TxHistoryRecord): boolean | null {
+  const value = record.sponsored ?? record.details?.sponsored;
+  return typeof value === 'boolean' ? value : null;
+}
+
 /** A bridge row's direction (`Stellar -> Solana`). */
 function formatBridgeRoute(details: TxHistoryRecord['details'], chains: Record<WalletChain, string>): string | null {
   const { fromChain, toChain } = details ?? {};
@@ -150,7 +157,7 @@ export function TxHistoryModalTemplate({
   const language = useInheritedLanguage(languageProp);
   const cssVars = buildModalCssVars(theme, accentColor, styleOverrides);
   const copy = TX_HISTORY_COPY[language];
-  const chainNames = TX_REVIEW_COPY[language].chains;
+  const { chains: chainNames, rows: rowNames } = TX_REVIEW_COPY[language];
 
   const isLoading = txHistory.step === 'loading';
   const records = txHistory.step === 'loaded' ? txHistory.data.records : [];
@@ -234,6 +241,7 @@ export function TxHistoryModalTemplate({
         {txHistory.step === 'error' && <div className="pollar-modal-empty">{txHistory.message}</div>}
         {txHistory.step === 'loaded' && records.length === 0 && <div className="pollar-modal-empty">{copy.empty}</div>}
         {records.map((record) => {
+          const sponsored = appPaidFee(record);
           const hash = typeof record.hash === 'string' && record.hash.length > 0 ? record.hash : undefined;
           // Each row carries its own chain (a filtered view is still per-chain),
           // so the explorer link follows the row, not the picker.
@@ -291,11 +299,22 @@ export function TxHistoryModalTemplate({
                 {record.kind !== 'ramp' && record.chain !== 'STELLAR' && formatAmount(record.details) && (
                   <span>· {formatAmount(record.details)}</span>
                 )}
-                {typeof record.details?.sponsored === 'boolean' && (
-                  <span>· {record.details.sponsored ? copy.sponsored : copy.selfPaid}</span>
-                )}
                 {record.fee && <span>· {formatFee(record.fee)}</span>}
               </span>
+
+              {record.memo && (
+                <span className="pollar-hist-item-meta">
+                  <span className="pollar-hist-item-memo">
+                    {rowNames.memo}:{' '}
+                    {record.memo.type === 'hash' || record.memo.type === 'return'
+                      ? truncateMiddle(record.memo.value)
+                      : record.memo.value}
+                  </span>
+                  <CopyButton value={record.memo.value} label={copy.copyMemo} className="pollar-copy-btn-sm" />
+                </span>
+              )}
+
+              {sponsored !== null && <TxFeeBadge sponsored={sponsored} language={language} />}
 
               <div className="pollar-hist-item-footer">
                 <span>{formatDate(record.createdAt, language)}</span>

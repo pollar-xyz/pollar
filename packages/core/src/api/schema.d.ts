@@ -50,7 +50,7 @@ export interface paths {
         };
         /**
          * Get transaction history (multichain)
-         * @description Every chain by default; pass `?chain=` to narrow. Each row is tagged with its `chain`, its `kind` and a `{ amount, unit }` fee. With `includeRamps=true` the user's ramp orders come in the same list as `kind: ramp` rows (`operation` `onramp` or `offramp`, `id` the order id), counted in `total`; `chain` keeps the orders with a leg on that chain. A refunded order is `FAILED` with `resultCode: refunded`. With `includeBridges=true` the user's bridge transfers between their own wallets come as `kind: bridge` rows (`operation` `bridge`, `id` the transfer id); `chain` keeps the ones that leave or reach that chain, with the `hash` of that side's transaction.
+         * @description Every chain by default; pass `?chain=` to narrow. Each row is tagged with its `chain`, its `kind` and a `{ amount, unit }` fee. With `includeRamps=true` the user's ramp orders come in the same list as `kind: ramp` rows (`operation` `onramp` or `offramp`, `id` the order id), counted in `total`; `chain` keeps the orders with a leg on that chain. A refunded order is `FAILED` with `resultCode: refunded`. With `includeBridges=true` the user's bridge transfers between their own wallets come as `kind: bridge` rows (`operation` `bridge`, `id` the transfer id); `chain` keeps the ones that leave or reach that chain, with the `hash` of that side's transaction. A `tx` row carries its Stellar `memo`, and `sponsored` when it is known who paid the network fee.
          */
         get: operations["getTxHistory"];
         put?: never;
@@ -2780,6 +2780,12 @@ export interface operations {
                                 createdAt: string;
                                 /** @enum {string} */
                                 kind: "tx" | "ramp" | "bridge";
+                                memo?: {
+                                    /** @enum {string} */
+                                    type: "text" | "id" | "hash" | "return";
+                                    value: string;
+                                };
+                                sponsored?: boolean;
                             }[];
                             total: number;
                             limit: number;

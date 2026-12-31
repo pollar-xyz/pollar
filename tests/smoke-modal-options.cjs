@@ -284,6 +284,46 @@ const assetShown = () => document.querySelector('.pollar-send-asset-selector')?.
     client.destroy();
   }
 
+  // --- History: a row's memo, who paid its fee (nothing while that is not known), and a bridge's direction ---
+  {
+    const { client } = fixture();
+    const row = (over) => ({
+      kind: 'tx',
+      chain: 'STELLAR',
+      hash: 'ab'.repeat(32),
+      network: 'mainnet',
+      status: 'SUCCESS',
+      operation: 'payment',
+      details: {},
+      summary: 'Payment',
+      createdAt: '2026-12-31T09:32:19.000Z',
+      ...over,
+    });
+    const records = [
+      row({ id: 'app-paid', sponsored: true, memo: { type: 'text', value: 'inv-1' } }),
+      row({ id: 'user-paid', sponsored: false, memo: { type: 'hash', value: 'cd'.repeat(32) } }),
+      row({ id: 'unknown', status: 'PENDING' }),
+      row({ id: 'bridge', kind: 'bridge', operation: 'bridge', details: { fromChain: 'STELLAR', toChain: 'SOLANA' } }),
+    ];
+    client.onTxHistoryStateChange = (cb) => {
+      cb({ step: 'loaded', params: {}, data: { records, total: records.length, limit: 10, offset: 0 } });
+      return () => {};
+    };
+    const ui = await mount(client);
+    await ui.open('openTxHistoryModal');
+    const [app, user, unknown, bridge] = [...document.querySelectorAll('.pollar-hist-item')];
+    assert.match(app.textContent, /Memo: inv-1/);
+    assert.ok(app.querySelector('.pollar-txr-fee-sponsored svg'), 'the icon of a fee the app paid');
+    assert.match(user.textContent, /Memo: cdcd\u2026cdcd/, 'a hash memo is cut, and copies whole');
+    assert.match(user.textContent, /You pay the network fee/);
+    assert.equal(user.querySelector('.pollar-txr-fee-sponsored'), null);
+    assert.equal(unknown.querySelector('.pollar-txr-fee'), null, 'nothing while it is not known who paid');
+    assert.doesNotMatch(unknown.textContent, /Memo/);
+    assert.match(bridge.textContent, /Stellar \u2192 Solana/);
+    await ui.unmount();
+    client.destroy();
+  }
+
   // --- Swap: the sell and buy assets, a buy token that loads late, and the amount ---
   {
     let releaseCatalog;

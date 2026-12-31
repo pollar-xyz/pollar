@@ -71,6 +71,15 @@
   flex-wrap: wrap;
 }
 
+.pollar-hist-item-memo {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pollar-hist-item .pollar-txr-fee {
+  font-size: 0.75rem;
+}
+
 .pollar-hist-item-footer {
   display: flex;
   align-items: center;

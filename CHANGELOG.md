@@ -1553,6 +1553,10 @@ SDK_WALLET_RECOVERY_REQUIRED` when a co-signed wallet without a recovery
   bridge transfers come in as `kind: 'bridge'` rows, in the history of the chain
   they leave and of the one they reach. The history modal shows the amount and
   the direction, web and React Native.
+- **The history shows the memo and who paid the fee.** A `tx` row carries the
+  `memo` of its Stellar transaction (`{ type, value }`) and `sponsored`, absent
+  while it is not known who paid. The history modal shows both, the second with
+  the icon and the words of the transaction review, web and React Native.
 - **Sign & Send asks once.** In `<SendModal>` and the transaction modal, web and
   React Native, the click on Sign & Send (or Retry) under the review confirms
   that signature, where a Confirm button asked again on the same view. A

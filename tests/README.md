@@ -593,6 +593,8 @@ modals do around a request with no answer:
 - the custody move template offers the move when `waiting` is left out
 - a refused move, swap quote and reward show the server's sentence
 - Send and Receive say when the Stellar wallet waits for its app to fund it
+- a history row shows its memo, who paid its fee when that is known, and a
+  bridge's direction
 - Sign & Send and Retry are the yes of their own signature, in the send and the
   transaction modal, and answer no other confirmation
 
