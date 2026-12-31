@@ -13,6 +13,7 @@ import {
 } from '@pollar/core';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { AmountField } from '../AmountField';
+import { AssetMark, assetMarkOf } from '../AssetMark';
 import { NetworkPill } from '../ChainSelect';
 import { PollarModalFooter, RefreshIcon } from '../commons';
 import { TxStatusHeading, TxStatusView, txStatusReview } from '../transaction-modal/TxStatusView';
@@ -53,12 +54,8 @@ function destinationPlaceholder(chain: WalletChain | null, copy: SendCopy): stri
   return 'G…';
 }
 
-function AssetIcon({ code }: { code: string }) {
-  return (
-    <span className="pollar-send-asset-icon" aria-hidden>
-      {code.slice(0, 2).toUpperCase()}
-    </span>
-  );
+function AssetIcon({ asset }: { asset: WalletBalanceRecord }) {
+  return <AssetMark className="pollar-send-asset-icon" code={asset.code} {...assetMarkOf(asset)} />;
 }
 
 interface SendAssetSelectorProps {
@@ -155,7 +152,7 @@ function SendAssetSelector({ assets, selectedAsset, loading, onSelectAsset, copy
         >
           {selectedAsset ? (
             <>
-              <AssetIcon code={selectedAsset.code} />
+              <AssetIcon asset={selectedAsset} />
               <span className="pollar-send-asset-copy">
                 <strong>{assetLabel(selectedAsset, assets)}</strong>
                 <small>{availableLabel(selectedAsset, copy, language)}</small>
@@ -195,7 +192,7 @@ function SendAssetSelector({ assets, selectedAsset, loading, onSelectAsset, copy
                     triggerRef.current?.focus();
                   }}
                 >
-                  <AssetIcon code={asset.code} />
+                  <AssetIcon asset={asset} />
                   <span className="pollar-send-asset-copy">
                     <strong>{assetLabel(asset, assets)}</strong>
                     <small>{availableLabel(asset, copy, language)}</small>

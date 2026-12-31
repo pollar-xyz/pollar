@@ -3,6 +3,7 @@ import { PollarLanguage, WalletBalanceState } from '@pollar/core';
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, FlatList } from 'react-native';
 import { ModalStatusBanner, PollarModalFooter, PollarOverlay } from '../commons';
+import { InlineAssetLogo } from '../tx-review/TxReview';
 import { TX_REVIEW_COPY } from '../tx-review/tx-review-copy';
 import { WALLET_BALANCE_COPY } from './wallet-balance-copy';
 
@@ -80,7 +81,16 @@ export function WalletBalanceModalTemplate({
             style={styles.list}
             renderItem={({ item }) => (
               <View style={[styles.assetRow, { backgroundColor: colors.itemBg, borderColor: colors.border }]}>
-                <View>
+                <InlineAssetLogo
+                  asset={item.code}
+                  party={{
+                    chain: item.chain ?? 'STELLAR',
+                    ...(item.type === 'native' ? { assetId: 'native' } : item.issuer ? { assetId: item.issuer } : {}),
+                  }}
+                  theme={theme}
+                  accentColor={accentColor}
+                />
+                <View style={styles.assetName}>
                   <Text style={[styles.assetCode, { color: colors.text }]}>{item.code}</Text>
                   <Text style={{ color: colors.muted, fontSize: 12 }}>
                     {multichain ? `${chainNames[item.chain ?? 'STELLAR']} - ` : ''}
@@ -174,6 +184,10 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     borderRadius: 8,
     borderWidth: 1,
+  },
+  assetName: {
+    flex: 1,
+    marginHorizontal: 10,
   },
   assetCode: {
     fontSize: 16,

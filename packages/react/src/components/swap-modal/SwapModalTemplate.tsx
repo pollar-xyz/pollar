@@ -9,9 +9,11 @@ import {
   SwapQuoteParams,
   TransactionState,
   WalletId,
+  type WalletChain,
 } from '@pollar/core';
 import { useState } from 'react';
 import { PollarModalFooter, RefreshIcon } from '../commons';
+import { AssetMark } from '../AssetMark';
 import { ChainLogo, NetworkPill } from '../ChainSelect';
 import { PollarSelect } from '../PollarSelect';
 import { TxStatusHeading, TxStatusView, txStatusReview } from '../transaction-modal/TxStatusView';
@@ -113,16 +115,15 @@ function formatRate(numerator: string, denominator: string): string | null {
   return fraction ? `${whole}.${fraction}` : whole.toString();
 }
 
-function AssetIcon({ code }: { code: string }) {
-  return (
-    <span className="pollar-swap-asset-icon" aria-hidden>
-      {code.slice(0, 2).toUpperCase()}
-    </span>
-  );
+/** Stellar's native asset has no issuer; Solana's travels as wrapped SOL, by its mint. */
+function AssetIcon({ option, chain }: { option: SwapAssetOption; chain: WalletChain }) {
+  const assetId = option.ref?.type === 'native' ? 'native' : option.issuer;
+  return <AssetMark className="pollar-swap-asset-icon" code={option.code} chain={chain} assetId={assetId} />;
 }
 
 function AssetPill({
   label,
+  chain,
   value,
   options,
   disabled,
@@ -130,6 +131,8 @@ function AssetPill({
   onChange,
 }: {
   label: string;
+  /** The chain the options live on. */
+  chain: WalletChain;
   value: string;
   options: SwapAssetOption[];
   disabled: boolean;
@@ -139,12 +142,20 @@ function AssetPill({
   const selected = options.find((option) => assetOptionKey(option) === value);
   const appAssets = options.filter((option) => option.enabledInApp);
   const otherAssets = options.filter((option) => !option.enabledInApp);
-  const labelOf = (option: SwapAssetOption) => assetLabel(option, options);
+  const toOption = (option: SwapAssetOption) => ({
+    value: assetOptionKey(option),
+    label: assetLabel(option, options),
+    icon: <AssetIcon option={option} chain={chain} />,
+  });
 
   return (
     <label className="pollar-swap-asset-pill-wrap">
       <span className="sr-only">{label}</span>
-      <AssetIcon code={selected?.code ?? '—'} />
+      {!selected && (
+        <span className="pollar-swap-asset-icon" aria-hidden>
+          —
+        </span>
+      )}
       <PollarSelect
         className="pollar-swap-asset-pill"
         aria-label={label}
@@ -154,11 +165,11 @@ function AssetPill({
         options={[
           {
             label: copy.appAssets,
-            options: appAssets.map((option) => ({ value: assetOptionKey(option), label: labelOf(option) })),
+            options: appAssets.map(toOption),
           },
           {
             label: copy.otherAssets,
-            options: otherAssets.map((option) => ({ value: assetOptionKey(option), label: labelOf(option) })),
+            options: otherAssets.map(toOption),
           },
         ]}
       />
@@ -459,6 +470,7 @@ export function SwapModalTemplate({
                 />
                 <AssetPill
                   label={copy.assetToPay}
+                  chain={chain}
                   value={sellKey}
                   options={sellOptions}
                   disabled={configLoading || isLoadingData}
@@ -521,6 +533,7 @@ export function SwapModalTemplate({
                 </div>
                 <AssetPill
                   label={copy.assetToReceive}
+                  chain={chain === 'SOLANA' ? destination : chain}
                   value={buyKey}
                   options={buyOptions}
                   disabled={configLoading || isLoadingData}

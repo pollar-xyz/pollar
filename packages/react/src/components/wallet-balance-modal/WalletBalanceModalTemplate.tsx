@@ -1,5 +1,6 @@
 'use client';
 
+import { AssetMark, assetMarkOf } from '../AssetMark';
 import { useInheritedLanguage } from '../../language-context';
 import {
   EnabledAssetRecord,
@@ -59,12 +60,8 @@ function assetMetadataFor(record: WalletBalanceRecord, metadata: EnabledAssetRec
   );
 }
 
-function AssetIcon({ code }: { code: string }) {
-  return (
-    <span className="pollar-bal-asset-icon" aria-hidden>
-      {code.slice(0, 2).toUpperCase()}
-    </span>
-  );
+function AssetIcon({ asset }: { asset: WalletBalanceRecord }) {
+  return <AssetMark className="pollar-bal-asset-icon" code={asset.code} {...assetMarkOf(asset)} />;
 }
 
 function BalanceItem({
@@ -85,7 +82,7 @@ function BalanceItem({
     <div className="pollar-bal-item">
       <div className="pollar-bal-asset-info">
         <span className="pollar-bal-asset-leading">
-          <AssetIcon code={record.code} />
+          <AssetIcon asset={record} />
           <span className="pollar-bal-asset-copy">
             <span className="pollar-bal-asset">{record.code}</span>
             <span className="pollar-bal-asset-secondary">

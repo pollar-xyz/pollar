@@ -324,6 +324,41 @@ const assetShown = () => document.querySelector('.pollar-send-asset-selector')?.
     client.destroy();
   }
 
+  // --- Token logos: by the token's identity, so another issuer's "USDC" shows its letters; a logo that fails, too ---
+  {
+    const { client } = fixture({
+      getSwapConfig: async () => ['aquarius'],
+      getSolanaSwapOptions: async () => ({ venues: [], destinationChains: [] }),
+      getSwapTokens: async () => [],
+    });
+    const held = [
+      ...balances.filter((b) => b.chain === 'STELLAR'),
+      { ...balances[1], issuer: STELLAR },
+      { ...balances[1], code: 'ARS', issuer: STELLAR },
+    ];
+    client.onWalletBalanceStateChange = (cb) => {
+      cb({ step: 'loaded', data: { exists: true, network: 'mainnet', balances: held } });
+      return () => {};
+    };
+    const marks = (selector) =>
+      [...document.querySelectorAll(selector)].map((m) => (m.tagName === 'IMG' ? m.src.split('/').at(-1) : m.textContent));
+    const ui = await mount(client);
+    await ui.open('openSendModal', { asset: 'XLM' });
+    assert.deepEqual(marks('.pollar-send-asset-selector .pollar-send-asset-icon'), ['xlm.png'], 'the asset picked');
+    await ui.click(document.querySelector('.pollar-send-asset-selector'));
+    assert.deepEqual(marks('.pollar-send-asset-menu .pollar-send-asset-icon').sort(), ['AR', 'US', 'usdc.png', 'xlm.png']);
+    await act(async () => document.querySelector('.pollar-send-asset-selector img').dispatchEvent(new window.Event('error')));
+    assert.deepEqual(marks('.pollar-send-asset-selector .pollar-send-asset-icon'), ['XL'], 'letters when it does not load');
+    await ui.open('openWalletBalanceModal');
+    assert.deepEqual(marks('.pollar-bal-asset-icon').sort(), ['AR', 'US', 'usdc.png', 'xlm.png']);
+    await ui.open('openSwapModal', { sell: 'XLM' });
+    assert.equal(marks('.pollar-swap-asset-pill-wrap .pollar-swap-asset-icon')[0], 'xlm.png');
+    await ui.click(document.querySelector('.pollar-swap-asset-pill'));
+    assert.deepEqual(marks('.pollar-select-list .pollar-swap-asset-icon').sort(), ['AR', 'US', 'usdc.png', 'xlm.png']);
+    await ui.unmount();
+    client.destroy();
+  }
+
   // --- Swap: the sell and buy assets, a buy token that loads late, and the amount ---
   {
     let releaseCatalog;

@@ -2246,3 +2246,30 @@ test('Sign & Send is the yes of its own signature and answers no other confirmat
   expect(other).not.toHaveBeenCalled();
   await view.unmountAsync();
 });
+
+test('the balances draw a token logo by its issuer, never by its code', async () => {
+  const client = fakeClient();
+  PollarClient.mockImplementation(() => client);
+  const usdc = { chain: 'STELLAR', type: 'credit_alphanum4', code: 'USDC', balance: '1', available: '1' };
+  const balances = [
+    { chain: 'STELLAR', type: 'native', code: 'XLM', balance: '1', available: '1' },
+    { ...usdc, issuer: 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN' },
+    { ...usdc, issuer: 'GSOMEONEELSE' },
+  ];
+  const view = await renderAsync(
+    <PollarProvider config={{ apiKey: 'test' }} appConfig={config}>
+      <WalletBalanceModalTemplate
+        theme="light"
+        accentColor="#005DB4"
+        walletBalance={{ step: 'loaded', data: { balances, multichain: false } }}
+        appName="Test"
+        onClose={() => {}}
+        onRefresh={() => {}}
+        language="en"
+      />
+    </PollarProvider>,
+  );
+  expect(view.getByLabelText('XLM').props.source.uri).toMatch(/xlm\.png$/);
+  expect(view.getAllByLabelText('USDC').map((image) => image.props.source.uri)).toEqual([expect.stringMatching(/usdc\.png$/)]);
+  await view.unmountAsync();
+});

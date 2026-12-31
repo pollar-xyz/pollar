@@ -1557,6 +1557,10 @@ SDK_WALLET_RECOVERY_REQUIRED` when a co-signed wallet without a recovery
   `memo` of its Stellar transaction (`{ type, value }`) and `sponsored`, absent
   while it is not known who paid. The history modal shows both, the second with
   the icon and the words of the transaction review, web and React Native.
+- **The send, swap and balance modals draw token logos.** A token shows its logo
+  when its issuer, mint or contract is a known one on its chain, and the letters
+  of its code otherwise, so a token that only copies a code never borrows its
+  logo. Web and React Native.
 - **Sign & Send asks once.** In `<SendModal>` and the transaction modal, web and
   React Native, the click on Sign & Send (or Retry) under the review confirms
   that signature, where a Confirm button asked again on the same view. A

@@ -38,7 +38,7 @@ import { useModalLanguage } from '../language';
 import { stellarNotReadyReason } from '../wallet-not-ready';
 import { FEATURE_COPY } from './feature-copy';
 import { ActionButton, ActionState, Card, Choice, Field, Label, ResultView, useAction, useNativeColors } from './native-ui';
-import { CHAIN_LOGOS } from '../constants';
+import { CHAIN_LOGOS, tokenLogoOf } from '../constants';
 import { InlineAssetLogo, TxExplorerLink, TxReview } from './tx-review/TxReview';
 import { TX_REVIEW_COPY } from './tx-review/tx-review-copy';
 import {
@@ -168,10 +168,34 @@ export function AssetSelect({
   onChange: (value: string) => void;
 }) {
   const copy = FEATURE_COPY[useModalLanguage()];
-  return <Choice label={copy.asset} value={value} options={assets.map(assetKey)} onChange={onChange} />;
+  const keys = assets.map(assetKey);
+  return <Choice label={copy.asset} value={value} options={keys} icons={logosOfKeys(keys)} onChange={onChange} />;
 }
 export const assetKey = (asset: { chain?: WalletChain; code: string; issuer?: string }) =>
   [asset.chain ?? 'STELLAR', asset.code, asset.issuer ?? 'native'].join(':');
+const assetIdOf = (asset: { type?: string; issuer?: string }): { assetId?: string } => {
+  const assetId = asset.type === 'native' ? 'native' : asset.issuer;
+  return assetId ? { assetId } : {};
+};
+/** The logo of each token whose mint or contract is a known one on the chain. */
+function logosOfMints(chain: WalletChain, mints: string[]): Record<string, string> {
+  return Object.fromEntries(
+    mints.flatMap((mint) => {
+      const url = tokenLogoOf(chain, mint);
+      return url ? [[mint, url]] : [];
+    }),
+  );
+}
+/** The logo of each {@link assetKey} whose token is a known one on its chain. */
+function logosOfKeys(keys: string[]): Record<string, string> {
+  return Object.fromEntries(
+    keys.flatMap((key) => {
+      const [chain, , assetId] = key.split(':');
+      const url = tokenLogoOf(chain, assetId);
+      return url ? [[key, url]] : [];
+    }),
+  );
+}
 
 /** Where the send modal opens: a starting point the user can change, never a lock. */
 export interface SendModalOptions {
@@ -407,6 +431,7 @@ export function AuthPanel() {
 
 export function WalletPanel() {
   const p = usePollar();
+  const { theme = 'light', accentColor = '#005DB4' } = p.styles;
   const copy = FEATURE_COPY[useModalLanguage()];
   const action = useAction();
   useEffect(() => {
@@ -438,9 +463,17 @@ export function WalletPanel() {
       />
       {p.walletBalance.step === 'loaded' ? (
         p.walletBalance.data.balances.map((b) => (
-          <Label key={assetKey(b)}>
-            {b.chain ?? 'STELLAR'} · {b.code}: {b.balance ?? copy.wallet.unavailable}
-          </Label>
+          <View key={assetKey(b)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <InlineAssetLogo
+              asset={b.code}
+              party={{ chain: b.chain ?? 'STELLAR', ...assetIdOf(b) }}
+              theme={theme}
+              accentColor={accentColor}
+            />
+            <Label>
+              {b.chain ?? 'STELLAR'} · {b.code}: {b.balance ?? copy.wallet.unavailable}
+            </Label>
+          </View>
         ))
       ) : (
         <ResultView value={p.walletBalance} />
@@ -569,6 +602,8 @@ export function SendPanel({ initial }: { initial?: SendModalOptions | undefined 
     if (match) setSelected(assetKey(match));
   }, [p.enabledAssets]);
   const asset = assets.find((a) => assetKey(a) === selected);
+  const tokenKeys = assets.filter((a) => a.issuer && a.issuer !== '0').map(assetKey);
+  const nativeLogo = tokenLogoOf(chain, 'native');
   // Off Stellar the API takes integer base units. The field is in decimals when the token's are known:
   // the native coin's, or the ones the enabled asset carries. Without them it asks for base units and says so.
   const decimals = chain === 'STELLAR' ? undefined : asset ? asset.decimals : NATIVE_DECIMALS[chain];
@@ -624,7 +659,8 @@ export function SendPanel({ initial }: { initial?: SendModalOptions | undefined 
       <Choice
         label={copy.send.token}
         labels={{ Native: copy.send.native }}
-        options={['Native', ...assets.filter((a) => a.issuer && a.issuer !== '0').map(assetKey)]}
+        options={['Native', ...tokenKeys]}
+        icons={{ ...logosOfKeys(tokenKeys), ...(nativeLogo && { Native: nativeLogo }) }}
         value={selected || 'Native'}
         onChange={(v) => {
           assetSeed.current = undefined;
@@ -1234,6 +1270,7 @@ export function SwapPanel({ initial }: { initial?: SwapModalOptions | undefined 
         label={copy.swap.sell}
         labels={labels}
         options={sellKeys}
+        icons={chain === 'SOLANA' ? logosOfMints(chain, sellKeys) : logosOfKeys(sellKeys)}
         value={sell}
         onChange={(v) => {
           sellSeed.current = undefined;
@@ -1245,6 +1282,7 @@ export function SwapPanel({ initial }: { initial?: SwapModalOptions | undefined 
         label={copy.swap.buy}
         labels={labels}
         options={buyKeys}
+        icons={chain === 'SOLANA' ? logosOfMints(destination, buyKeys) : logosOfKeys(buyKeys)}
         value={buy}
         onChange={(v) => {
           buySeed.current = undefined;
