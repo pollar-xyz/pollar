@@ -296,6 +296,8 @@ openEarnModal({ provider: 'blend', tab: 'withdraw' });
 openEarnModal({ chain: 'SOLANA' });
 openBridgeModal({ fromChain: 'STELLAR', toChain: 'SOLANA', amount: '25', onSuccess: (transfer) => track(transfer.id) });
 openReceiveModal({ chain: 'SOLANA' });
+// Optional funding from another wallet on Polygon mainnet. No address is passed to Bitpont.
+openReceiveModal({ chain: 'POLYGON', polygonFunding: 'bitpont' });
 openCardModal({ panel: 'fund', amount: '50', onFunded: (funding) => track(funding.id) });
 ```
 
@@ -305,7 +307,7 @@ openCardModal({ panel: 'fund', amount: '50', onFunded: (funding) => track(fundin
 | `openSwapModal`      | `chain` (`'STELLAR' \| 'SOLANA'`), `sell` (code), `buy` (code), `amount`, `destinationChain` (Solana only, e.g. `'POLYGON'`), `onSuccess({ hash })` |
 | `openEarnModal`      | `chain` (`'STELLAR' \| 'SOLANA'`), `provider`, `opportunityId`, `tab` (`'deposit' \| 'withdraw'`), `amount`, `onSuccess({ hash })`                  |
 | `openBridgeModal`    | `fromChain`, `toChain` (`'STELLAR' \| 'SOLANA' \| 'POLYGON'`), `amount` (USDC), `onSuccess(transfer)`                                               |
-| `openReceiveModal`   | `chain`                                                                                                                                             |
+| `openReceiveModal`   | `chain`, `polygonFunding` (optional Bitpont swap and bridge links on Polygon mainnet, off by default. Bitpont may earn fees.) |
 | `openTxHistoryModal` | `chain`                                                                                                                                             |
 | `openCardModal`      | `panel: 'fund'` (opens the funding panel once the user's card loads), `amount`, `chain`, `onFunded(funding)`                                        |
 
