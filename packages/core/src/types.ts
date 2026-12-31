@@ -424,7 +424,10 @@ export interface PollarClientConfig {
    * Unset, the app's dashboard setting applies, and that defaults to
    * `'prompt'`. Set, the stricter of this and the dashboard setting applies.
    * A ramp leg always asks, whatever the policy, except a provider's sign-in,
-   * which moves nothing: `'auto'` approves it (`autoApproveSignIn`). Showing
+   * which moves nothing: `'auto'` approves it (`autoApproveSignIn`). On a
+   * co-signed or self-custody wallet `'auto'` also approves the setup Pollar
+   * asks for at sign-in, when the app pays for it: the account's creation and
+   * the trustlines of the assets the app enables. Showing
    * the wallet's recovery phrase (`cosign.recovery.exportWallet`) always asks
    * too. The same code works on testnet and mainnet.
    *

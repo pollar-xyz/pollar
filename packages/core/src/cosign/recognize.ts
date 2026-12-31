@@ -257,6 +257,17 @@ export function recognizedSetupRequest(request: CosignRequest): SetupRecognition
 }
 
 /**
+ * Whether the app's `'auto'` confirmation may approve this request without a prompt: the wallet's account creation
+ * or a trustline, read from the transaction, that the app pays for. A step of a ramp is left out (those always
+ * ask), and so is an account on a new chain, whose payload says nothing of who asked for it.
+ */
+export function isAutoApprovableSetup(request: CosignRequest): boolean {
+  if (request.stepKey || !request.appPaysFee || request.activityId) return false;
+  const setup = recognizedSetupRequest(request);
+  return setup.ok && setup.kind !== 'add_accounts';
+}
+
+/**
  * Whether a request is a provider's sign-in for this wallet (SEP-10), read from
  * the transaction itself: sequence number 0, so the network can never accept
  * it, and data entries only, the first one this account's. Signing it proves

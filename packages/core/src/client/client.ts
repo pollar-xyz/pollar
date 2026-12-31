@@ -125,7 +125,7 @@ import { base64ToBytes } from '../cosign/stellar-hash';
 import { base64urlDecode, base64urlEncode } from '../lib/base64url';
 import { createAuthEntrySigner } from '../stellar/auth-entry-signer';
 import { authEntryTransfer, formatStroops, stellarAssetContractId } from '../stellar/auth-entry-value';
-import { encodeStellarAddress, recognizedSignInRequest } from '../cosign/recognize';
+import { encodeStellarAddress, isAutoApprovableSetup, recognizedSignInRequest } from '../cosign/recognize';
 import { StellarNetwork } from '../stellar/StellarClient';
 import { defaultStorage } from '../storage/autodetect';
 import type { OnStorageDegrade, Storage, StorageDegradeReason } from '../storage/types';
@@ -805,6 +805,8 @@ export class PollarClient {
   private readonly _cosignManual: boolean;
   /** Requests this client is settling itself: they stay out of the pending list a UI prompts for. */
   private readonly _autoHandling = new Set<string>();
+  /** Setup requests this client already tried to approve without a prompt: a second read shows them to the user. */
+  private readonly _autoSetupTried = new Set<string>();
   /** Requests already seen in a final state: a pending copy arriving later is stale, never a reopening. */
   private readonly _settledCosign = new Set<string>();
   /** Requests already seen with their signing activity: a copy from before the proposal is stale. */
@@ -957,7 +959,7 @@ export class PollarClient {
       keyManager: config.cosignKeyManager ?? defaultKeyManager(this._storage, config.apiKey, { namespace: 'cosign' }),
       logger: this._log,
       networkPassphrase: () => this._networkPassphrase(),
-      onRequest: (request) => this._noteCosignRequest(request),
+      onRequest: (request) => this._receiveCosignRequest(request),
       ...(config.recoveryPasskey ? { recoveryPasskey: config.recoveryPasskey } : {}),
       ...(this._fetch ? { fetch: this._fetch } : {}),
       confirmExport: () => this._confirmWalletExport(),
@@ -4210,6 +4212,57 @@ export class PollarClient {
     } catch (err) {
       this._log.warn('[PollarClient] a sign-in was not approved automatically; it is left for the prompt', err);
       return false;
+    } finally {
+      this._autoHandling.delete(request.id);
+    }
+  }
+
+  /**
+   * A request read from the server. Wallet setup the app's `'auto'` confirmation may cover is held back from the
+   * store while {@link _autoApproveSetup} decides, so the prompt never opens on a vote this client casts.
+   */
+  private _receiveCosignRequest(request: CosignRequest): void {
+    const mayBeAuto =
+      !this._cosignManual &&
+      (this._confirmation === undefined || this._confirmation === 'auto') &&
+      !this._autoHandling.has(request.id) &&
+      !this._autoSetupTried.has(request.id) &&
+      isAutoApprovableSetup(request);
+    if (mayBeAuto) {
+      this._autoSetupTried.add(request.id);
+      this._autoHandling.add(request.id);
+      void this._autoApproveSetup(request);
+    }
+    this._noteCosignRequest(request);
+  }
+
+  /**
+   * Vote the wallet's own setup without a prompt when the app's confirmation is `'auto'` (the stricter of the
+   * code's and the dashboard's): the account's creation and the trustlines of the assets the app enables, paid by
+   * the app. It moves nothing of the user's. The payload is read again after the rebuild that precedes a vote, so
+   * what gets approved is what was recognized. Anything else, and any failure, leaves the request for the prompt.
+   */
+  private async _autoApproveSetup(request: CosignRequest): Promise<void> {
+    const session = this._session?.clientSessionId;
+    const signedIn = () => !!session && this._session?.clientSessionId === session;
+    try {
+      if (effectivePolicy(this._confirmation, await this._appSignConfirmation()) !== 'auto') {
+        this._autoHandling.delete(request.id);
+        if (signedIn()) this._noteCosignRequest(request);
+        return;
+      }
+      // What the prompt checks before it lets the user approve: this device votes, on the quorum its custody promises.
+      const quorum = await this.cosign.inspectQuorum();
+      if (!quorum.ok) throw new Error(quorum.reason);
+      const current = request.refreshable ? await this.cosign.refresh(request) : request;
+      if (!isAutoApprovableSetup(current)) throw new Error('the rebuilt request is not wallet setup');
+      if (!signedIn()) return;
+      const resolved = await this.cosign.settle(await this.cosign.approve({ ...current, refreshable: false }));
+      if (resolved.status === 'PENDING') this._reopenCosign(resolved);
+    } catch (err) {
+      if (!signedIn()) return;
+      this._log.warn('[PollarClient] wallet setup was not approved automatically; it is left for the prompt', err);
+      this._reopenCosign(request);
     } finally {
       this._autoHandling.delete(request.id);
     }

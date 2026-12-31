@@ -1218,7 +1218,7 @@ SDK_WALLET_RECOVERY_REQUIRED`; `client.onWalletRecoveryRequired(cb)` fires on it
 
 Every signing call, whoever holds the key, first passes the confirmation policy (the two exceptions are below): `'prompt'` waits for the user,
 `{ window: { seconds, maxUsd } }` lets the signatures after a confirmed one sign without asking up to a USD cap, and
-`'auto'` signs without a prompt. The dashboard setting applies when `confirmation` is unset (it defaults to
+`'auto'` signs without a prompt. It also approves the setup of a co-signed or self-custody wallet that the app pays for (its account and its trustlines). The dashboard setting applies when `confirmation` is unset (it defaults to
 `'prompt'`), and the stricter of the two wins when it is set. `@pollar/react` and `@pollar/react-native` render the
 prompt; a headless app subscribes:
 

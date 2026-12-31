@@ -160,10 +160,10 @@ export class CosignManager {
   }
 
   /**
-   * The requests waiting for the user, handed to the store as well. Every one
-   * needs the user's vote, the wallet's own setup (account creation, a
-   * trustline, an account on a new chain) included: nothing Pollar opens is
-   * approved without them.
+   * The requests waiting for the user, handed to the store as well. This read
+   * votes on nothing: every request needs the user's vote, the wallet's own
+   * setup included. Only the client's `'auto'` confirmation answers for the
+   * user, for an account creation or a trustline the app pays for.
    */
   async pending(): Promise<CosignRequest[]> {
     // One read at a time: the provider and a modal both ask on mount (twice

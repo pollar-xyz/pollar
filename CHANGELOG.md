@@ -113,6 +113,13 @@
 >   set-up, a bridge and a custody migration wait 30 to 90 seconds for their
 >   answer, where they failed at 10.
 
+- **"Never ask" covers the setup of a co-signed or self-custody wallet.** Under
+  `confirmation: 'auto'` (the dashboard's **Never ask**), the account's creation
+  and the trustlines the app enables and pays for are approved on the device
+  without a prompt, one after the other. The device reads the transaction again
+  after it is rebuilt and votes only on that. A ramp step, a trustline the user
+  pays for, an account on a new chain and anything that fails still show the
+  prompt, and so does every other policy.
 - **A refused auth-entry signature keeps its reason, and three modals show the
   server's sentence.** `signAuthEntry` on a wallet its app has not funded
   answers `details: 'unfunded'` like `signTx`, where it answered the server's
